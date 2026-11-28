@@ -65,7 +65,7 @@ class VeerResearchClient(baseUrl: String, token: String) {
                 if (title.isBlank() || !url.startsWith("https://")) null else "$title ($url)"
             }
             buildString {
-                append("Saved VEER knowledge (not live-verified now): ").append(topic).append("\\n")
+                append("Saved VEER knowledge (not live-verified now): ").append(topic).append("\n")
                 append(summary)
                 if (citations.isNotEmpty()) append("\\nSources: ").append(citations.joinToString("; "))
             }
