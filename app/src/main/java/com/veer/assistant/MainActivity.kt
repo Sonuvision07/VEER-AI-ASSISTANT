@@ -620,6 +620,8 @@ fun VeerApp() {
     var grokKeyDraft by remember { mutableStateOf(grokApiKey) }
     var museApiKey by remember { mutableStateOf(decryptApiKey(prefs.getString("muse_api_key", "") ?: "")) }
     var museKeyDraft by remember { mutableStateOf(museApiKey) }
+    var openRouterApiKey by remember { mutableStateOf(decryptApiKey(prefs.getString("openrouter_api_key", "") ?: "")) }
+    var openRouterKeyDraft by remember { mutableStateOf(openRouterApiKey) }
     var selectedProvider by remember { mutableStateOf(prefs.getString("ai_provider", "AUTO") ?: "AUTO") }
     var pcAgentUrl by remember { mutableStateOf(prefs.getString("pc_agent_url", "") ?: "") }
     var pcAgentUrlDraft by remember { mutableStateOf(pcAgentUrl) }
@@ -1007,6 +1009,7 @@ fun VeerApp() {
             llamaApiKeyProvider = { llamaApiKey },
             grokApiKeyProvider = { grokApiKey },
             museApiKeyProvider = { museApiKey },
+            openRouterApiKeyProvider = { openRouterApiKey },
             dispatchApprovedAction = { action ->
                 val completed = java.util.concurrent.CountDownLatch(1)
                 val outcome = java.util.concurrent.atomic.AtomicReference<String>()
@@ -1345,7 +1348,24 @@ fun VeerApp() {
     }
 
 
-    fun askMetaLlama(question: String) { if (attachedText.isNullOrBlank()) { askAgentBrain(question); return }; val key=llamaApiKey.trim(); if(key.isEmpty()){addReply("Meta Llama API key Settings mein add karein.");showSettings=true;return}; loading=true;status="CONNECTING TO LLAMA...";val prompt=messages.dropLast(1).takeLast(8).joinToString("\n"){it.first+": "+it.second}+"\n"+(attachedText?.takeIf{it.isNotBlank()}?.let{"Attached document text:\n"+it+"\n\n"}?:"")+question;Thread{var answer="";try{answer=VeerExtraAiClient.chat("https://api.groq.com/openai/v1/chat/completions",key,"llama-3.3-70b-versatile",prompt)}catch(e:Exception){answer="Meta Llama error: "+(e.message?: "connection failed")};Handler(Looper.getMainLooper()).post{val moved=answer.startsWith("Meta Llama error:")&&providerFallback?.invoke("LLAMA",question,null)==true;if(!moved){loading=false;addReply(answer)}}}.start() }
+    fun askMetaLlama(question: String) { if (attachedText.isNullOrBlank()) { askAgentBrain(question); return }; val key=llamaApiKey.trim(); if(key.isEmpty()){addReply("Meta Llama API key Settings mein add karein.");showSettings=true;return}; loading=true;status="CONNECTING TO LLAMA...";val prompt=messages.dropLast(1).takeLast(8).joinToString("\n"){it.first+": "+it.second}+"\n"+(attachedText?.takeIf{it.isNotBlank()}?.let{"Attached document text:\n"+it+"\n\n"}?:"")+question;Thread{var answer="";try{answer=VeerExtraAiClient.chat("https://api.groq.com/openai/v1/chat/completions",key,"openai/gpt-oss-120b",prompt)}catch(e:Exception){answer="Meta Llama error: "+(e.message?: "connection failed")};Handler(Looper.getMainLooper()).post{val moved=answer.startsWith("Meta Llama error:")&&providerFallback?.invoke("LLAMA",question,null)==true;if(!moved){loading=false;addReply(answer)}}}.start() }
+    fun askOpenRouter(question: String) {
+        if (attachedText.isNullOrBlank()) { askAgentBrain(question); return }
+        val key = openRouterApiKey.trim()
+        if (key.isEmpty()) { addReply("OpenRouter API key Settings mein add karein."); showSettings = true; return }
+        loading = true; status = "CONNECTING TO OPENROUTER..."
+        val prompt = messages.dropLast(1).takeLast(8).joinToString("\\n") { it.first + ": " + it.second } + "\\nAttached document text:\\n" + attachedText.orEmpty().take(12_000) + "\\n\\n" + question
+        Thread {
+            var answer = ""
+            try { answer = VeerExtraAiClient.chat("https://openrouter.ai/api/v1/chat/completions", key, "openrouter/free", prompt) }
+            catch (failure: Exception) { answer = "OpenRouter error: " + (failure.message ?: "connection failed") }
+            Handler(Looper.getMainLooper()).post {
+                val moved = answer.startsWith("OpenRouter error:") && providerFallback?.invoke("OPENROUTER", question, null) == true
+                if (!moved) { loading = false; addReply(answer) }
+            }
+        }.start()
+    }
+
     fun askGrok(question: String) { if (attachedText.isNullOrBlank()) { askAgentBrain(question); return }; val key=grokApiKey.trim(); if(key.isEmpty()){addReply("Grok (xAI) API key Settings mein add karein.");showSettings=true;return};loading=true;status="CONNECTING TO GROK...";val prompt=messages.dropLast(1).takeLast(8).joinToString("\n"){it.first+": "+it.second}+"\n"+(attachedText?.takeIf{it.isNotBlank()}?.let{"Attached document text:\n"+it+"\n\n"}?:"")+question;Thread{var answer="";try{answer=VeerExtraAiClient.chat("https://api.x.ai/v1/chat/completions",key,"grok-3-mini",prompt)}catch(e:Exception){answer="Grok error: "+(e.message?: "connection failed")};Handler(Looper.getMainLooper()).post{val moved=answer.startsWith("Grok error:")&&providerFallback?.invoke("GROK",question,null)==true;if(!moved){loading=false;addReply(answer)}}}.start() }
 
     fun askMuse(question: String) {
@@ -1509,9 +1529,9 @@ fun VeerApp() {
             "CLAUDE" -> listOf("CLAUDE", "OPENAI", "GEMINI", "MUSE", "LLAMA", "GROK")
             "OPENAI" -> listOf("OPENAI", "GEMINI", "CLAUDE", "MUSE", "LLAMA", "GROK")
             "MUSE" -> listOf("MUSE", "GEMINI", "OPENAI", "CLAUDE", "LLAMA", "GROK")
-            "LLAMA" -> listOf("LLAMA", "GROK", "MUSE", "GEMINI", "OPENAI", "CLAUDE")
-            "GROK" -> listOf("GROK", "LLAMA", "MUSE", "GEMINI", "OPENAI", "CLAUDE")
-            else -> listOf("OPENAI", "GEMINI", "CLAUDE", "MUSE", "LLAMA", "GROK")
+            "LLAMA", "GROQ" -> listOf("LLAMA", "OPENROUTER", "GEMINI")
+            "OPENROUTER" -> listOf("OPENROUTER", "GEMINI", "LLAMA")
+            else -> listOf("GEMINI", "LLAMA", "OPENROUTER")
         }
         if (failedProvider !in fallbackAttempted) fallbackAttempted.add(failedProvider)
         val next = preferred.firstOrNull { provider ->
@@ -1520,6 +1540,7 @@ fun VeerApp() {
                 "GEMINI" -> apiKey.isNotBlank()
                 "CLAUDE" -> claudeApiKey.isNotBlank() && image == null
                 "LLAMA" -> llamaApiKey.isNotBlank() && image == null
+                "OPENROUTER" -> openRouterApiKey.isNotBlank() && image == null
                 "GROK" -> grokApiKey.isNotBlank() && image == null
                 "MUSE" -> museApiKey.isNotBlank() && image == null
                 else -> false
@@ -1533,6 +1554,7 @@ fun VeerApp() {
                 "GEMINI" -> askGemini(question, image)
                 "CLAUDE" -> askClaude(question)
                 "LLAMA" -> askMetaLlama(question)
+                "OPENROUTER" -> askOpenRouter(question)
                 "GROK" -> askGrok(question)
                 "MUSE" -> askMuse(question)
             }
@@ -1680,6 +1702,8 @@ fun VeerApp() {
                 "LLAMA" -> if (imageForRequest != null) addReply("Image analysis ke liye Gemini ya OpenAI provider select karein.") else askMetaLlama(clean)
                 "GROK" -> if (imageForRequest != null) addReply("Image analysis ke liye Gemini ya OpenAI provider select karein.") else askGrok(clean)
                 "MUSE" -> if (imageForRequest != null) addReply("Image analysis ke liye Gemini ya OpenAI provider select karein.") else askMuse(clean)
+                "LLAMA" -> if (imageForRequest != null) addReply("Groq text-only provider hai; image ke liye Gemini chahiye.") else askMetaLlama(clean)
+                "OPENROUTER" -> if (imageForRequest != null) addReply("OpenRouter free route text-only hai; image ke liye Gemini chahiye.") else askOpenRouter(clean)
                 else -> askAgentBrain(clean)
             }
         }
@@ -3777,15 +3801,17 @@ fun VeerApp() {
                     Box {
                         TextButton(onClick = { showProviderMenu = true }) { Text("Selected: " + when (selectedProvider) { "GEMINI" -> "Gemini"; "OPENAI" -> "OpenAI"; "CLAUDE" -> "Claude"; "LLAMA" -> "Meta Llama"; "GROK" -> "Grok"; "MUSE" -> "Meta Muse Spark"; else -> "AUTO (fallback order)" }) }
                         DropdownMenu(expanded = showProviderMenu, onDismissRequest = { showProviderMenu = false }) {
-                            listOf("AUTO", "GEMINI", "OPENAI", "CLAUDE", "MUSE", "LLAMA", "GROK").forEach { provider ->
-                                DropdownMenuItem(text = { Text(when (provider) { "AUTO" -> "AUTO (available keys)"; "MUSE" -> "Meta Muse Spark"; "LLAMA" -> "Meta Llama (Groq)"; "GROK" -> "Grok (xAI)"; else -> provider }) }, onClick = { selectedProvider = provider; showProviderMenu = false })
+                            listOf("AUTO", "GEMINI", "LLAMA", "OPENROUTER", "OPENAI", "CLAUDE", "MUSE", "GROK").forEach { provider ->
+                                DropdownMenuItem(text = { Text(when (provider) { "AUTO" -> "AUTO (available keys)"; "MUSE" -> "Meta Muse Spark"; "LLAMA" -> "Groq"; "OPENROUTER" -> "OpenRouter (free models)"; "GROK" -> "Grok (xAI)"; else -> provider }) }, onClick = { selectedProvider = provider; showProviderMenu = false })
                             }
                         }
                     }
                     OutlinedTextField(value = openAiKeyDraft, onValueChange = { openAiKeyDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("OpenAI API key (optional)") }, visualTransformation = PasswordVisualTransformation())
                     Text("OpenAI API billing ChatGPT subscription se alag hoti hai. API usage paid ho sakti hai.", color = Color.Gray, fontSize = 11.sp)
                     OutlinedTextField(value = claudeKeyDraft, onValueChange = { claudeKeyDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Claude API key (optional)") }, visualTransformation = PasswordVisualTransformation())
-                    OutlinedTextField(value = llamaKeyDraft, onValueChange = { llamaKeyDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Meta Llama (via Groq) API key (optional)") }, visualTransformation = PasswordVisualTransformation())
+                    OutlinedTextField(value = llamaKeyDraft, onValueChange = { llamaKeyDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Groq API key (free plan)") }, visualTransformation = PasswordVisualTransformation())
+                    OutlinedTextField(value = openRouterKeyDraft, onValueChange = { openRouterKeyDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("OpenRouter API key (free models)") }, visualTransformation = PasswordVisualTransformation())
+                    Text("Free mode: Gemini → Groq → OpenRouter. Provider quotas account/model ke hisaab se badal sakte hain; VEER local safety caps bhi apply karta hai.", color = Color.Gray, fontSize = 11.sp)
                     OutlinedTextField(value = grokKeyDraft, onValueChange = { grokKeyDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Grok / xAI API key (optional)") }, visualTransformation = PasswordVisualTransformation())
                     OutlinedTextField(value = museKeyDraft, onValueChange = { museKeyDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Meta Muse Spark API key (optional)") }, visualTransformation = PasswordVisualTransformation())
                     Text("Meta Model API pay-as-you-go hai; usage charge ho sakta hai. Key phone par encrypted save hoti hai.", color = Color.Gray, fontSize = 11.sp)
@@ -3812,6 +3838,9 @@ fun VeerApp() {
                     val llamaCandidate=llamaKeyDraft.trim();if(llamaCandidate.isNotEmpty()){val enc=encryptApiKey(llamaCandidate);if(enc!=null){llamaApiKey=llamaCandidate;prefs.edit().putString("llama_api_key",enc).apply()}else{messages.add("VEER" to "Meta Llama key encrypt fail.");return@TextButton}}else{llamaApiKey="";prefs.edit().remove("llama_api_key").apply()}
                     val grokCandidate=grokKeyDraft.trim();if(grokCandidate.isNotEmpty()){val enc=encryptApiKey(grokCandidate);if(enc!=null){grokApiKey=grokCandidate;prefs.edit().putString("grok_api_key",enc).apply()}else{messages.add("VEER" to "Grok key encrypt fail.");return@TextButton}}else{grokApiKey="";prefs.edit().remove("grok_api_key").apply()}
                     val museCandidate=museKeyDraft.trim();if(museCandidate.isNotEmpty()){val enc=encryptApiKey(museCandidate);if(enc!=null){museApiKey=museCandidate;prefs.edit().putString("muse_api_key",enc).apply()}else{messages.add("VEER" to "Meta Muse key encrypt fail.");return@TextButton}}else{museApiKey="";prefs.edit().remove("muse_api_key").apply()}
+                    val openRouterCandidate = openRouterKeyDraft.trim()
+                    if (openRouterCandidate.isNotEmpty()) { val enc = encryptApiKey(openRouterCandidate); if (enc != null) { openRouterApiKey = openRouterCandidate; prefs.edit().putString("openrouter_api_key", enc).apply() } else { messages.add("VEER" to "OpenRouter key encrypt fail."); return@TextButton } }
+                    else { openRouterApiKey = ""; prefs.edit().remove("openrouter_api_key").apply() }
                     val claudeCandidate = claudeKeyDraft.trim()
                     if (claudeCandidate.isNotEmpty()) {
                         val encryptedClaude = encryptApiKey(claudeCandidate)
@@ -3839,7 +3868,7 @@ fun VeerApp() {
                 }) { Text("SAVE") }
             },
             dismissButton = {
-                TextButton(onClick = { keyDraft = ""; apiKey = ""; openAiKeyDraft = ""; openAiApiKey = ""; claudeKeyDraft = ""; claudeApiKey = ""; llamaKeyDraft = ""; llamaApiKey = ""; grokKeyDraft = ""; grokApiKey = ""; museKeyDraft = ""; museApiKey = ""; prefs.edit().remove("gemini_api_key").remove("openai_api_key").remove("claude_api_key").remove("llama_api_key").remove("grok_api_key").remove("muse_api_key").apply(); showSettings = false }) { Text("REMOVE KEYS") }
+                TextButton(onClick = { keyDraft = ""; apiKey = ""; openAiKeyDraft = ""; openAiApiKey = ""; claudeKeyDraft = ""; claudeApiKey = ""; llamaKeyDraft = ""; llamaApiKey = ""; grokKeyDraft = ""; grokApiKey = ""; museKeyDraft = ""; museApiKey = ""; openRouterKeyDraft = ""; openRouterApiKey = ""; prefs.edit().remove("openrouter_api_key").remove("gemini_api_key").remove("openai_api_key").remove("claude_api_key").remove("llama_api_key").remove("grok_api_key").remove("muse_api_key").apply(); showSettings = false }) { Text("REMOVE KEYS") }
             }
         )
     }
