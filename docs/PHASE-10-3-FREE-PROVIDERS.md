@@ -14,7 +14,7 @@ The AUTO selector and provider dropdown expose only these three options. Older s
 - OpenRouter has a separate encrypted key preference.
 - All are encrypted with Android Keystore AES-GCM through the existing secret helper.
 - Keys are never embedded in source, build config, logs, prompts, or GitHub secrets.
-- The Settings dialog includes an explicit connection test for each configured free provider. Each test sends a short “Reply with only OK” probe and shows PASS/FAIL; tests are user-initiated and consume provider quota.
+- The Settings dialog has per-provider ON/OFF switches and an explicit connection test for each enabled, configured free provider. Each test sends a short “Reply with only OK” probe and shows PASS/FAIL; tests are user-initiated and consume provider quota.
 
 ## Quota and fallback behavior
 - A local rolling-window guard stores only request timestamps in SharedPreferences (no prompts or credentials).
