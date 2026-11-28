@@ -139,3 +139,12 @@ export async function deleteKnowledge(owner, knowledgeId, { sql = getDatabase() 
   const rows = await sql`DELETE FROM veer_knowledge WHERE owner = ${owner} AND knowledge_id = ${knowledgeId} RETURNING knowledge_id`;
   return rows.length > 0;
 }
+
+export async function listKnowledge(owner, { sql = getDatabase(), limit = 20 } = {}) {
+  if (typeof owner !== "string" || !owner.trim() || owner.length > 200) throw new KnowledgeStoreError("Knowledge owner is invalid", 401);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 20) throw new KnowledgeStoreError("Knowledge list limit must be from 1 to 20");
+  await ensureKnowledgeSchema(sql);
+  return sql`SELECT knowledge_id, topic, summary, sources, confidence, created_at, updated_at,
+      last_verified_at, review_after, (review_after <= NOW()) AS stale
+    FROM veer_knowledge WHERE owner=${owner} ORDER BY updated_at DESC LIMIT ${limit}`;
+}
