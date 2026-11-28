@@ -20,7 +20,9 @@ test("learns only after synthesis returns source citations and persists cited so
     saveKnowledge: async (owner, record) => { saved = { owner, record }; return { knowledge_id: "saved-1" }; },
   });
   assert.equal(result.saved, true);
-  assert.equal(result.provider, "test-search");
+  assert.equal(result.provider, "test-research");
+  assert.equal(result.search_provider, "test-search");
+  assert.equal(result.fallback_used, true);
   assert.equal(result.citation_count, 1);
   assert.equal(saved.owner, "owner-1");
   assert.equal(saved.record.sources.length, 1);
