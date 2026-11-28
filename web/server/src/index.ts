@@ -77,7 +77,7 @@ const server = createServer(async (req, res) => {
       if ((input.attachments || []).length) { json(res, 400, { error: "Image attachments currently require Gemini. Set VEER_DEFAULT_PROVIDER=gemini for image input." }); return; }
       res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive" });
       try {
-        await streamCompatibleProvider(provider, systemInstruction, (input.messages ?? []).slice(-20).map(m => ({ role: m.role === "assistant" ? "assistant" as const : "user" as const, content: m.content.slice(0, 12000) })), maxOutputTokens, controller.signal, chunk => { if (!disconnected && !res.destroyed) res.write("data: " + JSON.stringify({ text: chunk }) + "\n\n"); });
+        await streamCompatibleProvider(provider, systemInstruction, (input.messages ?? []).slice(-20).map((m, i, all) => ({ role: m.role === "assistant" ? "assistant" as const : "user" as const, content: i === all.length - 1 ? input.prompt!.slice(0, 100000) : m.content.slice(0, 12000) })), maxOutputTokens, controller.signal, chunk => { if (!disconnected && !res.destroyed) res.write("data: " + JSON.stringify({ text: chunk }) + "\n\n"); });
         if (!disconnected && !res.destroyed) { res.write("data: [DONE]\n\n"); res.end(); }
       } catch (error) {
         if (!res.destroyed) { res.write("data: " + JSON.stringify({ error: error instanceof Error ? error.message : "AI provider request failed." }) + "\n\n"); res.end(); }
