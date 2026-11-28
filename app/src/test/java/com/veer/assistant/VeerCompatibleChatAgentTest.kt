@@ -150,4 +150,30 @@ class VeerCompatibleChatAgentTest {
         assertEquals(null, result)
     }
 
+    @Test fun agentForwardsLiveTextDeltasFromStreamingTransport() {
+        val received = StringBuilder()
+        val streamingTransport = object : VeerCompatibleChatAgentTransport {
+            override fun generate(endpoint: String, model: String, apiKey: String, requestBody: String): String =
+                error("Non-streaming path should not be used")
+            override fun generateStreaming(
+                endpoint: String, model: String, apiKey: String, requestBody: String,
+                cancellationToken: AgentCancellationToken?, onTextDelta: (String) -> Unit
+            ): String {
+                onTextDelta("Namaste ")
+                onTextDelta("Boss")
+                return """{"choices":[{"message":{"role":"assistant","content":"Namaste Boss"},"finish_reason":"stop"}]}"""
+            }
+        }
+        val adapter = VeerCompatibleChatAgent(
+            AiProvider.LLAMA, "https://api.groq.com/openai/v1/chat/completions",
+            "openai/gpt-oss-120b", { "test-key" }, streamingTransport
+        )
+        val decision = adapter.decide(
+            AiProvider.LLAMA,
+            AgentTurn("hello", emptyList(), emptyList(), onTextDelta = { received.append(it) })
+        )
+        assertEquals("Namaste Boss", received.toString())
+        assertEquals("Namaste Boss", decision.message)
+    }
+
 }
