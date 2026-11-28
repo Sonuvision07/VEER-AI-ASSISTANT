@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { getDatabase } from "./cloudTaskStore.js";
+import { validateSourceUrl } from "./researchSources.js";
 
 const MAX_TOPIC = 240;
 const MAX_SUMMARY = 8_000;
@@ -18,14 +19,19 @@ function safeSource(source) {
       typeof source.title !== "string" || typeof source.url !== "string") {
     throw new KnowledgeStoreError("Each knowledge source needs a title and URL");
   }
-  let url;
-  try { url = new URL(source.url); } catch { throw new KnowledgeStoreError("Knowledge source URL is invalid"); }
-  if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) {
-    throw new KnowledgeStoreError("Knowledge source URL is not permitted");
+  const title = source.title.trim();
+  if (!title || title.length > MAX_SOURCE_TITLE) {
+    throw new KnowledgeStoreError("Knowledge source title must contain 1 to 300 characters");
+  }
+  let safeUrl;
+  try { safeUrl = validateSourceUrl(source.url); }
+  catch { throw new KnowledgeStoreError("Knowledge source URL is not permitted"); }
+  if (safeUrl.length > MAX_SOURCE_URL) {
+    throw new KnowledgeStoreError("Knowledge source URL is too long");
   }
   return {
-    title: source.title.trim().slice(0, MAX_SOURCE_TITLE),
-    url: url.href.slice(0, MAX_SOURCE_URL),
+    title,
+    url: safeUrl,
     snippet: typeof source.snippet === "string" ? source.snippet.slice(0, MAX_SOURCE_SNIPPET) : "",
     publishedAt: typeof source.publishedAt === "string" ? source.publishedAt.slice(0, 80) : null,
     retrievedAt: typeof source.retrievedAt === "string" ? source.retrievedAt.slice(0, 80) : new Date().toISOString(),
