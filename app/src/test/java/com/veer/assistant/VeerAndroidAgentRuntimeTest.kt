@@ -301,4 +301,30 @@ class VeerAndroidAgentRuntimeTest {
         assertEquals(AiProvider.MUSE, turns[1].providerContextProvider)
     }
 
+    @Test fun composesOpenRouterFreeStructuredAdapter() {
+        var endpoint: String? = null
+        var model: String? = null
+        var keySeen: String? = null
+        val runtime = VeerAndroidAgentRuntime(
+            apiKeyProvider = { null },
+            openRouterApiKeyProvider = { " openrouter-test-key " },
+            dispatchApprovedAction = { "unused: $it" },
+            openRouterTransport = VeerCompatibleChatAgentTransport { url, selectedModel, key, _ ->
+                endpoint = url
+                model = selectedModel
+                keySeen = key
+                """{"choices":[{"finish_reason":"stop","message":{"content":"OpenRouter free route ready"}}]}"""
+            },
+            providerOrder = listOf(AiProvider.OPENROUTER)
+        )
+
+        val result = runtime.brain.run(AgentTurn("hello", emptyList(), emptyList()))
+
+        assertEquals("https://openrouter.ai/api/v1/chat/completions", endpoint)
+        assertEquals("openrouter/free", model)
+        assertEquals("openrouter-test-key", keySeen)
+        assertEquals(AiProvider.OPENROUTER, result.provider)
+        assertEquals("OpenRouter free route ready", result.message)
+    }
+
 }
