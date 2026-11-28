@@ -23,7 +23,7 @@ async function body(req: IncomingMessage) {
   return JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
     prompt?: string; messages?: Array<{ role: string; content: string }>;
     attachments?: Array<{ mimeType: string; data: string }>;
-    preferences?: { style?: string; length?: string; language?: string; beginnerMode?: boolean };
+    preferences?: { style?: string; length?: string; language?: string; beginnerMode?: boolean }; provider?: "gemini"|"groq"|"openrouter"|"openai"|"xai";
   };
 }
 const server = createServer(async (req, res) => {
@@ -45,9 +45,6 @@ const server = createServer(async (req, res) => {
   if (rate.size > 1000) { for (const [key, value] of rate) if (now - value.start > 10 * 60 * 1000) rate.delete(key); if (rate.size > 2000) rate.clear(); }
   if (bucket.count > 20) { json(res, 429, { error: "Too many requests. Please wait a minute and try again." }); return; }
   if (!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] || "")) { json(res, 415, { error: "Content-Type must be application/json." }); return; }
-  const provider = selectedProvider();
-  if (!provider) { json(res, 503, { error: "No AI provider is configured. Add a provider API key to the server environment." }); return; }
-  const apiKey = provider.id === "gemini" ? provider.key : "";
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 90000);
   let disconnected = false;
@@ -85,7 +82,7 @@ const server = createServer(async (req, res) => {
       return;
     }
     const upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" +
-      encodeURIComponent(model) + ":streamGenerateContent?alt=sse&key=" + encodeURIComponent(apiKey), {
+      encodeURIComponent(provider.model) + ":streamGenerateContent?alt=sse&key=" + encodeURIComponent(apiKey), {
       method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
       body: JSON.stringify({ system_instruction: { parts: [{ text: systemInstruction }] },
         contents, generationConfig: { temperature: .7, maxOutputTokens } })
