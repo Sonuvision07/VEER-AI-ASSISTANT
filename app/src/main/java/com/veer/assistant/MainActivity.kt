@@ -2931,6 +2931,18 @@ fun VeerApp() {
                                     Text(item.optString("summary").take(420), fontSize = 11.sp, color = Color.LightGray)
                                     val sources = item.optJSONArray("sources")
                                     Text("Sources: " + (sources?.length() ?: 0) + " • " + if (item.optBoolean("stale")) "Needs review" else "Current in saved library", fontSize = 10.sp, color = Color.Gray)
+                                    if (sources != null) {
+                                        for (sourceIndex in 0 until minOf(sources.length(), 3)) {
+                                            val source = sources.optJSONObject(sourceIndex)
+                                            if (source != null) {
+                                                Text(
+                                                    (source.optString("title").take(90) + " — " + source.optString("url").take(140)),
+                                                    fontSize = 9.sp,
+                                                    color = Color(0xFF80CBC4)
+                                                )
+                                            }
+                                        }
+                                    }
                                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         TextButton(
                                             onClick = {
