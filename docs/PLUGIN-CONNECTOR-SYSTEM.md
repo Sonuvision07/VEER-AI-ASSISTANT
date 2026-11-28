@@ -53,7 +53,7 @@ Set API keys as server-side environment variables; never add them to the client 
 - `VEER_DEFAULT_PROVIDER` selects the primary configured provider: `gemini`, `groq`, `openrouter`, `openai`, or `xai`. If it is unset or unavailable, the server uses the first configured provider in the registry order.
 - `PUBLIC_APP_URL` is an optional OpenRouter attribution header value.
 
-The web API health endpoint reports provider IDs and the active provider only; it never returns credentials. Gemini currently remains the only web provider supporting image attachments. The other web adapters use OpenAI-compatible streaming chat-completions APIs. No automatic cross-provider retry is enabled yet. Provider API usage may incur separate charges.
+The web API health endpoint reports provider IDs and the default provider only; it never returns credentials. The web chat provider selector lists providers configured on the server and sends only the provider ID; the server rejects unconfigured IDs. Gemini currently remains the only web provider supporting image attachments. The other web adapters use OpenAI-compatible streaming chat-completions APIs. No automatic cross-provider retry is enabled yet. Provider API usage may incur separate charges.
 
 ## Security requirements
 - Never hardcode keys or commit credentials.
@@ -67,7 +67,7 @@ The web API health endpoint reports provider IDs and the active provider only; i
 
 ## Delivery phases
 1. Catalog and UI: Connections screen, provider cards, connection status, auth-method explanation, and secure setup entry points.
-2. AI provider credentials: server-environment API-key routing is implemented for Gemini, Groq, OpenRouter, OpenAI, and xAI. Remaining: user-managed encrypted credential vault, explicit provider selection in the UI, provider connection tests, Anthropic web adapter, and controlled fallback.
+2. AI provider credentials: server-environment API-key routing is implemented for Gemini, Groq, OpenRouter, OpenAI, and xAI. Remaining: user-managed encrypted credential vault, provider connection tests, Anthropic direct web adapter, and controlled fallback. The web chat now lets users select any configured Gemini, Groq, OpenRouter, OpenAI, or xAI provider.
 3. OAuth integrations: reusable PKCE coordinator and account linking for supported GitHub/Google services; verify official provider support before adding any OAuth button.
 4. Tool connectors: map connected app capabilities into the agent tool catalog, preserve approval gates, and add test/disconnect flows.
 5. Verification: unit tests for registry/auth state, security tests for secret redaction and OAuth state, integration tests with mocked providers, Android build, web build, and manual device test.
