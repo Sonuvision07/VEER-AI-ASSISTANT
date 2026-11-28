@@ -5,7 +5,7 @@ package com.veer.assistant
  * ModelGateway contract. HTTP/request construction stays behind the transport
  * so this class can be tested without network access.
  */
-internal interface VeerGeminiAgentTransport {
+internal fun interface VeerGeminiAgentTransport {
     fun generate(apiKey: String, turn: AgentTurn): String
     fun generateStreaming(apiKey: String, turn: AgentTurn, onTextDelta: (String) -> Unit): String =
         generate(apiKey, turn)
