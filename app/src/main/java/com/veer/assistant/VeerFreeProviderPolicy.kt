@@ -27,20 +27,61 @@ internal object VeerFreeProviderPolicy {
     }
 }
 
+internal interface VeerQuotaStore {
+    fun load(provider: AiProvider): List<Long>
+    fun save(provider: AiProvider, timestamps: List<Long>)
+}
+
+internal class MemoryVeerQuotaStore : VeerQuotaStore {
+    private val values = mutableMapOf<AiProvider, List<Long>>()
+    @Synchronized override fun load(provider: AiProvider): List<Long> = values[provider].orEmpty()
+    @Synchronized override fun save(provider: AiProvider, timestamps: List<Long>) { values[provider] = timestamps.toList() }
+}
+
+/** Persists only request timestamps; API keys and prompt content are never written here. */
+internal class SharedPreferencesVeerQuotaStore(
+    private val preferences: android.content.SharedPreferences
+) : VeerQuotaStore {
+    override fun load(provider: AiProvider): List<Long> {
+        val raw = preferences.getString("free_quota_${provider.name}", null) ?: return emptyList()
+        return try {
+            val array = org.json.JSONArray(raw)
+            (0 until array.length()).mapNotNull { index ->
+                array.optLong(index, -1L).takeIf { it >= 0L }
+            }
+        } catch (_: Exception) { emptyList() }
+    }
+
+    override fun save(provider: AiProvider, timestamps: List<Long>) {
+        preferences.edit().putString(
+            "free_quota_${provider.name}",
+            org.json.JSONArray(timestamps).toString()
+        ).apply()
+    }
+}
+
 internal class VeerFreeProviderQuota(
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val store: VeerQuotaStore = MemoryVeerQuotaStore()
 ) {
     private val attempts = mutableMapOf<AiProvider, MutableList<Long>>()
+
+    private fun window(provider: AiProvider, now: Long): MutableList<Long> {
+        val values = attempts.getOrPut(provider) { store.load(provider).toMutableList() }
+        val removed = values.removeAll { it <= now - 86_400_000L }
+        if (removed) store.save(provider, values)
+        return values
+    }
 
     @Synchronized
     fun tryAcquire(provider: AiProvider): Boolean {
         val limit = VeerFreeProviderPolicy.limit(provider) ?: return false
         val now = clock()
-        val window = attempts.getOrPut(provider) { mutableListOf() }
-        window.removeAll { it < now - 86_400_000L }
-        val minuteCount = window.count { it >= now - 60_000L }
+        val window = window(provider, now)
+        val minuteCount = window.count { it > now - 60_000L }
         if (minuteCount >= limit.requestsPerMinute || window.size >= limit.requestsPerDay) return false
         window.add(now)
+        store.save(provider, window)
         return true
     }
 
@@ -48,9 +89,8 @@ internal class VeerFreeProviderQuota(
     fun hasCapacity(provider: AiProvider): Boolean {
         val limit = VeerFreeProviderPolicy.limit(provider) ?: return false
         val now = clock()
-        val window = attempts.getOrPut(provider) { mutableListOf() }
-        window.removeAll { it < now - 86_400_000L }
-        return window.count { it >= now - 60_000L } < limit.requestsPerMinute &&
+        val window = window(provider, now)
+        return window.count { it > now - 60_000L } < limit.requestsPerMinute &&
             window.size < limit.requestsPerDay
     }
 }
