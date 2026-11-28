@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { CloudTaskError, getDatabase } from "./cloudTaskStore.js";
+import { getDatabase } from "./cloudTaskStore.js";
 
 const MAX_TOPIC = 240;
 const MAX_SUMMARY = 8_000;
