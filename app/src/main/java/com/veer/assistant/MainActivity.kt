@@ -2931,9 +2931,28 @@ fun VeerApp() {
                                     Text(item.optString("summary").take(420), fontSize = 11.sp, color = Color.LightGray)
                                     val sources = item.optJSONArray("sources")
                                     Text("Sources: " + (sources?.length() ?: 0) + " • " + if (item.optBoolean("stale")) "Needs review" else "Current in saved library", fontSize = 10.sp, color = Color.Gray)
-                                    TextButton(
-                                        onClick = {
-                                            val id = item.optString("id")
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        TextButton(
+                                            onClick = {
+                                                val topic = item.optString("topic")
+                                                knowledgeManagerBusy = true
+                                                knowledgeManagerStatus = "Researching latest sources for: " + topic
+                                                localAiScope.launch {
+                                                    try {
+                                                        withContext(Dispatchers.IO) { VeerResearchClient(cloudApiUrl, cloudApiToken).learnKnowledge(topic) }
+                                                        val refreshed = withContext(Dispatchers.IO) { VeerResearchClient(cloudApiUrl, cloudApiToken).listKnowledge() }
+                                                        knowledgeItems = (0 until refreshed.length()).mapNotNull { refreshed.optJSONObject(it) }
+                                                        knowledgeManagerStatus = "Knowledge refreshed with newly retrieved sources."
+                                                    } catch (error: Exception) {
+                                                        knowledgeManagerStatus = "Refresh failed: " + (error.message ?: "Check search quota and cloud")
+                                                    } finally { knowledgeManagerBusy = false }
+                                                }
+                                            },
+                                            enabled = !knowledgeManagerBusy
+                                        ) { Text("RE-LEARN", color = Color(0xFF80CBC4)) }
+                                        TextButton(
+                                            onClick = {
+                                                val id = item.optString("id")
                                             knowledgeManagerBusy = true
                                             knowledgeManagerStatus = "Deleting saved note..."
                                             localAiScope.launch {
@@ -2948,6 +2967,7 @@ fun VeerApp() {
                                         },
                                         enabled = !knowledgeManagerBusy
                                     ) { Text("DELETE NOTE", color = Color(0xFFFF8A80)) }
+                                    }
                                 }
                             }
                         }
