@@ -21,10 +21,8 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
   const [healthError,setHealthError] = useState("");
   useEffect(() => {
     let live = true;
-    fetch("/api/health").then(async response => {
-      if (!response.ok) throw new Error("Connection status is unavailable.");
-      return await response.json() as Health;
-    }).then(data => { if(live) setHealth(data); })
+    fetch("/api/health").then(async response => await response.json() as Health)
+      .then(data => { if(live) setHealth(data); })
       .catch(() => { if(live) setHealthError("Could not check server-side provider status."); });
     return () => { live = false; };
   }, []);
