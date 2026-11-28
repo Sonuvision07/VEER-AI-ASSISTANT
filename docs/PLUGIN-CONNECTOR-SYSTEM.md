@@ -1,6 +1,6 @@
 # VEER Plugin & Account Connections
 
-Status: implementation specification; UI and OAuth/API execution are not yet shipped.
+Status: initial Connections UI is committed for the web client; Android Settings now surfaces configured AI-provider connections. Full API-key management for additional web providers and unified app OAuth connectors remain pending.
 
 ## Goal
 Add a first-class Connections / Plugins area to VEER, similar in concept to ChatGPT's connected apps. Users can connect external AI providers and productivity services, inspect permissions, test, and disconnect them. A connection is not considered active until its credentials are validated.
