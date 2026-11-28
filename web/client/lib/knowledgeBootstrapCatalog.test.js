@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { getBootstrapBatch, KNOWLEDGE_PACKS } from "./knowledgeBootstrapCatalog.js";
 
 test("catalog exposes multiple curated packs with a substantial seed curriculum", () => {
-  assert.deepEqual(Object.keys(KNOWLEDGE_PACKS), ["foundation", "india", "technology", "career", "life_skills"]);
-  assert.ok(Object.values(KNOWLEDGE_PACKS).reduce((sum, topics) => sum + topics.length, 0) >= 60);
+  assert.deepEqual(Object.keys(KNOWLEDGE_PACKS), ["foundation", "india", "technology", "career", "life_skills", "business", "agriculture", "culture", "advanced_science", "creative_media"]);
+  assert.ok(Object.values(KNOWLEDGE_PACKS).reduce((sum, topics) => sum + topics.length, 0) >= 110);
 });
 
 test("bootstrap batches are bounded, ordered and resumable", () => {
