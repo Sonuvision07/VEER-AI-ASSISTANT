@@ -29,3 +29,29 @@ test("rejects uncited, unsafe, oversized and invalid records", () => {
   assert.throws(() => validateKnowledgeRecord({ topic: "topic", summary: "x".repeat(8_001), sources: [source] }), /1 to 8000/);
   assert.throws(() => validateKnowledgeRecord({ topic: "topic", summary: "summary", sources: [source], extra: true }), /unsupported fields/);
 });
+
+
+test("retrieval uses OR matching and relevance ranking while keeping owner scoping", async () => {
+  let statement = "";
+  let values = [];
+  const sql = async (strings, ...params) => {
+    statement = strings.join("?");
+    values = params;
+    return [{ knowledge_id: "saved-1", topic: "AI learning", relevance: 0.8 }];
+  };
+  const { retrieveKnowledge } = await import("./knowledgeStore.js");
+  const rows = await retrieveKnowledge("owner-1", "AI   learning", { sql, limit: 3 });
+  assert.equal(rows.length, 1);
+  assert.match(statement, /websearch_to_tsquery/);
+  assert.match(statement, /ts_rank_cd/);
+  assert.match(statement, /ORDER BY stale ASC, relevance DESC/);
+  assert.deepEqual(values, ["owner-1", "AI OR learning", "AI OR learning", 3]);
+});
+
+test("retrieval rejects empty, oversized queries and invalid limits", async () => {
+  const sql = async () => { throw new Error("database should not be called"); };
+  const { retrieveKnowledge } = await import("./knowledgeStore.js");
+  await assert.rejects(retrieveKnowledge("owner-1", " ", { sql }), /1 to 500/);
+  await assert.rejects(retrieveKnowledge("owner-1", "x".repeat(501), { sql }), /1 to 500/);
+  await assert.rejects(retrieveKnowledge("owner-1", "valid", { sql, limit: 6 }), /1 to 5/);
+});
