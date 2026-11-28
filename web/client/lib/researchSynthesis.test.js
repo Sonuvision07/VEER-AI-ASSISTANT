@@ -64,3 +64,45 @@ test("fails closed when every configured synthesis provider fails", async () => 
     fetchImpl: async () => ({ ok: false, status: 503 }),
   }), { status: 502 });
 });
+
+
+test("falls back when Gemini answers without valid citations", async () => {
+  const calls = [];
+  const result = await synthesizeResearch({ query: "q", sources: [source] }, {
+    env: { GEMINI_API_KEY: "gemini-secret", GROQ_API_KEY: "groq-secret" },
+    fetchImpl: async (url) => {
+      calls.push(url);
+      if (url.includes("generativelanguage.googleapis.com")) {
+        return { ok: true, text: async () => JSON.stringify({
+          candidates: [{ content: { parts: [{ text: "A plausible but uncited answer." }] } }],
+        }) };
+      }
+      return { ok: true, text: async () => JSON.stringify({
+        choices: [{ message: { content: "A source-supported answer [S1]." } }],
+      }) };
+    },
+  });
+  assert.equal(calls.length, 2);
+  assert.equal(result.provider, "groq");
+  assert.equal(result.fallback_used, true);
+  assert.deepEqual(result.citations.map(item => item.id), ["S1"]);
+});
+
+test("rejects all uncited provider answers so knowledge is never persisted", async () => {
+  let calls = 0;
+  await assert.rejects(synthesizeResearch({ query: "q", sources: [source] }, {
+    env: { GEMINI_API_KEY: "gemini-secret", GROQ_API_KEY: "groq-secret" },
+    fetchImpl: async (url) => {
+      calls += 1;
+      if (url.includes("generativelanguage.googleapis.com")) {
+        return { ok: true, text: async () => JSON.stringify({
+          candidates: [{ content: { parts: [{ text: "Uncited answer." }] } }],
+        }) };
+      }
+      return { ok: true, text: async () => JSON.stringify({
+        choices: [{ message: { content: "Still no source reference." } }],
+      }) };
+    },
+  }), { status: 422 });
+  assert.equal(calls, 2);
+});
