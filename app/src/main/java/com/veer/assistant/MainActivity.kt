@@ -3809,16 +3809,9 @@ fun VeerApp() {
                             }
                         }
                     }
-                    OutlinedTextField(value = openAiKeyDraft, onValueChange = { openAiKeyDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("OpenAI API key (optional)") }, visualTransformation = PasswordVisualTransformation())
-                    Text("OpenAI API billing ChatGPT subscription se alag hoti hai. API usage paid ho sakti hai.", color = Color.Gray, fontSize = 11.sp)
-                    OutlinedTextField(value = claudeKeyDraft, onValueChange = { claudeKeyDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Claude API key (optional)") }, visualTransformation = PasswordVisualTransformation())
                     OutlinedTextField(value = llamaKeyDraft, onValueChange = { llamaKeyDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Groq API key (free plan)") }, visualTransformation = PasswordVisualTransformation())
                     OutlinedTextField(value = openRouterKeyDraft, onValueChange = { openRouterKeyDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("OpenRouter API key (free models)") }, visualTransformation = PasswordVisualTransformation())
                     Text("Free mode: Gemini → Groq → OpenRouter. Provider quotas account/model ke hisaab se badal sakte hain; VEER local safety caps bhi apply karta hai.", color = Color.Gray, fontSize = 11.sp)
-                    OutlinedTextField(value = grokKeyDraft, onValueChange = { grokKeyDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Grok / xAI API key (optional)") }, visualTransformation = PasswordVisualTransformation())
-                    OutlinedTextField(value = museKeyDraft, onValueChange = { museKeyDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Meta Muse Spark API key (optional)") }, visualTransformation = PasswordVisualTransformation())
-                    Text("Meta Model API pay-as-you-go hai; usage charge ho sakta hai. Key phone par encrypted save hoti hai.", color = Color.Gray, fontSize = 11.sp)
-                    Text("Claude API billing alag hoti hai. API usage paid ho sakti hai; key encrypted local storage mein rahegi.", color = Color.Gray, fontSize = 11.sp)
                     OutlinedTextField(
                         value = keyDraft,
                         onValueChange = { keyDraft = it },
@@ -3829,9 +3822,9 @@ fun VeerApp() {
                     )
                     Text("API key Google AI Studio se banayi ja sakti hai. Free-tier limits aur availability Google ke rules par depend karti hain.", color = Color.Gray, fontSize = 11.sp)
                     TextButton(enabled = !providerTestBusy, onClick = {
-                        val geminiKey = apiKey.trim()
-                        val groqKey = llamaApiKey.trim()
-                        val routerKey = openRouterApiKey.trim()
+                        val geminiKey = keyDraft.trim()
+                        val groqKey = llamaKeyDraft.trim()
+                        val routerKey = openRouterKeyDraft.trim()
                         val configured = listOfNotNull(
                             if (geminiKey.isNotEmpty()) "Gemini" to geminiKey else null,
                             if (groqKey.isNotEmpty()) "Groq" to groqKey else null,
