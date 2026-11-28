@@ -10,8 +10,8 @@ type Health = { ok?: boolean; aiConfigured?: boolean; model?: string; activeProv
 
 const providers = [
   { id: "openai", name: "OpenAI / ChatGPT API", detail: "Connect with an OpenAI API key. A ChatGPT subscription alone does not include API credits.", docs: "https://platform.openai.com/api-keys", kind: "api" },
-  { id: "claude", name: "Anthropic Claude", detail: "Connect with an Anthropic API key.", docs: "https://console.anthropic.com/settings/keys", kind: "api" },
   { id: "xai", name: "xAI Grok", detail: "Connect with an xAI API key.", docs: "https://console.x.ai/", kind: "api" },
+  { id: "groq", name: "Groq", detail: "Access supported open models through Groq.", docs: "https://console.groq.com/keys", kind: "api" },
   { id: "openrouter", name: "OpenRouter", detail: "One API key can provide access to multiple supported models.", docs: "https://openrouter.ai/keys", kind: "api" },
 ];
 
@@ -26,7 +26,8 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
       .catch(() => { if(live) setHealthError("Could not check server-side provider status."); });
     return () => { live = false; };
   }, []);
-  const geminiReady = health?.configuredProviders?.includes("gemini") === true;\n  const isConfigured = (id:string) => health?.configuredProviders?.includes(id) === true;
+  const geminiReady = health?.configuredProviders?.includes("gemini") === true;
+  const isConfigured = (id:string) => health?.configuredProviders?.includes(id) === true;
   return <section className="connections-panel">
     <button className="connections-toggle" onClick={()=>setOpen(v=>!v)} aria-expanded={open}>
       <span>⧉ VEER CONNECTIONS & PLUGINS</span>
