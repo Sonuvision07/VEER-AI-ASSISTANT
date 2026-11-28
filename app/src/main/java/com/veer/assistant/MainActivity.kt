@@ -1258,6 +1258,7 @@ fun VeerApp() {
         var streamMessageIndex = -1
         val streamedText = StringBuilder()
         val mainHandler = Handler(Looper.getMainLooper())
+        val cancellationToken = AgentCancellationToken()
         val turn = AgentTurn(
             userRequest = question,
             memory = memories.takeLast(12).toList(),
@@ -1281,7 +1282,6 @@ fun VeerApp() {
                 }
             }
         )
-        val cancellationToken = AgentCancellationToken()
         activeBrainCancellationToken = cancellationToken
         loading = true
         status = "VEER AGENT THINKING..."
