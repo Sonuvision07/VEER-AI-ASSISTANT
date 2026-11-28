@@ -23,8 +23,8 @@ internal class VeerCompatibleChatAgentHttpTransport(
         val cancellationRegistration = cancellationToken?.onCancel { connection.disconnect() }
         try {
             connection.requestMethod = "POST"
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 25_000
+            connection.connectTimeout = 7_000
+            connection.readTimeout = 15_000
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
             connection.setRequestProperty("Authorization", "Bearer $apiKey")
