@@ -1,6 +1,7 @@
 import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
+import { configuredProviders, selectedProvider, streamCompatibleProvider } from "./providers.js";
 
 const port = Number(process.env.PORT || 8787);
 const origin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
@@ -33,7 +34,9 @@ const server = createServer(async (req, res) => {
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
   if (req.method === "OPTIONS") { res.writeHead(204); res.end(); return; }
   if (req.method === "GET" && url.pathname === "/api/health") {
-    json(res, 200, { ok: true, model, aiConfigured: !!process.env.GEMINI_API_KEY }); return;
+    const providers = configuredProviders();
+    const active = selectedProvider();
+    json(res, 200, { ok: true, model: active?.model || model, aiConfigured: providers.length > 0, activeProvider: active?.id || null, configuredProviders: providers.map(p => p.id) }); return;
   }
   if (req.method !== "POST" || url.pathname !== "/api/chat") { json(res, 404, { error: "Route not found" }); return; }
   const ip = req.socket.remoteAddress || "unknown", now = Date.now(), bucket = rate.get(ip) || { start: now, count: 0 };
@@ -42,8 +45,9 @@ const server = createServer(async (req, res) => {
   if (rate.size > 1000) { for (const [key, value] of rate) if (now - value.start > 10 * 60 * 1000) rate.delete(key); if (rate.size > 2000) rate.clear(); }
   if (bucket.count > 20) { json(res, 429, { error: "Too many requests. Please wait a minute and try again." }); return; }
   if (!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] || "")) { json(res, 415, { error: "Content-Type must be application/json." }); return; }
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) { json(res, 503, { error: "Gemini is not configured. Add GEMINI_API_KEY to the server environment only." }); return; }
+  const provider = selectedProvider();
+  if (!provider) { json(res, 503, { error: "No AI provider is configured. Add a provider API key to the server environment." }); return; }
+  const apiKey = provider.id === "gemini" ? provider.key : "";
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 90000);
   let disconnected = false;
@@ -69,6 +73,17 @@ const server = createServer(async (req, res) => {
     const beginnerGuide = preferences.beginnerMode === false ? "Do not simplify unnecessarily; match the user's level." : "Assume the user may be a beginner: explain simply, define technical terms, and use steps when helpful.";
     const systemInstruction = "You are VEER, a helpful personal AI. " + [styleGuide, lengthGuide, languageGuide, beginnerGuide, "Be honest about limitations; never fake actions. Never initiate payments, transfers, purchases, messages or other consequential actions without explicit user confirmation and an authorized integration."].join(" ");
     const maxOutputTokens = preferences.length === "short" ? 1024 : preferences.length === "detailed" ? 3072 : 2048;
+    if (provider.id !== "gemini") {
+      if ((input.attachments || []).length) { json(res, 400, { error: "Image attachments currently require Gemini. Set VEER_DEFAULT_PROVIDER=gemini for image input." }); return; }
+      res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive" });
+      try {
+        await streamCompatibleProvider(provider, systemInstruction, (input.messages ?? []).slice(-20).map(m => ({ role: m.role === "assistant" ? "assistant" as const : "user" as const, content: m.content.slice(0, 12000) })), maxOutputTokens, controller.signal, chunk => { if (!disconnected && !res.destroyed) res.write("data: " + JSON.stringify({ text: chunk }) + "\n\n"); });
+        if (!disconnected && !res.destroyed) { res.write("data: [DONE]\n\n"); res.end(); }
+      } catch (error) {
+        if (!res.destroyed) { res.write("data: " + JSON.stringify({ error: error instanceof Error ? error.message : "AI provider request failed." }) + "\n\n"); res.end(); }
+      }
+      return;
+    }
     const upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" +
       encodeURIComponent(model) + ":streamGenerateContent?alt=sse&key=" + encodeURIComponent(apiKey), {
       method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
