@@ -72,6 +72,29 @@ class VeerResearchClient(baseUrl: String, token: String) {
         }
     }
 
+    /** Reads owner-scoped daily learning controls. */
+    fun getKnowledgeSettings(): JSONObject {
+        val response = request("/api/knowledge/settings", JSONObject().put("action", "get"))
+        if (!response.optBoolean("ok", false)) throw IOException(response.optString("error").ifBlank { "Knowledge settings unavailable" })
+        return response.optJSONObject("settings") ?: throw IOException("Knowledge settings missing")
+    }
+
+    /** Updates daily learning controls; the server enforces topic limits. */
+    fun updateKnowledgeSettings(enabled: Boolean, topic: String): JSONObject {
+        require(topic.length <= 240 && (!enabled || topic.isNotBlank())) { "Enter a topic (up to 240 characters) before enabling daily learning" }
+        val response = request("/api/knowledge/settings", JSONObject()
+            .put("action", "update").put("daily_enabled", enabled).put("daily_topic", topic.trim()))
+        if (!response.optBoolean("ok", false)) throw IOException(response.optString("error").ifBlank { "Knowledge settings update failed" })
+        return response.optJSONObject("settings") ?: throw IOException("Updated settings missing")
+    }
+
+    /** Lists up to 20 saved knowledge notes for the authenticated owner. */
+    fun listKnowledge(): JSONArray {
+        val response = request("/api/knowledge/list", JSONObject())
+        if (!response.optBoolean("ok", false)) throw IOException(response.optString("error").ifBlank { "Knowledge library unavailable" })
+        return response.optJSONArray("knowledge") ?: JSONArray()
+    }
+
     /** Deletes a saved knowledge record belonging to the authenticated owner. */
     fun deleteKnowledge(id: String): Boolean {
         require(id.matches(Regex("^[0-9a-fA-F-]{36}$"))) { "Invalid knowledge ID" }
