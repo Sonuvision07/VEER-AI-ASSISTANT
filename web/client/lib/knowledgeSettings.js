@@ -18,7 +18,7 @@ export async function getKnowledgeSettings(owner, { sql = getDatabase() } = {}) 
   return { daily_enabled: Boolean(row?.daily_enabled), daily_topic: row?.daily_topic || "", updated_at: row?.updated_at || null };
 }
 
-export async function updateKnowledgeSettings(owner, input, { sql = getDatabase() } = {}) {
+export function validateKnowledgeSettings(input) {
   if (typeof owner !== "string" || !owner.trim() || owner.length > 200) throw new KnowledgeStoreError("Knowledge owner is invalid", 401);
   if (!input || typeof input !== "object" || Array.isArray(input) ||
       Object.keys(input).some(key => !["daily_enabled", "daily_topic"].includes(key)) ||
@@ -26,9 +26,15 @@ export async function updateKnowledgeSettings(owner, input, { sql = getDatabase(
       input.daily_topic.trim().length > 240 || (input.daily_enabled && !input.daily_topic.trim())) {
     throw new KnowledgeStoreError("Provide a daily learning switch and a topic of at most 240 characters");
   }
+  return { daily_enabled: input.daily_enabled, daily_topic: input.daily_topic.trim() };
+}
+
+export async function updateKnowledgeSettings(owner, input, { sql = getDatabase() } = {}) {
+  if (typeof owner !== "string" || !owner.trim() || owner.length > 200) throw new KnowledgeStoreError("Knowledge owner is invalid", 401);
+  const validated = validateKnowledgeSettings(input);
   await ensureKnowledgeSettingsSchema(sql);
   const rows = await sql`INSERT INTO veer_knowledge_settings(owner,daily_enabled,daily_topic,updated_at)
-    VALUES(${owner},${input.daily_enabled},${input.daily_topic.trim()},NOW())
+    VALUES(${owner},${validated.daily_enabled},${validated.daily_topic},NOW())
     ON CONFLICT(owner) DO UPDATE SET daily_enabled=EXCLUDED.daily_enabled,daily_topic=EXCLUDED.daily_topic,updated_at=NOW()
     RETURNING daily_enabled,daily_topic,updated_at`;
   return { daily_enabled: Boolean(rows[0].daily_enabled), daily_topic: rows[0].daily_topic, updated_at: rows[0].updated_at };
