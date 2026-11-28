@@ -3812,6 +3812,7 @@ fun VeerApp() {
                     OutlinedTextField(value = llamaKeyDraft, onValueChange = { llamaKeyDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Groq API key (free plan)") }, visualTransformation = PasswordVisualTransformation())
                     OutlinedTextField(value = openRouterKeyDraft, onValueChange = { openRouterKeyDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("OpenRouter API key (free models)") }, visualTransformation = PasswordVisualTransformation())
                     Text("Free mode: Gemini → Groq → OpenRouter. Provider quotas account/model ke hisaab se badal sakte hain; VEER local safety caps bhi apply karta hai.", color = Color.Gray, fontSize = 11.sp)
+                    Text("Privacy: Gemini Free prompts Google products improve karne ke liye use ho sakte hain; OpenRouter data handling routed model/provider par depend karti hai. Passwords ya confidential data mat bhejein.", color = Color(0xFFFFCC80), fontSize = 10.sp)
                     OutlinedTextField(
                         value = keyDraft,
                         onValueChange = { keyDraft = it },
