@@ -46,8 +46,7 @@ class VeerResearchClient(baseUrl: String, token: String) {
 
     /** Imports exactly one curated topic so each request stays within serverless/provider time limits. */
     fun bootstrapKnowledge(pack: String, startIndex: Int): JSONObject {
-        require(pack in BOOTSTRAP_PACKS) { "Choose a valid knowledge pack" }
-        require(startIndex >= 0) { "Invalid bootstrap cursor" }
+        validateBootstrapRequest(pack, startIndex)
         val body = JSONObject().put("pack", pack).put("start_index", startIndex).put("batch_size", 1)
         val response = request("/api/knowledge/bootstrap", body, connectTimeoutMs = 5_000, readTimeoutMs = 65_000)
         if (!response.optBoolean("ok", false)) throw IOException(response.optString("error").ifBlank { "Knowledge bootstrap failed" })
