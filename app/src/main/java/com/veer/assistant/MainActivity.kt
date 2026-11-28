@@ -1254,21 +1254,54 @@ fun VeerApp() {
 
     fun askAgentBrain(question: String, providerOrderOverride: List<AiProvider>? = null) {
         agentRuntime.setProviderOrder(providerOrderOverride ?: enabledFreeProviderOrder(selectedProvider))
-        val turn = AgentTurn(userRequest = question, memory = memories.takeLast(12).toList(), recentConversation = messages.dropLast(1).takeLast(8).map { "${it.first}: ${it.second}" })
+        var streamStarted = false
+        var streamMessageIndex = -1
+        val streamedText = StringBuilder()
+        val mainHandler = Handler(Looper.getMainLooper())
+        val turn = AgentTurn(
+            userRequest = question,
+            memory = memories.takeLast(12).toList(),
+            recentConversation = messages.dropLast(1).takeLast(8).map { "${it.first}: ${it.second}" },
+            onTextDelta = { delta ->
+                val snapshot = synchronized(streamedText) {
+                    streamedText.append(delta)
+                    streamedText.toString()
+                }
+                mainHandler.post {
+                    if (activeBrainCancellationToken === cancellationToken) {
+                        if (!streamStarted) {
+                            messages.add("VEER" to snapshot)
+                            streamMessageIndex = messages.lastIndex
+                            streamStarted = true
+                        } else if (streamMessageIndex in messages.indices) {
+                            messages[streamMessageIndex] = "VEER" to snapshot
+                        }
+                        status = "VEER REPLYING..."
+                    }
+                }
+            }
+        )
         val cancellationToken = AgentCancellationToken()
         activeBrainCancellationToken = cancellationToken
         loading = true
         status = "VEER AGENT THINKING..."
         Thread {
-            val result = try { agentRuntime.brain.run(turn, cancellationToken) } catch (_: Exception) { AgentRunResult("Boss, VEER agent request safely fail ho gayi. Dobara try karein.", null, 0) }
-            Handler(Looper.getMainLooper()).post {
+            val result = try { agentRuntime.brain.run(turn.copy(cancellationToken = cancellationToken), cancellationToken) } catch (_: Exception) { AgentRunResult("Boss, VEER agent request safely fail ho gayi. Dobara try karein.", null, 0) }
+            mainHandler.post {
                 if (activeBrainCancellationToken !== cancellationToken) return@post
                 loading = false
+                fun finishVisibleReply(message: String) {
+                    if (streamStarted && streamMessageIndex in messages.indices) {
+                        messages[streamMessageIndex] = "VEER" to message
+                        if (voiceMode && message.isNotBlank()) speak(message)
+                        status = if (voiceMode) "VEER READY" else "ONLINE"
+                    } else addReply(message)
+                }
                 if (result.stoppedForApproval && result.pendingApproval != null && result.continuation != null) {
                     val request = agentApprovalSession.request(result.pendingApproval)
-                    if (request == null) { activeBrainCancellationToken = null; pendingBrainContinuation = null; addReply("Boss, agent approval request register nahi hui. Koi action execute nahi hua.") }
-                    else { pendingBrainContinuation = result.continuation; pendingAgentApproval = request; pendingAction = request.action; approvalGeneration += 1L; showApproval = true; addReply(result.message.ifBlank { "Is action ke liye approval chahiye." }) }
-                } else { pendingBrainContinuation = null; activeBrainCancellationToken = null; addReply(result.message) }
+                    if (request == null) { activeBrainCancellationToken = null; pendingBrainContinuation = null; finishVisibleReply("Boss, agent approval request register nahi hui. Koi action execute nahi hua.") }
+                    else { pendingBrainContinuation = result.continuation; pendingAgentApproval = request; pendingAction = request.action; approvalGeneration += 1L; showApproval = true; finishVisibleReply(result.message.ifBlank { "Is action ke liye approval chahiye." }) }
+                } else { pendingBrainContinuation = null; activeBrainCancellationToken = null; finishVisibleReply(result.message) }
             }
         }.start()
     }
