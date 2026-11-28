@@ -34,7 +34,7 @@ internal class VeerCompatibleChatAgentHttpTransport(
             val raw = stream?.use { VeerBoundedHttpBody.readUtf8(it) }.orEmpty()
             if (code !in 200..299) throw AgentProviderException(
                 "AI provider request failed (HTTP $code).",
-                retryable = code == 408 || code == 429 || code in 500..599
+                retryable = code == 408 || code in 500..599
             )
             if (raw.isBlank()) throw IllegalStateException("AI provider returned an empty response.")
             return raw
