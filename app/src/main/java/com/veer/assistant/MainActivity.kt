@@ -622,6 +622,9 @@ fun VeerApp() {
     var museKeyDraft by remember { mutableStateOf(museApiKey) }
     var openRouterApiKey by remember { mutableStateOf(decryptApiKey(prefs.getString("openrouter_api_key", "") ?: "")) }
     var openRouterKeyDraft by remember { mutableStateOf(openRouterApiKey) }
+    var geminiEnabled by remember { mutableStateOf(prefs.getBoolean("gemini_enabled", true)) }
+    var groqEnabled by remember { mutableStateOf(prefs.getBoolean("groq_enabled", true)) }
+    var openRouterEnabled by remember { mutableStateOf(prefs.getBoolean("openrouter_enabled", true)) }
     var selectedProvider by remember { mutableStateOf((prefs.getString("ai_provider", "AUTO") ?: "AUTO").takeIf { it in setOf("AUTO", "GEMINI", "LLAMA", "OPENROUTER") } ?: "AUTO") }
     var pcAgentUrl by remember { mutableStateOf(prefs.getString("pc_agent_url", "") ?: "") }
     var pcAgentUrlDraft by remember { mutableStateOf(pcAgentUrl) }
@@ -1003,16 +1006,22 @@ fun VeerApp() {
     }
 
     // Agent tools may run on a worker; Activity launches must execute on Android's main thread.
+    fun enabledFreeProviderOrder(selection: String): List<AiProvider> {
+        val selected = VeerFreeProviderPolicy.orderForSelection(selection).filter { provider ->
+            when (provider) { AiProvider.GEMINI -> geminiEnabled; AiProvider.LLAMA -> groqEnabled; AiProvider.OPENROUTER -> openRouterEnabled; else -> false }
+        }
+        return selected.ifEmpty { VeerFreeProviderPolicy.orderForSelection(selection) }
+    }
     val freeProviderQuota = remember { VeerFreeProviderQuota(store = SharedPreferencesVeerQuotaStore(prefs)) }
     val agentRuntime = remember {
         VeerAndroidAgentRuntime(
-            apiKeyProvider = { apiKey },
+            apiKeyProvider = { if (geminiEnabled) apiKey else null },
             openAiApiKeyProvider = { openAiApiKey },
             claudeApiKeyProvider = { claudeApiKey },
-            llamaApiKeyProvider = { llamaApiKey },
+            llamaApiKeyProvider = { if (groqEnabled) llamaApiKey else null },
             grokApiKeyProvider = { grokApiKey },
             museApiKeyProvider = { museApiKey },
-            openRouterApiKeyProvider = { openRouterApiKey },
+            openRouterApiKeyProvider = { if (openRouterEnabled) openRouterApiKey else null },
             quota = freeProviderQuota,
             dispatchApprovedAction = { action ->
                 val completed = java.util.concurrent.CountDownLatch(1)
@@ -1029,10 +1038,10 @@ fun VeerApp() {
                 outcome.get()
             },
             approvalSession = agentApprovalSession,
-            providerOrder = VeerAndroidAgentRuntime.providerOrderForSelection(selectedProvider)
+            providerOrder = enabledFreeProviderOrder(selectedProvider)
         )
     }
-    agentRuntime.setProviderOrder(VeerAndroidAgentRuntime.providerOrderForSelection(selectedProvider))
+    agentRuntime.setProviderOrder(enabledFreeProviderOrder(selectedProvider))
 
     fun continueGeminiAfterApprovedTool(call: AgentToolCall, toolResult: String) {
         val savedContents = pendingGeminiContents
@@ -1244,7 +1253,7 @@ fun VeerApp() {
     var providerFallback: ((String, String, String?) -> Boolean)? = null
 
     fun askAgentBrain(question: String, providerOrderOverride: List<AiProvider>? = null) {
-        agentRuntime.setProviderOrder(providerOrderOverride ?: VeerFreeProviderPolicy.orderForSelection(selectedProvider))
+        agentRuntime.setProviderOrder(providerOrderOverride ?: enabledFreeProviderOrder(selectedProvider))
         val turn = AgentTurn(userRequest = question, memory = memories.takeLast(12).toList(), recentConversation = messages.dropLast(1).takeLast(8).map { "${it.first}: ${it.second}" })
         val cancellationToken = AgentCancellationToken()
         activeBrainCancellationToken = cancellationToken
@@ -1353,10 +1362,10 @@ fun VeerApp() {
     }
 
 
-    fun askMetaLlama(question: String) { if (attachedText.isNullOrBlank()) { askAgentBrain(question, VeerFreeProviderPolicy.orderForSelection("LLAMA")); return }; val key=llamaApiKey.trim(); if(key.isEmpty()){addReply("Groq API key Settings mein add karein.");showSettings=true;return}; if(!freeProviderQuota.tryAcquire(AiProvider.LLAMA)){addReply("Boss, VEER ka local Groq free-tier safety limit reach ho gaya.");return}; loading=true;status="CONNECTING TO LLAMA...";val prompt=messages.dropLast(1).takeLast(8).joinToString("\n"){it.first+": "+it.second}+"\n"+(attachedText?.takeIf{it.isNotBlank()}?.let{"Attached document text:\n"+it+"\n\n"}?:"")+question;Thread{var answer="";try{answer=VeerExtraAiClient.chat("https://api.groq.com/openai/v1/chat/completions",key,"openai/gpt-oss-120b",prompt)}catch(e:Exception){answer="Meta Llama error: "+(e.message?: "connection failed")};Handler(Looper.getMainLooper()).post{val moved=answer.startsWith("Meta Llama error:")&&providerFallback?.invoke("LLAMA",question,null)==true;if(!moved){loading=false;addReply(answer)}}}.start() }
+    fun askMetaLlama(question: String) { if (attachedText.isNullOrBlank()) { askAgentBrain(question, VeerFreeProviderPolicy.orderForSelection("LLAMA")); return }; val key=if (groqEnabled) llamaApiKey.trim() else ""; if(key.isEmpty()){addReply("Groq API key Settings mein add karein.");showSettings=true;return}; if(!freeProviderQuota.tryAcquire(AiProvider.LLAMA)){addReply("Boss, VEER ka local Groq free-tier safety limit reach ho gaya.");return}; loading=true;status="CONNECTING TO LLAMA...";val prompt=messages.dropLast(1).takeLast(8).joinToString("\n"){it.first+": "+it.second}+"\n"+(attachedText?.takeIf{it.isNotBlank()}?.let{"Attached document text:\n"+it+"\n\n"}?:"")+question;Thread{var answer="";try{answer=VeerExtraAiClient.chat("https://api.groq.com/openai/v1/chat/completions",key,"openai/gpt-oss-120b",prompt)}catch(e:Exception){answer="Meta Llama error: "+(e.message?: "connection failed")};Handler(Looper.getMainLooper()).post{val moved=answer.startsWith("Meta Llama error:")&&providerFallback?.invoke("LLAMA",question,null)==true;if(!moved){loading=false;addReply(answer)}}}.start() }
     fun askOpenRouter(question: String) {
         if (attachedText.isNullOrBlank()) { askAgentBrain(question, VeerFreeProviderPolicy.orderForSelection("OPENROUTER")); return }
-        val key = openRouterApiKey.trim()
+        val key = if (openRouterEnabled) openRouterApiKey.trim() else ""
         if (key.isNotEmpty() && !freeProviderQuota.tryAcquire(AiProvider.OPENROUTER)) { addReply("Boss, VEER ka local OpenRouter free-tier safety limit reach ho gaya."); return }
         if (key.isEmpty()) { addReply("OpenRouter API key Settings mein add karein."); showSettings = true; return }
         loading = true; status = "CONNECTING TO OPENROUTER..."
@@ -1398,7 +1407,7 @@ fun VeerApp() {
     }
 
     fun askGemini(question: String, imageBase64: String? = null) {
-        val key = apiKey.trim()
+        val key = if (geminiEnabled) apiKey.trim() else ""
         if (key.isEmpty()) {
             addReply("Boss, AI brain connect karne ke liye Settings mein apni Gemini API key save karein.")
             showSettings = true
@@ -1546,10 +1555,10 @@ fun VeerApp() {
         val next = preferred.firstOrNull { provider ->
             provider !in fallbackAttempted && when (provider) {
                 "OPENAI" -> openAiApiKey.isNotBlank()
-                "GEMINI" -> apiKey.isNotBlank()
+                "GEMINI" -> geminiEnabled && apiKey.isNotBlank()
                 "CLAUDE" -> claudeApiKey.isNotBlank() && image == null
-                "LLAMA" -> llamaApiKey.isNotBlank() && image == null
-                "OPENROUTER" -> openRouterApiKey.isNotBlank() && image == null
+                "LLAMA" -> groqEnabled && llamaApiKey.isNotBlank() && image == null
+                "OPENROUTER" -> openRouterEnabled && openRouterApiKey.isNotBlank() && image == null
                 "GROK" -> grokApiKey.isNotBlank() && image == null
                 "MUSE" -> museApiKey.isNotBlank() && image == null
                 else -> false
@@ -1686,7 +1695,7 @@ fun VeerApp() {
                 // The local agent and text-only providers cannot consume image bytes.
                 // Prefer the configured vision provider instead of silently dropping the photo.
                 when {
-                    apiKey.isNotBlank() -> askGemini(clean, imageForRequest)
+                    geminiEnabled && apiKey.isNotBlank() -> askGemini(clean, imageForRequest)
                     else -> addReply("Photo analysis ke liye Settings mein Gemini free API key add karein.")
                 }
             }
@@ -1694,9 +1703,9 @@ fun VeerApp() {
                 // Document text must reach a text-capable provider; the local agent turn
                 // currently has no attachment field.
                 when {
-                    apiKey.isNotBlank() -> askGemini(clean)
-                    llamaApiKey.isNotBlank() -> askMetaLlama(clean)
-                    openRouterApiKey.isNotBlank() -> askOpenRouter(clean)
+                    geminiEnabled && apiKey.isNotBlank() -> askGemini(clean)
+                    groqEnabled && llamaApiKey.isNotBlank() -> askMetaLlama(clean)
+                    openRouterEnabled && openRouterApiKey.isNotBlank() -> askOpenRouter(clean)
                     else -> addReply("File padhne ke liye Gemini, Groq ya OpenRouter free API key Settings mein add karein.")
                 }
             }
@@ -3811,6 +3820,11 @@ fun VeerApp() {
                     OutlinedTextField(value = llamaKeyDraft, onValueChange = { llamaKeyDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Groq API key (free plan)") }, visualTransformation = PasswordVisualTransformation())
                     OutlinedTextField(value = openRouterKeyDraft, onValueChange = { openRouterKeyDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("OpenRouter API key (free models)") }, visualTransformation = PasswordVisualTransformation())
                     Text("Free mode: Gemini → Groq → OpenRouter. Provider quotas account/model ke hisaab se badal sakte hain; VEER local safety caps bhi apply karta hai.", color = Color.Gray, fontSize = 11.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = { geminiEnabled = !geminiEnabled }) { Text("Gemini: " + if (geminiEnabled) "ON" else "OFF") }
+                        TextButton(onClick = { groqEnabled = !groqEnabled }) { Text("Groq: " + if (groqEnabled) "ON" else "OFF") }
+                        TextButton(onClick = { openRouterEnabled = !openRouterEnabled }) { Text("OpenRouter: " + if (openRouterEnabled) "ON" else "OFF") }
+                    }
                     Text("Privacy: Gemini Free prompts Google products improve karne ke liye use ho sakte hain; OpenRouter data handling routed model/provider par depend karti hai. Passwords ya confidential data mat bhejein.", color = Color(0xFFFFCC80), fontSize = 10.sp)
                     OutlinedTextField(
                         value = keyDraft,
@@ -3822,9 +3836,9 @@ fun VeerApp() {
                     )
                     Text("API key Google AI Studio se banayi ja sakti hai. Free-tier limits aur availability Google ke rules par depend karti hain.", color = Color.Gray, fontSize = 11.sp)
                     TextButton(enabled = !providerTestBusy, onClick = {
-                        val geminiKey = keyDraft.trim()
-                        val groqKey = llamaKeyDraft.trim()
-                        val routerKey = openRouterKeyDraft.trim()
+                        val geminiKey = if (geminiEnabled) keyDraft.trim() else ""
+                        val groqKey = if (groqEnabled) llamaKeyDraft.trim() else ""
+                        val routerKey = if (openRouterEnabled) openRouterKeyDraft.trim() else ""
                         val configured = listOfNotNull(
                             if (geminiKey.isNotEmpty()) "Gemini" to geminiKey else null,
                             if (groqKey.isNotEmpty()) "Groq" to groqKey else null,
@@ -3880,7 +3894,7 @@ fun VeerApp() {
                         if (encryptedClaude != null) { claudeApiKey = claudeCandidate; prefs.edit().putString("claude_api_key", encryptedClaude).apply() }
                         else { messages.add("VEER" to "Claude key encrypt nahi ho paayi."); return@TextButton }
                     } else { claudeApiKey = ""; prefs.edit().remove("claude_api_key").apply() }
-                    prefs.edit().putString("ai_provider", selectedProvider).apply()
+                    prefs.edit().putString("ai_provider", selectedProvider).putBoolean("gemini_enabled", geminiEnabled).putBoolean("groq_enabled", groqEnabled).putBoolean("openrouter_enabled", openRouterEnabled).apply()
                     val candidate = keyDraft.trim()
                     if (candidate.isEmpty()) {
                         apiKey = ""
@@ -3901,7 +3915,7 @@ fun VeerApp() {
                 }) { Text("SAVE") }
             },
             dismissButton = {
-                TextButton(onClick = { keyDraft = ""; apiKey = ""; openAiKeyDraft = ""; openAiApiKey = ""; claudeKeyDraft = ""; claudeApiKey = ""; llamaKeyDraft = ""; llamaApiKey = ""; grokKeyDraft = ""; grokApiKey = ""; museKeyDraft = ""; museApiKey = ""; openRouterKeyDraft = ""; openRouterApiKey = ""; prefs.edit().remove("openrouter_api_key").remove("gemini_api_key").remove("openai_api_key").remove("claude_api_key").remove("llama_api_key").remove("grok_api_key").remove("muse_api_key").apply(); showSettings = false }) { Text("REMOVE KEYS") }
+                TextButton(onClick = { keyDraft = ""; apiKey = ""; openAiKeyDraft = ""; openAiApiKey = ""; claudeKeyDraft = ""; claudeApiKey = ""; llamaKeyDraft = ""; llamaApiKey = ""; grokKeyDraft = ""; grokApiKey = ""; museKeyDraft = ""; museApiKey = ""; openRouterKeyDraft = ""; openRouterApiKey = ""; geminiEnabled = true; groqEnabled = true; openRouterEnabled = true; prefs.edit().remove("gemini_enabled").remove("groq_enabled").remove("openrouter_enabled").remove("openrouter_api_key").remove("gemini_api_key").remove("openai_api_key").remove("claude_api_key").remove("llama_api_key").remove("grok_api_key").remove("muse_api_key").apply(); showSettings = false }) { Text("REMOVE KEYS") }
             }
         )
     }
