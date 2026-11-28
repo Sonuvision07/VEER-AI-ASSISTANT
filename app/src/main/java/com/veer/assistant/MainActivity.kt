@@ -651,6 +651,8 @@ fun VeerApp() {
     val fallbackAttempted = remember { mutableStateListOf<String>() }
     var keyDraft by remember { mutableStateOf(apiKey) }
     var showSettings by remember { mutableStateOf(false) }
+    var providerTestBusy by remember { mutableStateOf(false) }
+    var providerTestStatus by remember { mutableStateOf("") }
     val modelInstalledAtLaunch = remember(localAiEngine) { localAiEngine.isModelInstalled }
     var localModelInstalled by remember { mutableStateOf(modelInstalledAtLaunch) }
     var localAiReady by remember { mutableStateOf(false) }
@@ -3825,6 +3827,41 @@ fun VeerApp() {
                         visualTransformation = PasswordVisualTransformation()
                     )
                     Text("API key Google AI Studio se banayi ja sakti hai. Free-tier limits aur availability Google ke rules par depend karti hain.", color = Color.Gray, fontSize = 11.sp)
+                    TextButton(enabled = !providerTestBusy, onClick = {
+                        val geminiKey = apiKey.trim()
+                        val groqKey = llamaApiKey.trim()
+                        val routerKey = openRouterApiKey.trim()
+                        val configured = listOfNotNull(
+                            if (geminiKey.isNotEmpty()) "Gemini" to geminiKey else null,
+                            if (groqKey.isNotEmpty()) "Groq" to groqKey else null,
+                            if (routerKey.isNotEmpty()) "OpenRouter" to routerKey else null
+                        )
+                        if (configured.isEmpty()) { providerTestStatus = "Pehle kam se kam ek free provider key save karein." }
+                        else {
+                            providerTestBusy = true
+                            providerTestStatus = "Testing configured providers..."
+                            Thread {
+                                val results = configured.map { (provider, secret) ->
+                                    val outcome = try {
+                                        when (provider) {
+                                            "Gemini" -> VeerGeminiHttpTransport().generate(secret, AgentTurn(userRequest = "Reply with only OK.", memory = emptyList(), recentConversation = emptyList()))
+                                            "Groq" -> VeerExtraAiClient.chat("https://api.groq.com/openai/v1/chat/completions", secret, "openai/gpt-oss-120b", "Reply with only OK.", maxTokens = 8)
+                                            else -> VeerExtraAiClient.chat("https://openrouter.ai/api/v1/chat/completions", secret, "openrouter/free", "Reply with only OK.", maxTokens = 8)
+                                        }
+                                        if (outcome.isNotBlank()) "PASS" else "FAIL (empty response)"
+                                    } catch (failure: Exception) {
+                                        "FAIL (" + (failure.message ?: "connection error").take(100) + ")"
+                                    }
+                                    "$provider: $outcome"
+                                }
+                                Handler(Looper.getMainLooper()).post {
+                                    providerTestStatus = results.joinToString("  •  ")
+                                    providerTestBusy = false
+                                }
+                            }.start()
+                        }
+                    }) { Text(if (providerTestBusy) "TESTING..." else "TEST FREE API KEYS") }
+                    if (providerTestStatus.isNotBlank()) Text(providerTestStatus, color = Color(0xFF9ED9CF), fontSize = 11.sp)
                 }
             },
             confirmButton = {
