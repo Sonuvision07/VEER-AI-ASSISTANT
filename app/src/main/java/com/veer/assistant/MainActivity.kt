@@ -1399,11 +1399,6 @@ fun VeerApp() {
 
     fun askGemini(question: String, imageBase64: String? = null) {
         val key = apiKey.trim()
-        if (key.isNotEmpty() && !freeProviderQuota.tryAcquire(AiProvider.GEMINI)) {
-            val moved = providerFallback?.invoke("GEMINI", question, imageBase64) == true
-            if (!moved) { loading = false; addReply("Boss, VEER ka local Gemini free-tier safety limit reach ho gaya. Quota reset ke baad try karein.") }
-            return
-        }
         if (key.isEmpty()) {
             addReply("Boss, AI brain connect karne ke liye Settings mein apni Gemini API key save karein.")
             showSettings = true
@@ -1420,6 +1415,11 @@ fun VeerApp() {
             append("\nCurrent request: ").append(question)
         }
         if (shouldUseAgentBrainForGeminiRequest(imageBase64, attachedText)) { askAgentBrain(question); return }
+        if (!freeProviderQuota.tryAcquire(AiProvider.GEMINI)) {
+            val moved = providerFallback?.invoke("GEMINI", question, imageBase64) == true
+            if (!moved) { loading = false; addReply("Boss, VEER ka local Gemini free-tier safety limit reach ho gaya. Quota reset ke baad try karein.") }
+            return
+        }
         loading = true
         status = "CONNECTING TO AI..."
         Thread {
@@ -1696,12 +1696,9 @@ fun VeerApp() {
                 // currently has no attachment field.
                 when {
                     apiKey.isNotBlank() -> askGemini(clean)
-                    openAiApiKey.isNotBlank() -> askOpenAI(clean)
-                    claudeApiKey.isNotBlank() -> askClaude(clean)
-                    museApiKey.isNotBlank() -> askMuse(clean)
                     llamaApiKey.isNotBlank() -> askMetaLlama(clean)
-                    grokApiKey.isNotBlank() -> askGrok(clean)
-                    else -> addReply("File padhne ke liye Settings mein kisi AI provider ki API key add karein.")
+                    openRouterApiKey.isNotBlank() -> askOpenRouter(clean)
+                    else -> addReply("File padhne ke liye Gemini, Groq ya OpenRouter free API key Settings mein add karein.")
                 }
             }
             else -> when (selectedProvider) {
@@ -3878,7 +3875,7 @@ fun VeerApp() {
                         if (encryptedOpenAi != null) { openAiApiKey = openAiCandidate; prefs.edit().putString("openai_api_key", encryptedOpenAi).apply() }
                         else { messages.add("VEER" to "OpenAI key encrypt nahi ho paayi."); return@TextButton }
                     } else { openAiApiKey = ""; prefs.edit().remove("openai_api_key").apply() }
-                    val llamaCandidate=llamaKeyDraft.trim();if(llamaCandidate.isNotEmpty()){val enc=encryptApiKey(llamaCandidate);if(enc!=null){llamaApiKey=llamaCandidate;prefs.edit().putString("llama_api_key",enc).apply()}else{messages.add("VEER" to "Meta Llama key encrypt fail.");return@TextButton}}else{llamaApiKey="";prefs.edit().remove("llama_api_key").apply()}
+                    val llamaCandidate=llamaKeyDraft.trim();if(llamaCandidate.isNotEmpty()){val enc=encryptApiKey(llamaCandidate);if(enc!=null){llamaApiKey=llamaCandidate;prefs.edit().putString("llama_api_key",enc).apply()}else{messages.add("VEER" to "Groq key encrypt fail.");return@TextButton}}else{llamaApiKey="";prefs.edit().remove("llama_api_key").apply()}
                     val grokCandidate=grokKeyDraft.trim();if(grokCandidate.isNotEmpty()){val enc=encryptApiKey(grokCandidate);if(enc!=null){grokApiKey=grokCandidate;prefs.edit().putString("grok_api_key",enc).apply()}else{messages.add("VEER" to "Grok key encrypt fail.");return@TextButton}}else{grokApiKey="";prefs.edit().remove("grok_api_key").apply()}
                     val museCandidate=museKeyDraft.trim();if(museCandidate.isNotEmpty()){val enc=encryptApiKey(museCandidate);if(enc!=null){museApiKey=museCandidate;prefs.edit().putString("muse_api_key",enc).apply()}else{messages.add("VEER" to "Meta Muse key encrypt fail.");return@TextButton}}else{museApiKey="";prefs.edit().remove("muse_api_key").apply()}
                     val openRouterCandidate = openRouterKeyDraft.trim()
