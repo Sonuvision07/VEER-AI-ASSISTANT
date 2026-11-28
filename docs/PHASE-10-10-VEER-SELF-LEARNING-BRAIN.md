@@ -55,6 +55,17 @@ Do not build a new integration against Google Custom Search JSON API as the defa
 - Add inspect/delete controls and visible source/provider/date attribution.
 - Test on Samsung S24, including offline mode, stale knowledge, provider quota exhaustion, and restart persistence.
 
+## Current implementation notes
+- Android chat now attempts a fast (1.5 s connect / 2.5 s read) owner-scoped saved-knowledge lookup and adds fresh matching notes to the existing bounded model memory. If cloud lookup fails, normal chat continues without saved knowledge.
+- Android supports the explicit command `learn: <topic>` to research and save a source-grounded knowledge entry.
+- The daily Vercel cron route is `/api/knowledge/daily` at 03:00 UTC. Configure server-side environment variables:
+  - `CRON_SECRET` — at least 24 characters; Vercel supplies it as the scheduled request bearer token.
+  - `VEER_DAILY_LEARNING_TOPICS` — JSON array of at most 3 topic strings, e.g. `["Android security updates","AI engineering"]`. Empty/missing disables daily learning.
+  - `VEER_CLOUD_OWNER_ID` — owner namespace used by the scheduled job.
+  - Existing research/knowledge secrets: `DATABASE_URL` (or `POSTGRES_URL`), `VEER_CLOUD_API_TOKEN`, `TAVILY_API_KEY`, and `GEMINI_API_KEY`.
+- Daily job runs sequentially and has a hard maximum of 3 topics per day. It records only source-cited summaries; it does not train or rewrite the foundation model.
+- Saved notes can be retrieved and deleted through authenticated APIs; Android delete/list management UI is still pending.
+
 ## Non-goals
 - This does not retrain Gemini/Groq/OpenRouter or create new model weights.
 - This does not guarantee every question can be answered.
