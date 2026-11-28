@@ -10,6 +10,8 @@ internal fun interface VeerCompatibleChatAgentTransport {
     fun generate(endpoint: String, model: String, apiKey: String, requestBody: String): String
     fun generate(endpoint: String, model: String, apiKey: String, requestBody: String, cancellationToken: AgentCancellationToken?): String =
         generate(endpoint, model, apiKey, requestBody)
+    fun generateStreaming(endpoint: String, model: String, apiKey: String, requestBody: String, cancellationToken: AgentCancellationToken?, onTextDelta: (String) -> Unit): String =
+        generate(endpoint, model, apiKey, requestBody, cancellationToken)
 }
 
 internal class VeerCompatibleChatAgentHttpTransport(
@@ -23,8 +25,8 @@ internal class VeerCompatibleChatAgentHttpTransport(
         val cancellationRegistration = cancellationToken?.onCancel { connection.disconnect() }
         try {
             connection.requestMethod = "POST"
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 25_000
+            connection.connectTimeout = 7_000
+            connection.readTimeout = 15_000
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
             connection.setRequestProperty("Authorization", "Bearer $apiKey")
@@ -45,6 +47,76 @@ internal class VeerCompatibleChatAgentHttpTransport(
             connection.disconnect()
         }
     }
+    override fun generateStreaming(endpoint: String, model: String, apiKey: String, requestBody: String, cancellationToken: AgentCancellationToken?, onTextDelta: (String) -> Unit): String {
+        val request = JSONObject(requestBody).put("stream", true).toString()
+        val connection = connectionFactory(URL(endpoint))
+        val cancellationRegistration = cancellationToken?.onCancel { connection.disconnect() }
+        try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 7_000
+            connection.readTimeout = 15_000
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            connection.setRequestProperty("Accept", "text/event-stream")
+            connection.setRequestProperty("Authorization", "Bearer $apiKey")
+            connection.outputStream.use { it.write(request.toByteArray(Charsets.UTF_8)) }
+            val code = connection.responseCode
+            if (code !in 200..299) {
+                val error = connection.errorStream?.use { VeerBoundedHttpBody.readUtf8(it) }.orEmpty()
+                throw AgentProviderException("AI provider request failed (HTTP $code).", retryable = code == 408 || code == 429 || code in 500..599)
+            }
+            val contentType = connection.contentType.orEmpty()
+            if (!contentType.contains("text/event-stream", ignoreCase = true)) {
+                throw AgentProviderException("AI provider did not return a streaming response.", retryable = true)
+            }
+            val content = StringBuilder()
+            val toolCalls = sortedMapOf<Int, JSONObject>()
+            var finishReason: String? = null
+            connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                VeerSseEventDecoder.read(reader) { event ->
+                    if (cancellationToken?.isCancelled() == true) throw IOException("Request cancelled.")
+                    if (event.data == "[DONE]") return@read
+                    val deltaText = VeerOpenAiStreamChunkParser.textDelta(event.data)
+                    if (!deltaText.isNullOrEmpty()) {
+                        if (content.length + deltaText.length > 128 * 1024) throw IOException("Stream response exceeded VEER's limit.")
+                        content.append(deltaText)
+                        onTextDelta(deltaText)
+                    }
+                    val choice = JSONObject(event.data).optJSONArray("choices")?.optJSONObject(0) ?: return@read
+                    if (!choice.isNull("finish_reason")) finishReason = choice.optString("finish_reason")
+                    val deltas = choice.optJSONObject("delta")?.optJSONArray("tool_calls") ?: return@read
+                    for (i in 0 until deltas.length()) {
+                        val delta = deltas.optJSONObject(i) ?: continue
+                        val index = delta.optInt("index", -1)
+                        if (index !in 0..7) continue
+                        val item = toolCalls.getOrPut(index) { JSONObject().put("type", "function").put("function", JSONObject().put("name", "").put("arguments", "")) }
+                        if (delta.has("id")) item.put("id", item.optString("id") + delta.optString("id"))
+                        val fn = delta.optJSONObject("function")
+                        if (fn != null) {
+                            val target = item.getJSONObject("function")
+                            if (fn.has("name")) target.put("name", target.optString("name") + fn.optString("name"))
+                            if (fn.has("arguments")) target.put("arguments", target.optString("arguments") + fn.optString("arguments"))
+                        }
+                    }
+                }
+            }
+            if (content.isEmpty() && toolCalls.isEmpty()) throw IllegalStateException("AI provider returned an empty stream.")
+            val message = JSONObject().put("role", "assistant").put("content", content.toString())
+            if (toolCalls.isNotEmpty()) {
+                val calls = org.json.JSONArray()
+                toolCalls.values.forEach { calls.put(it) }
+                message.put("tool_calls", calls)
+            }
+            val choice = JSONObject().put("index", 0).put("message", message).put("finish_reason", finishReason ?: JSONObject.NULL)
+            return JSONObject().put("choices", org.json.JSONArray().put(choice)).toString()
+        } catch (failure: IOException) {
+            throw AgentProviderException("AI provider streaming request failed.", retryable = true)
+        } finally {
+            cancellationRegistration?.close()
+            connection.disconnect()
+        }
+    }
+
 }
 
 /** Structured OpenAI-compatible chat adapter for Groq, OpenRouter, and xAI. */
@@ -73,7 +145,8 @@ internal class VeerCompatibleChatAgent(
             .put("messages", buildMessages(turn))
             .put("tools", functionTools())
             .put("tool_choice", "auto")
-        val raw = transport.generate(endpoint, model, key, body.toString(), turn.cancellationToken)
+        val raw = turn.onTextDelta?.let { callback -> transport.generateStreaming(endpoint, model, key, body.toString(), turn.cancellationToken, callback) }
+            ?: transport.generate(endpoint, model, key, body.toString(), turn.cancellationToken)
         return parseResponse(raw)
             ?: throw IllegalStateException("AI provider returned an invalid agent response.")
     }

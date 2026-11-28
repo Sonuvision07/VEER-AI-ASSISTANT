@@ -295,6 +295,36 @@ class VeerAgentBrainTest {
         assertTrue(result.message.contains("2 tool steps"))
     }
 
+
+    @Test fun doesNotAppendFallbackProviderAfterPartialStreamWasShown() {
+        var fallbackCalls = 0
+        val visible = StringBuilder()
+        val gateway = object : ModelGateway {
+            override fun isAvailable(provider: AiProvider) = true
+            override fun decide(provider: AiProvider, turn: AgentTurn): AgentDecision {
+                if (provider == AiProvider.GEMINI) {
+                    turn.onTextDelta?.invoke("Partial Gemini reply")
+                    throw AgentProviderException("stream interrupted", retryable = true)
+                }
+                fallbackCalls++
+                return AgentDecision("Fallback reply")
+            }
+        }
+        val brain = VeerAgentBrain(
+            gateway,
+            FakeTools(),
+            FakeApproval(false),
+            providerOrder = listOf(AiProvider.GEMINI, AiProvider.OPENAI)
+        )
+
+        val result = brain.run(turn().copy(onTextDelta = { visible.append(it) }))
+
+        assertEquals("Partial Gemini reply", visible.toString())
+        assertEquals(0, fallbackCalls)
+        assertEquals(null, result.provider)
+        assertTrue(result.message.contains("AI engine abhi available nahi hai"))
+    }
+
     @Test fun fallsBackToNextAvailableProviderAfterFailure() {
         val tools = FakeTools()
         val brain = VeerAgentBrain(

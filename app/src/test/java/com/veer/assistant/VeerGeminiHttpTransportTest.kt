@@ -144,4 +144,38 @@ class VeerGeminiHttpTransportTest {
         override fun getErrorStream(): InputStream? =
             if (status !in 200..299) ByteArrayInputStream(response.toByteArray(Charsets.UTF_8)) else null
     }
+    @Test fun streamsGeminiTextDeltasAndKeepsFunctionCallsOutOfVisibleText() {
+        val first = """{"candidates":[{"content":{"role":"model","parts":[{"text":"Namaste "}]}}]}"""
+        val second = """{"candidates":[{"content":{"role":"model","parts":[{"text":"Boss"},{"functionCall":{"name":"android.launch_app","args":{"app":"youtube"}}}]}}]}"""
+        val connection = FakeStreamingConnection(
+            URL("https://generativelanguage.googleapis.com/v1beta/models/test:streamGenerateContent?alt=sse"),
+            "data: $first\n\ndata: $second\n\n"
+        )
+        val deltas = StringBuilder()
+        val response = VeerGeminiHttpTransport { connection }.generateStreaming(
+            "private-key", AgentTurn("Hello", emptyList(), emptyList())
+        ) { deltas.append(it) }
+
+        assertEquals("Namaste Boss", deltas.toString())
+        assertEquals("POST", connection.requestMethod)
+        assertEquals("text/event-stream", connection.getRequestProperty("Accept"))
+        assertEquals("private-key", connection.getRequestProperty("x-goog-api-key"))
+        val decision = VeerGeminiToolCallParser.parse(response)
+        assertEquals("Boss, youtube open karne ke liye aapki permission chahiye.", decision?.message)
+        assertEquals("android.launch_app", decision?.toolCall?.name)
+        assertTrue(connection.disconnected)
+    }
+
+    private class FakeStreamingConnection(url: URL, private val events: String) : HttpURLConnection(url) {
+        val sentBody = ByteArrayOutputStream()
+        var disconnected = false
+        override fun connect() { connected = true }
+        override fun disconnect() { disconnected = true }
+        override fun usingProxy(): Boolean = false
+        override fun getOutputStream(): OutputStream = sentBody
+        override fun getResponseCode(): Int = 200
+        override fun getContentType(): String = "text/event-stream; charset=UTF-8"
+        override fun getInputStream(): InputStream = ByteArrayInputStream(events.toByteArray(Charsets.UTF_8))
+    }
+
 }

@@ -1254,21 +1254,54 @@ fun VeerApp() {
 
     fun askAgentBrain(question: String, providerOrderOverride: List<AiProvider>? = null) {
         agentRuntime.setProviderOrder(providerOrderOverride ?: enabledFreeProviderOrder(selectedProvider))
-        val turn = AgentTurn(userRequest = question, memory = memories.takeLast(12).toList(), recentConversation = messages.dropLast(1).takeLast(8).map { "${it.first}: ${it.second}" })
+        var streamStarted = false
+        var streamMessageIndex = -1
+        val streamedText = StringBuilder()
+        val mainHandler = Handler(Looper.getMainLooper())
         val cancellationToken = AgentCancellationToken()
+        val turn = AgentTurn(
+            userRequest = question,
+            memory = memories.takeLast(12).toList(),
+            recentConversation = messages.dropLast(1).takeLast(8).map { "${it.first}: ${it.second}" },
+            onTextDelta = { delta ->
+                val snapshot = synchronized(streamedText) {
+                    streamedText.append(delta)
+                    streamedText.toString()
+                }
+                mainHandler.post {
+                    if (activeBrainCancellationToken === cancellationToken) {
+                        if (!streamStarted) {
+                            messages.add("VEER" to snapshot)
+                            streamMessageIndex = messages.lastIndex
+                            streamStarted = true
+                        } else if (streamMessageIndex in messages.indices) {
+                            messages[streamMessageIndex] = "VEER" to snapshot
+                        }
+                        status = "VEER REPLYING..."
+                    }
+                }
+            }
+        )
         activeBrainCancellationToken = cancellationToken
         loading = true
         status = "VEER AGENT THINKING..."
         Thread {
-            val result = try { agentRuntime.brain.run(turn, cancellationToken) } catch (_: Exception) { AgentRunResult("Boss, VEER agent request safely fail ho gayi. Dobara try karein.", null, 0) }
-            Handler(Looper.getMainLooper()).post {
+            val result = try { agentRuntime.brain.run(turn.copy(cancellationToken = cancellationToken), cancellationToken) } catch (_: Exception) { AgentRunResult("Boss, VEER agent request safely fail ho gayi. Dobara try karein.", null, 0) }
+            mainHandler.post {
                 if (activeBrainCancellationToken !== cancellationToken) return@post
                 loading = false
+                fun finishVisibleReply(message: String) {
+                    if (streamStarted && streamMessageIndex in messages.indices) {
+                        messages[streamMessageIndex] = "VEER" to message
+                        if (voiceMode && message.isNotBlank()) speak(message)
+                        status = if (voiceMode) "VEER READY" else "ONLINE"
+                    } else addReply(message)
+                }
                 if (result.stoppedForApproval && result.pendingApproval != null && result.continuation != null) {
                     val request = agentApprovalSession.request(result.pendingApproval)
-                    if (request == null) { activeBrainCancellationToken = null; pendingBrainContinuation = null; addReply("Boss, agent approval request register nahi hui. Koi action execute nahi hua.") }
-                    else { pendingBrainContinuation = result.continuation; pendingAgentApproval = request; pendingAction = request.action; approvalGeneration += 1L; showApproval = true; addReply(result.message.ifBlank { "Is action ke liye approval chahiye." }) }
-                } else { pendingBrainContinuation = null; activeBrainCancellationToken = null; addReply(result.message) }
+                    if (request == null) { activeBrainCancellationToken = null; pendingBrainContinuation = null; finishVisibleReply("Boss, agent approval request register nahi hui. Koi action execute nahi hua.") }
+                    else { pendingBrainContinuation = result.continuation; pendingAgentApproval = request; pendingAction = request.action; approvalGeneration += 1L; showApproval = true; finishVisibleReply(result.message.ifBlank { "Is action ke liye approval chahiye." }) }
+                } else { pendingBrainContinuation = null; activeBrainCancellationToken = null; finishVisibleReply(result.message) }
             }
         }.start()
     }
@@ -1450,8 +1483,8 @@ fun VeerApp() {
                         .put("tools", org.json.JSONArray().put(JSONObject().put("functionDeclarations", VeerGeminiToolSchema.functionDeclarations())))
                     val connection = (endpoint.openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
-                        connectTimeout = 10000
-                        readTimeout = 25000
+                        connectTimeout = 7000
+                        readTimeout = 15000
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                         setRequestProperty("x-goog-api-key", key)
@@ -1527,8 +1560,12 @@ fun VeerApp() {
                     else "AI service error ($code). " + (detail ?: "Please try again.")
                     break
                 } catch (_: Exception) {
-                    status = if (index < models.lastIndex) "TRYING BACKUP AI..." else "AI CONNECTION ISSUE"
-                    if (index == models.lastIndex) answer = "Boss, AI connection timeout ya internet issue hai. Network check karke dobara try karein."
+                    // A transport/network failure is not a model-selection failure.
+                    // Retrying several model IDs on the same broken connection only
+                    // multiplies the spinner time; fail fast into the provider fallback.
+                    status = "AI CONNECTION ISSUE"
+                    answer = "Boss, AI connection timeout ya internet issue hai. VEER backup provider try kar raha hai."
+                    break
                 }
             }
             if (answer.isBlank()) answer = "Boss, AI response nahi mila. Please try again."
@@ -1603,6 +1640,54 @@ fun VeerApp() {
                 attachedText = null
                 attachedFileName = null
                 return
+            }
+        }
+
+        // Route supported app launches locally; do not spend a cloud-model round trip
+        // deciding an exact, allowlisted command. The existing approval screen remains mandatory.
+        if (imageForRequest == null && textForRequest.isNullOrBlank()) {
+            val classification = VeerIntentClassifier.classify(clean, "local_${System.currentTimeMillis()}")
+            val plan = classification.plan
+            when (classification.status) {
+                VeerIntentClassificationStatus.SUPPORTED_ACTION -> {
+                    val validPlan = plan != null && VeerTaskPlanValidator.validate(
+                        plan, setOf(VeerAgentToolPolicy.ANDROID_LAUNCH_APP)
+                    ).isValid
+                    val step = plan?.steps?.singleOrNull()
+                    val args = try { step?.let { JSONObject(it.argumentsJson) } } catch (_: Exception) { null }
+                    val app = args?.optString("app")?.takeIf { it.isNotBlank() }
+                    val risk = step?.let { VeerAgentToolPolicy.riskFor(it.toolName) }
+                    val call = if (validPlan && step != null && app != null && risk != null) {
+                        AgentToolCall(step.toolName, mapOf("app" to app), risk)
+                    } else null
+                    if (call == null || !VeerAgentToolPolicy.isValid(call)) {
+                        addReply("Boss, local command safety check pass nahi hua; koi app open nahi ki.")
+                    } else {
+                        val request = agentApprovalSession.request(call)
+                        if (request == null) {
+                            addReply("Boss, ek approval pehle se pending hai. Pehle use complete ya cancel karein.")
+                        } else {
+                            pendingBrainContinuation = null
+                            pendingAgentApproval = request
+                            pendingAction = request.action
+                            approvalGeneration += 1L
+                            showApproval = true
+                            addReply("Boss, $app open karne ke liye aapki permission chahiye.")
+                        }
+                    }
+                    attachedImageBase64 = null
+                    attachedText = null
+                    attachedFileName = null
+                    return
+                }
+                VeerIntentClassificationStatus.NEEDS_CLARIFICATION -> {
+                    addReply(plan?.clarificationQuestion ?: "Kaunsi supported app kholni hai?")
+                    attachedImageBase64 = null
+                    attachedText = null
+                    attachedFileName = null
+                    return
+                }
+                VeerIntentClassificationStatus.NOT_HANDLED -> Unit
             }
         }
 
