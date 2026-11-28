@@ -13,10 +13,12 @@ function authorized(req) {
 function configuredTopics() {
   let parsed;
   try { parsed = JSON.parse(process.env.VEER_DAILY_LEARNING_TOPICS || "[]"); } catch { return []; }
-  if (!Array.isArray(parsed) || parsed.length > 3) return [];
+  if (!Array.isArray(parsed) || parsed.length > 1) return [];
   return parsed.filter(topic => typeof topic === "string" && topic.trim().length > 0 && topic.trim().length <= 240)
     .map(topic => topic.trim());
 }
+
+export const config = { maxDuration: 60 };
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
