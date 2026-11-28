@@ -1509,7 +1509,7 @@ fun VeerApp() {
                         answer = "AI service error ($code). " + (detail ?: "API key ya model access check karein.")
                         break
                     }
-                    if (index < models.lastIndex && code in listOf(429, 500, 502, 503, 504)) {
+                    if (index < models.lastIndex && code in listOf(500, 502, 503, 504)) {
                         status = "SWITCHING AI ENGINE..."
                         continue
                     }
