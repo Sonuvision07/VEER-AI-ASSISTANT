@@ -46,7 +46,9 @@ export async function learnTopic(owner, topic, reviewDays = 30, dependencies = {
   return {
     saved: Boolean(saved),
     knowledge: saved,
-    provider: search.provider,
+    provider: research.provider,
+    search_provider: search.provider,
+    fallback_used: Boolean(research.fallback_used),
     citation_count: research.citations.length,
   };
 }
