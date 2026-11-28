@@ -1003,7 +1003,7 @@ fun VeerApp() {
     }
 
     // Agent tools may run on a worker; Activity launches must execute on Android's main thread.
-    val freeProviderQuota = remember { VeerFreeProviderQuota() }
+    val freeProviderQuota = remember { VeerFreeProviderQuota(store = SharedPreferencesVeerQuotaStore(prefs)) }
     val agentRuntime = remember {
         VeerAndroidAgentRuntime(
             apiKeyProvider = { apiKey },
