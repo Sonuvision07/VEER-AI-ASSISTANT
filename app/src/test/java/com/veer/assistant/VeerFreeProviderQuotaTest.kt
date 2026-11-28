@@ -35,6 +35,15 @@ class VeerFreeProviderQuotaTest {
         assertTrue(quota.tryAcquire(AiProvider.OPENROUTER))
     }
 
+    @Test fun quotaUsageIsSharedAcrossInstancesWhenStoreIsShared() {
+        var now = 1_000_000L
+        val store = MemoryVeerQuotaStore()
+        val first = VeerFreeProviderQuota({ now }, store)
+        repeat(18) { assertTrue(first.tryAcquire(AiProvider.OPENROUTER)) }
+        val afterRestart = VeerFreeProviderQuota({ now }, store)
+        assertFalse(afterRestart.tryAcquire(AiProvider.OPENROUTER))
+    }
+
     @Test fun unsupportedPaidProviderIsNeverAdmittedByFreeQuota() {
         assertFalse(VeerFreeProviderQuota().tryAcquire(AiProvider.OPENAI))
     }
