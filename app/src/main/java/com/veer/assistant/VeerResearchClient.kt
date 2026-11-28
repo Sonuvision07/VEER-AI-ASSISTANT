@@ -67,7 +67,7 @@ class VeerResearchClient(baseUrl: String, token: String) {
             buildString {
                 append("Saved VEER knowledge (not live-verified now): ").append(topic).append("\n")
                 append(summary)
-                if (citations.isNotEmpty()) append("\\nSources: ").append(citations.joinToString("; "))
+                if (citations.isNotEmpty()) append("\nSources: ").append(citations.joinToString("; "))
             }
         }
     }
