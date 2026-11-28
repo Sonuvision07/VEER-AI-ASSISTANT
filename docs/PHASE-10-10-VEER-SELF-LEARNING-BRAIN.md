@@ -60,7 +60,7 @@ Do not build a new integration against Google Custom Search JSON API as the defa
 - Android supports the explicit command `learn: <topic>` to research and save a source-grounded knowledge entry.
 - The daily Vercel cron route is `/api/knowledge/daily` at 03:00 UTC. Configure server-side environment variables:
   - `CRON_SECRET` — at least 24 characters; Vercel supplies it as the scheduled request bearer token.
-  - `Daily topics are now saved per owner in `veer_knowledge_settings` through the Android Knowledge Manager; no topic environment variable is required.
+  - Daily topics are saved per owner in `veer_knowledge_settings` through the Android Knowledge Manager; no topic environment variable is required.
   - `VEER_CLOUD_OWNER_ID` — owner namespace used by the scheduled job.
   - Existing research/knowledge secrets: `DATABASE_URL` (or `POSTGRES_URL`), `VEER_CLOUD_API_TOKEN`, `TAVILY_API_KEY`, and `GEMINI_API_KEY`.
 - Daily job runs sequentially and has a hard maximum of 1 topic per day. It records only source-cited summaries; it does not train or rewrite the foundation model.
