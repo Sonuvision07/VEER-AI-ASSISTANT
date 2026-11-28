@@ -61,7 +61,7 @@ internal class VeerAndroidAgentRuntime(
     fun setProviderOrder(order: List<AiProvider>) = brain.setProviderOrder(order)
 
     companion object {
-        val defaultProviderOrder = VeerFreeProviderPolicy.defaultOrder
+        val defaultProviderOrder = listOf(AiProvider.GEMINI, AiProvider.OPENAI, AiProvider.ANTHROPIC, AiProvider.MUSE, AiProvider.LLAMA, AiProvider.GROK)
         fun providerOrderForSelection(selection: String): List<AiProvider> =
             VeerFreeProviderPolicy.orderForSelection(selection)
     }
