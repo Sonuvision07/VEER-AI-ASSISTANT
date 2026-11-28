@@ -20,7 +20,7 @@ Do not build a new integration against Google Custom Search JSON API as the defa
 3. **Knowledge curator** — ask the AI to summarize only evidence found in sources; require citations; record confidence, source count, source dates, retrieved time, and expiry/review date. Reject empty, uncited, contradictory, or low-evidence summaries from automatic promotion.
 4. **Persistent knowledge store** — Neon/Postgres, scoped by authenticated owner; deduplicate using normalized topic/content hash; retain source metadata and timestamps; support user delete/forget and stale-record replacement. Do not store raw private chat history as public knowledge.
 5. **Retrieval layer** — retrieve a small bounded set of relevant saved notes for each question and pass them as context to the model, clearly marked as retrieved evidence with citations. Current information still triggers live search; stale records must not be presented as current.
-6. **Daily learning scheduler** — scheduled, rate-limited refresh of explicitly configured topics; small daily cap; dedupe and expiry; skip if search/AI/database unavailable; record failures without fabricating progress. No unrestricted autonomous browsing.
+6. **Daily learning scheduler** — scheduled, rate-limited refresh of explicitly configured topics; one topic per day; dedupe and expiry; skip if search/AI/database unavailable; record failures without fabricating progress. No unrestricted autonomous browsing.
 7. **Feedback and improvement** — user corrections can mark a note wrong/outdated; re-research it. Collect privacy-safe quality metrics (retrieval hit, citation coverage, stale hits, latency) without storing full private prompts or secrets.
 
 ## Safety and trust rules
@@ -60,10 +60,10 @@ Do not build a new integration against Google Custom Search JSON API as the defa
 - Android supports the explicit command `learn: <topic>` to research and save a source-grounded knowledge entry.
 - The daily Vercel cron route is `/api/knowledge/daily` at 03:00 UTC. Configure server-side environment variables:
   - `CRON_SECRET` — at least 24 characters; Vercel supplies it as the scheduled request bearer token.
-  - `VEER_DAILY_LEARNING_TOPICS` — JSON array of at most 3 topic strings, e.g. `["Android security updates","AI engineering"]`. Empty/missing disables daily learning.
+  - `VEER_DAILY_LEARNING_TOPICS` — JSON array containing at most one topic, e.g. `["Android security updates"]`. Empty/missing disables daily learning.
   - `VEER_CLOUD_OWNER_ID` — owner namespace used by the scheduled job.
   - Existing research/knowledge secrets: `DATABASE_URL` (or `POSTGRES_URL`), `VEER_CLOUD_API_TOKEN`, `TAVILY_API_KEY`, and `GEMINI_API_KEY`.
-- Daily job runs sequentially and has a hard maximum of 3 topics per day. It records only source-cited summaries; it does not train or rewrite the foundation model.
+- Daily job runs sequentially and has a hard maximum of 1 topic per day. It records only source-cited summaries; it does not train or rewrite the foundation model.
 - Saved notes can be retrieved and deleted through authenticated APIs; Android delete/list management UI is still pending.
 
 ## Non-goals
