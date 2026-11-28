@@ -54,7 +54,7 @@ export function validateKnowledgeRecord(body) {
   if (!Number.isInteger(reviewDays) || reviewDays < 1 || reviewDays > 365) {
     throw new KnowledgeStoreError("review_days must be from 1 to 365");
   }
-  const topic = body.topic.trim().replace(/\\s+/g, " ");
+  const topic = body.topic.trim().replace(/\s+/g, " ");
   const summary = body.summary.trim();
   const sources = body.sources.map(safeSource);
   const canonical = JSON.stringify({ topic: topic.toLowerCase(), summary: summary.toLowerCase(), sources: sources.map(s => s.url).sort() });
