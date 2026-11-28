@@ -637,6 +637,11 @@ fun VeerApp() {
     var cloudApiTokenDraft by remember { mutableStateOf(cloudApiToken) }
     var cloudApiStatus by remember { mutableStateOf(if (cloudApiToken.isNotBlank()) "Saved; connection not checked" else "Not configured") }
     var cloudApiChecking by remember { mutableStateOf(false) }
+    var knowledgeDailyEnabled by remember { mutableStateOf(false) }
+    var knowledgeDailyTopic by remember { mutableStateOf("") }
+    var knowledgeItems by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var knowledgeManagerBusy by remember { mutableStateOf(false) }
+    var knowledgeManagerStatus by remember { mutableStateOf("Knowledge library not loaded") }
     var pcAgentChecking by remember { mutableStateOf(false) }
     var pcWorkspacePreview by remember { mutableStateOf<List<VeerPcAgentFileEntry>?>(null) }
     var pcWorkspaceLoading by remember { mutableStateOf(false) }
@@ -1286,7 +1291,18 @@ fun VeerApp() {
         loading = true
         status = "VEER AGENT THINKING..."
         Thread {
-            val result = try { agentRuntime.brain.run(turn.copy(cancellationToken = cancellationToken), cancellationToken) } catch (_: Exception) { AgentRunResult("Boss, VEER agent request safely fail ho gayi. Dobara try karein.", null, 0) }
+            val result = try {
+                val savedKnowledge = if (cloudApiUrl.isNotBlank() && cloudApiToken.isNotBlank() && question.length <= 500) {
+                    try { VeerResearchClient(cloudApiUrl, cloudApiToken).retrieveKnowledge(question, 3) } catch (_: Exception) { emptyList() }
+                } else emptyList()
+                val enrichedTurn = turn.copy(
+                    memory = (turn.memory + savedKnowledge).takeLast(15),
+                    cancellationToken = cancellationToken
+                )
+                agentRuntime.brain.run(enrichedTurn, cancellationToken)
+            } catch (_: Exception) {
+                AgentRunResult("Boss, VEER agent request safely fail ho gayi. Dobara try karein.", null, 0)
+            }
             mainHandler.post {
                 if (activeBrainCancellationToken !== cancellationToken) return@post
                 loading = false
@@ -1697,19 +1713,24 @@ fun VeerApp() {
             clean.startsWith("web research:", ignoreCase = true) -> "research"
             clean.startsWith("search:", ignoreCase = true) -> "search"
             clean.startsWith("web search:", ignoreCase = true) -> "search"
+            clean.startsWith("learn:", ignoreCase = true) -> "learn"
             else -> null
         }
         if (researchMode != null) {
             val researchQuery = clean.substringAfter(':').trim()
-            if (researchQuery.isBlank() || researchQuery.length > 500) {
-                addReply("Boss, research query 1–500 characters ka hona chahiye.")
+            if (researchQuery.isBlank() || researchQuery.length > if (researchMode == "learn") 240 else 500) {
+                addReply(if (researchMode == "learn") "Boss, learning topic 1–240 characters ka hona chahiye." else "Boss, research query 1–500 characters ka hona chahiye.")
             } else if (cloudApiUrl.isBlank() || cloudApiToken.isBlank()) {
                 addReply("Boss, Web Search ke liye Settings mein VEER Cloud URL aur API token configure karein.")
                 showSettings = true
             } else {
                 latestResearchReport = ""
                 loading = true
-                status = if (researchMode == "research") "SEARCHING AND RESEARCHING..." else "SEARCHING THE WEB..."
+                status = when (researchMode) {
+                    "research" -> "SEARCHING AND RESEARCHING..."
+                    "learn" -> "LEARNING AND SAVING KNOWLEDGE..."
+                    else -> "SEARCHING THE WEB..."
+                }
                 val baseUrl = cloudApiUrl
                 val token = cloudApiToken
                 Thread {
@@ -1717,6 +1738,14 @@ fun VeerApp() {
                     var completedResearchReport = ""
                     try {
                         val client = VeerResearchClient(baseUrl, token)
+                        if (researchMode == "learn") {
+                            val learned = client.learnKnowledge(researchQuery)
+                            reply = if (learned.optBoolean("saved")) {
+                                "Boss, VEER ne is topic par sources ke saath knowledge apni permanent library mein save kar li. Ab related sawalon par ise context ke roop mein use kar sakta hai."
+                            } else {
+                                "Boss, is topic ki knowledge save nahi hui. Sources ya cloud configuration check karein."
+                            }
+                        } else {
                         val results = client.search(researchQuery, 5)
                         if (results.length() == 0) {
                             reply = "Boss, is query ke liye koi verified web source nahi mila."
@@ -1756,6 +1785,7 @@ fun VeerApp() {
                                 reply = completedResearchReport +
                                     if (sourceLines.isEmpty()) "" else "\n\nSources:\n" + sourceLines.joinToString("\n")
                             }
+                        }
                         }
                     } catch (error: Exception) {
                         reply = "Boss, Web Research abhi complete nahi ho paayi: " +
@@ -2816,6 +2846,146 @@ fun VeerApp() {
                         cloudApiUrl = "https://veer-ai-assistant.vercel.app"; cloudApiUrlDraft = cloudApiUrl
                         cloudApiToken = ""; cloudApiTokenDraft = ""; cloudApiStatus = "Not configured"
                     }, enabled = !cloudApiChecking) { Text("REMOVE CLOUD CONNECTION") }
+                    Divider()
+                    Text("VEER KNOWLEDGE MANAGER", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF00B8D4))
+                    Text("VEER ki saved research yahan dekho. Daily learning ko pause/resume karo aur ek topic set karo. Automatic learning sirf tumhare enabled topic par chalegi.", fontSize = 11.sp, color = Color.Gray)
+                    OutlinedTextField(
+                        value = knowledgeDailyTopic,
+                        onValueChange = { if (it.length <= 240) knowledgeDailyTopic = it },
+                        enabled = !knowledgeManagerBusy,
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Daily learning topic (max 240 characters)") },
+                        placeholder = { Text("Example: Android security updates") }
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Checkbox(
+                            checked = knowledgeDailyEnabled,
+                            onCheckedChange = { knowledgeDailyEnabled = it },
+                            enabled = !knowledgeManagerBusy
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text("Automatic daily learning", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(if (knowledgeDailyEnabled) "Enabled — scheduled server refresh at 03:00 UTC" else "Paused — VEER will not run the daily research job", fontSize = 10.sp, color = Color.Gray)
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                if (cloudApiUrl.isBlank() || cloudApiToken.isBlank()) {
+                                    knowledgeManagerStatus = "Pehle VEER Cloud connection save karein."
+                                    return@Button
+                                }
+                                knowledgeManagerBusy = true
+                                knowledgeManagerStatus = "Loading saved settings and knowledge..."
+                                localAiScope.launch {
+                                    try {
+                                        val result = withContext(Dispatchers.IO) {
+                                            val client = VeerResearchClient(cloudApiUrl, cloudApiToken)
+                                            Pair(client.getKnowledgeSettings(), client.listKnowledge())
+                                        }
+                                        knowledgeDailyEnabled = result.first.optBoolean("daily_enabled", false)
+                                        knowledgeDailyTopic = result.first.optString("daily_topic")
+                                        knowledgeItems = (0 until result.second.length()).mapNotNull { result.second.optJSONObject(it) }
+                                        knowledgeManagerStatus = "Loaded " + knowledgeItems.size + " saved note(s)."
+                                    } catch (error: Exception) {
+                                        knowledgeManagerStatus = "Load failed: " + (error.message ?: "Check cloud connection")
+                                    } finally { knowledgeManagerBusy = false }
+                                }
+                            },
+                            enabled = !knowledgeManagerBusy && cloudApiToken.isNotBlank(),
+                            modifier = Modifier.weight(1f)
+                        ) { Text("LOAD LIBRARY") }
+                        Button(
+                            onClick = {
+                                if (knowledgeDailyEnabled && knowledgeDailyTopic.isBlank()) {
+                                    knowledgeManagerStatus = "Daily learning ON karne se pehle topic likhein."
+                                    return@Button
+                                }
+                                knowledgeManagerBusy = true
+                                knowledgeManagerStatus = "Saving daily learning settings..."
+                                localAiScope.launch {
+                                    try {
+                                        val saved = withContext(Dispatchers.IO) {
+                                            VeerResearchClient(cloudApiUrl, cloudApiToken).updateKnowledgeSettings(knowledgeDailyEnabled, knowledgeDailyTopic)
+                                        }
+                                        knowledgeDailyEnabled = saved.optBoolean("daily_enabled", false)
+                                        knowledgeDailyTopic = saved.optString("daily_topic")
+                                        knowledgeManagerStatus = if (knowledgeDailyEnabled) "Daily learning ON — topic saved." else "Daily learning paused — settings saved."
+                                    } catch (error: Exception) {
+                                        knowledgeManagerStatus = "Save failed: " + (error.message ?: "Check cloud connection")
+                                    } finally { knowledgeManagerBusy = false }
+                                }
+                            },
+                            enabled = !knowledgeManagerBusy && cloudApiToken.isNotBlank(),
+                            modifier = Modifier.weight(1f)
+                        ) { Text("SAVE SETTINGS") }
+                    }
+                    Text(knowledgeManagerStatus, fontSize = 11.sp, color = Color.Gray)
+                    if (knowledgeItems.isNotEmpty()) {
+                        Text("SAVED KNOWLEDGE (" + knowledgeItems.size + ")", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF00B8D4))
+                        Column(Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            knowledgeItems.forEach { item ->
+                                Column(Modifier.fillMaxWidth().background(Color(0xFF20262C), RoundedCornerShape(10.dp)).padding(10.dp)) {
+                                    Text(item.optString("topic"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                                    Text(item.optString("summary").take(420), fontSize = 11.sp, color = Color.LightGray)
+                                    val sources = item.optJSONArray("sources")
+                                    Text("Sources: " + (sources?.length() ?: 0) + " • " + if (item.optBoolean("stale")) "Needs review" else "Current in saved library", fontSize = 10.sp, color = Color.Gray)
+                                    if (sources != null) {
+                                        for (sourceIndex in 0 until minOf(sources.length(), 3)) {
+                                            val source = sources.optJSONObject(sourceIndex)
+                                            if (source != null) {
+                                                Text(
+                                                    (source.optString("title").take(90) + " — " + source.optString("url").take(140)),
+                                                    fontSize = 9.sp,
+                                                    color = Color(0xFF80CBC4)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        TextButton(
+                                            onClick = {
+                                                val topic = item.optString("topic")
+                                                knowledgeManagerBusy = true
+                                                knowledgeManagerStatus = "Researching latest sources for: " + topic
+                                                localAiScope.launch {
+                                                    try {
+                                                        withContext(Dispatchers.IO) { VeerResearchClient(cloudApiUrl, cloudApiToken).learnKnowledge(topic) }
+                                                        val refreshed = withContext(Dispatchers.IO) { VeerResearchClient(cloudApiUrl, cloudApiToken).listKnowledge() }
+                                                        knowledgeItems = (0 until refreshed.length()).mapNotNull { refreshed.optJSONObject(it) }
+                                                        knowledgeManagerStatus = "Knowledge refreshed with newly retrieved sources."
+                                                    } catch (error: Exception) {
+                                                        knowledgeManagerStatus = "Refresh failed: " + (error.message ?: "Check search quota and cloud")
+                                                    } finally { knowledgeManagerBusy = false }
+                                                }
+                                            },
+                                            enabled = !knowledgeManagerBusy
+                                        ) { Text("RE-LEARN", color = Color(0xFF80CBC4)) }
+                                        TextButton(
+                                            onClick = {
+                                                val id = item.optString("id")
+                                            knowledgeManagerBusy = true
+                                            knowledgeManagerStatus = "Deleting saved note..."
+                                            localAiScope.launch {
+                                                try {
+                                                    val deleted = withContext(Dispatchers.IO) { VeerResearchClient(cloudApiUrl, cloudApiToken).deleteKnowledge(id) }
+                                                    if (deleted) knowledgeItems = knowledgeItems.filterNot { it.optString("id") == id }
+                                                    knowledgeManagerStatus = if (deleted) "Knowledge note deleted." else "Note was already absent."
+                                                } catch (error: Exception) {
+                                                    knowledgeManagerStatus = "Delete failed: " + (error.message ?: "Check connection")
+                                                } finally { knowledgeManagerBusy = false }
+                                            }
+                                        },
+                                        enabled = !knowledgeManagerBusy
+                                    ) { Text("DELETE NOTE", color = Color(0xFFFF8A80)) }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Text("Library empty or not loaded yet. LOAD LIBRARY dabao.", fontSize = 11.sp, color = Color.Gray)
+                    }
                     Divider()
                     Text("GOOGLE CALENDAR", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF00B8D4))
                     Text("Google ke official consent screen se sirf read-only Calendar access. VEER password ya OTP nahi maangta; access token disk par save nahi hota.", fontSize = 11.sp, color = Color.Gray)

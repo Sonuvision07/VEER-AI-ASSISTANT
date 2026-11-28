@@ -35,11 +35,79 @@ class VeerResearchClient(baseUrl: String, token: String) {
             .put("citations",citations).put("sources",response.optJSONArray("sources") ?: JSONArray())
     }
 
-    private fun request(path: String, body: JSONObject): JSONObject {
+    /** Saves a source-grounded research summary in VEER's persistent cloud knowledge store. */
+    fun learnKnowledge(topic: String, reviewDays: Int = 30): JSONObject {
+        require(topic.isNotBlank() && topic.length <= 240) { "Learning topic must contain 1 to 240 characters" }
+        require(reviewDays in 1..365) { "Review period must be from 1 to 365 days" }
+        val response = request("/api/knowledge/learn", JSONObject().put("topic", topic.trim()).put("review_days", reviewDays))
+        if (!response.optBoolean("ok", false)) throw IOException(response.optString("error").ifBlank { "Knowledge learning failed" })
+        return response
+    }
+
+    /** Returns only fresh owner-scoped knowledge, with source attribution, for answer-time context. */
+    fun retrieveKnowledge(query: String, limit: Int = 3): List<String> {
+        require(query.isNotBlank() && query.length <= MAX_QUERY) { "Knowledge query must contain 1 to 500 characters" }
+        require(limit in 1..5) { "Knowledge limit must be from 1 to 5" }
+        val response = request("/api/knowledge/retrieve", JSONObject().put("query", query.trim()).put("limit", limit), connectTimeoutMs = 1_500, readTimeoutMs = 2_500)
+        if (!response.optBoolean("ok", false)) throw IOException(response.optString("error").ifBlank { "Knowledge retrieval failed" })
+        val records = response.optJSONArray("knowledge") ?: JSONArray()
+        return (0 until records.length()).mapNotNull { index ->
+            val item = records.optJSONObject(index) ?: return@mapNotNull null
+            if (item.optBoolean("stale", true)) return@mapNotNull null
+            val topic = item.optString("topic").take(240)
+            val summary = item.optString("summary").take(2_000)
+            if (topic.isBlank() || summary.isBlank()) return@mapNotNull null
+            val sources = item.optJSONArray("sources") ?: JSONArray()
+            val citations = (0 until minOf(sources.length(), 3)).mapNotNull { sourceIndex ->
+                val source = sources.optJSONObject(sourceIndex) ?: return@mapNotNull null
+                val title = source.optString("title").take(120)
+                val url = source.optString("url").take(300)
+                if (title.isBlank() || !url.startsWith("https://")) null else "$title ($url)"
+            }
+            buildString {
+                append("Saved VEER knowledge (not live-verified now): ").append(topic).append("\n")
+                append(summary)
+                if (citations.isNotEmpty()) append("\nSources: ").append(citations.joinToString("; "))
+            }
+        }
+    }
+
+    /** Reads owner-scoped daily learning controls. */
+    fun getKnowledgeSettings(): JSONObject {
+        val response = request("/api/knowledge/settings", JSONObject().put("action", "get"))
+        if (!response.optBoolean("ok", false)) throw IOException(response.optString("error").ifBlank { "Knowledge settings unavailable" })
+        return response.optJSONObject("settings") ?: throw IOException("Knowledge settings missing")
+    }
+
+    /** Updates daily learning controls; the server enforces topic limits. */
+    fun updateKnowledgeSettings(enabled: Boolean, topic: String): JSONObject {
+        require(topic.length <= 240 && (!enabled || topic.isNotBlank())) { "Enter a topic (up to 240 characters) before enabling daily learning" }
+        val response = request("/api/knowledge/settings", JSONObject()
+            .put("action", "update").put("daily_enabled", enabled).put("daily_topic", topic.trim()))
+        if (!response.optBoolean("ok", false)) throw IOException(response.optString("error").ifBlank { "Knowledge settings update failed" })
+        return response.optJSONObject("settings") ?: throw IOException("Updated settings missing")
+    }
+
+    /** Lists up to 20 saved knowledge notes for the authenticated owner. */
+    fun listKnowledge(): JSONArray {
+        val response = request("/api/knowledge/list", JSONObject())
+        if (!response.optBoolean("ok", false)) throw IOException(response.optString("error").ifBlank { "Knowledge library unavailable" })
+        return response.optJSONArray("knowledge") ?: JSONArray()
+    }
+
+    /** Deletes a saved knowledge record belonging to the authenticated owner. */
+    fun deleteKnowledge(id: String): Boolean {
+        require(id.matches(Regex("^[0-9a-fA-F-]{36}$"))) { "Invalid knowledge ID" }
+        val response = request("/api/knowledge/delete", JSONObject().put("id", id))
+        if (!response.optBoolean("ok", false)) throw IOException(response.optString("error").ifBlank { "Knowledge deletion failed" })
+        return response.optBoolean("deleted", false)
+    }
+
+    private fun request(path: String, body: JSONObject, connectTimeoutMs: Int = CONNECT_TIMEOUT, readTimeoutMs: Int = READ_TIMEOUT): JSONObject {
         val bytes=body.toString().toByteArray(Charsets.UTF_8)
         if(bytes.size>MAX_REQUEST_BYTES) throw IOException("Research payload too large")
         val connection=(URL(endpoint+path).openConnection() as HttpURLConnection).apply {
-            requestMethod="POST"; connectTimeout=CONNECT_TIMEOUT; readTimeout=READ_TIMEOUT
+            requestMethod="POST"; connectTimeout=connectTimeoutMs; readTimeout=readTimeoutMs
             instanceFollowRedirects=false; useCaches=false; doOutput=true
             setRequestProperty("Authorization","Bearer $bearer")
             setRequestProperty("Accept","application/json")
