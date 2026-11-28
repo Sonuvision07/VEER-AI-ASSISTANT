@@ -17,3 +17,50 @@ test("returns answer and only citations mapped to supplied source IDs",async()=>
  assert.deepEqual(result.citations.map(x=>x.id),["S1"]);
 });
 test("fails closed if key absent",async()=>{await assert.rejects(synthesizeResearch({query:"q",sources:[source]},{env:{}}),{status:503});});
+
+test("falls back from Gemini to Groq and keeps only citations from supplied sources", async () => {
+  const calls = [];
+  const result = await synthesizeResearch({ query: "q", sources: [source] }, {
+    env: { GEMINI_API_KEY: "gemini-secret", GROQ_API_KEY: "groq-secret" },
+    fetchImpl: async (url, options) => {
+      calls.push({ url, headers: options.headers, body: JSON.parse(options.body) });
+      if (url.includes("generativelanguage.googleapis.com")) return { ok: false, status: 429 };
+      return { ok: true, text: async () => JSON.stringify({
+        choices: [{ message: { content: "Verified fact [S1] and unsupported [S2]." } }],
+      }) };
+    },
+  });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].url.includes("generativelanguage.googleapis.com"), true);
+  assert.equal(calls[1].url, "https://api.groq.com/openai/v1/chat/completions");
+  assert.equal(calls[1].headers.Authorization, "Bearer groq-secret");
+  assert.equal(result.provider, "groq");
+  assert.equal(result.fallback_used, true);
+  assert.equal(result.answer, "Verified fact [S1] and unsupported .");
+  assert.deepEqual(result.citations.map(item => item.id), ["S1"]);
+});
+
+test("uses OpenRouter when Gemini and Groq are not configured", async () => {
+  let sent;
+  const result = await synthesizeResearch({ query: "q", sources: [source] }, {
+    env: { OPENROUTER_API_KEY: "openrouter-secret" },
+    fetchImpl: async (url, options) => {
+      sent = { url, headers: options.headers, body: JSON.parse(options.body) };
+      return { ok: true, text: async () => JSON.stringify({
+        choices: [{ message: { content: "Open answer [S1]." } }],
+      }) };
+    },
+  });
+  assert.equal(sent.url, "https://openrouter.ai/api/v1/chat/completions");
+  assert.equal(sent.headers.Authorization, "Bearer openrouter-secret");
+  assert.equal(sent.body.model, "openrouter/free");
+  assert.equal(result.provider, "openrouter");
+  assert.equal(result.fallback_used, false);
+});
+
+test("fails closed when every configured synthesis provider fails", async () => {
+  await assert.rejects(synthesizeResearch({ query: "q", sources: [source] }, {
+    env: { GEMINI_API_KEY: "gemini-secret", GROQ_API_KEY: "groq-secret" },
+    fetchImpl: async () => ({ ok: false, status: 503 }),
+  }), { status: 502 });
+});
