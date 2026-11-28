@@ -1687,8 +1687,7 @@ fun VeerApp() {
                 // Prefer the configured vision provider instead of silently dropping the photo.
                 when {
                     apiKey.isNotBlank() -> askGemini(clean, imageForRequest)
-                    openAiApiKey.isNotBlank() -> askOpenAI(clean, imageForRequest)
-                    else -> addReply("Photo samajhne ke liye Settings mein Gemini ya OpenAI API key add karein.")
+                    else -> addReply("Photo analysis ke liye Settings mein Gemini free API key add karein.")
                 }
             }
             textForRequest.isNullOrBlank().not() && selectedProvider == "AUTO" -> {
