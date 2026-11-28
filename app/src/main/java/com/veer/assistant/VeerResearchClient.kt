@@ -44,6 +44,21 @@ class VeerResearchClient(baseUrl: String, token: String) {
         return response
     }
 
+    /** Imports exactly one curated topic so each request stays within serverless/provider time limits. */
+    fun bootstrapKnowledge(pack: String, startIndex: Int): JSONObject {
+        require(pack in BOOTSTRAP_PACKS) { "Choose a valid knowledge pack" }
+        require(startIndex >= 0) { "Invalid bootstrap cursor" }
+        val body = JSONObject().put("pack", pack).put("start_index", startIndex).put("batch_size", 1)
+        val response = request("/api/knowledge/bootstrap", body, connectTimeoutMs = 5_000, readTimeoutMs = 65_000)
+        if (!response.optBoolean("ok", false)) throw IOException(response.optString("error").ifBlank { "Knowledge bootstrap failed" })
+        val total = response.optInt("total_topics", -1)
+        val next = response.optInt("next_index", -1)
+        if (total < 1 || next !in 0..total || response.optInt("processed", -1) !in 0..1) {
+            throw IOException("Bootstrap service returned invalid progress")
+        }
+        return response
+    }
+
     /** Returns only fresh owner-scoped knowledge, with source attribution, for answer-time context. */
     fun retrieveKnowledge(query: String, limit: Int = 3): List<String> {
         require(query.isNotBlank() && query.length <= MAX_QUERY) { "Knowledge query must contain 1 to 500 characters" }
@@ -138,6 +153,7 @@ class VeerResearchClient(baseUrl: String, token: String) {
         private const val MAX_QUERY=500
         private const val MAX_REQUEST_BYTES=12*1024
         private const val MAX_RESPONSE_BYTES=128*1024
+        private val BOOTSTRAP_PACKS = setOf("foundation", "india", "technology", "career", "life_skills")
     }
 }
 

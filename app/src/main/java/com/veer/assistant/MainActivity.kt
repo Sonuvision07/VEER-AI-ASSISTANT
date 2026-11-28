@@ -642,6 +642,11 @@ fun VeerApp() {
     var knowledgeItems by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var knowledgeManagerBusy by remember { mutableStateOf(false) }
     var knowledgeManagerStatus by remember { mutableStateOf("Knowledge library not loaded") }
+    var knowledgeBootstrapPack by remember { mutableStateOf("foundation") }
+    var knowledgeBootstrapMenuExpanded by remember { mutableStateOf(false) }
+    var knowledgeBootstrapRunning by remember { mutableStateOf(false) }
+    var knowledgeBootstrapPauseRequested by remember { mutableStateOf(false) }
+    var knowledgeBootstrapStatus by remember { mutableStateOf("Bootstrap not started") }
     var pcAgentChecking by remember { mutableStateOf(false) }
     var pcWorkspacePreview by remember { mutableStateOf<List<VeerPcAgentFileEntry>?>(null) }
     var pcWorkspaceLoading by remember { mutableStateOf(false) }
@@ -2849,6 +2854,91 @@ fun VeerApp() {
                     Divider()
                     Text("VEER KNOWLEDGE MANAGER", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF00B8D4))
                     Text("VEER ki saved research yahan dekho. Daily learning ko pause/resume karo aur ek topic set karo. Automatic learning sirf tumhare enabled topic par chalegi.", fontSize = 11.sp, color = Color.Gray)
+                    Text("KNOWLEDGE BOOTSTRAP", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF00B8D4))
+                    Text("Curated public-topic packs ko existing cited research pipeline se ek-ek karke import karein. Progress har topic ke baad save hoti hai; app band ho to dobara Continue kar sakte hain.", fontSize = 10.sp, color = Color.Gray)
+                    Box {
+                        OutlinedButton(onClick = { knowledgeBootstrapMenuExpanded = true }, enabled = !knowledgeBootstrapRunning) {
+                            Text("Pack: " + knowledgeBootstrapPack.replace('_', ' ').uppercase())
+                        }
+                        DropdownMenu(expanded = knowledgeBootstrapMenuExpanded, onDismissRequest = { knowledgeBootstrapMenuExpanded = false }) {
+                            listOf("foundation", "india", "technology", "career", "life_skills").forEach { pack ->
+                                DropdownMenuItem(
+                                    text = { Text(pack.replace('_', ' ').replaceFirstChar { it.uppercase() }) },
+                                    onClick = {
+                                        knowledgeBootstrapPack = pack
+                                        knowledgeBootstrapMenuExpanded = false
+                                        knowledgeBootstrapStatus = "Saved progress: " + prefs.getInt("knowledge_bootstrap_" + pack, 0)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                if (cloudApiUrl.isBlank() || cloudApiToken.isBlank()) {
+                                    knowledgeBootstrapStatus = "Pehle VEER Cloud connection save karein."
+                                    return@Button
+                                }
+                                if (knowledgeBootstrapRunning) return@Button
+                                knowledgeBootstrapRunning = true
+                                knowledgeBootstrapPauseRequested = false
+                                knowledgeBootstrapStatus = "Bootstrap starting..."
+                                localAiScope.launch {
+                                    var cursor = prefs.getInt("knowledge_bootstrap_" + knowledgeBootstrapPack, 0)
+                                    var finished = false
+                                    var total = 0
+                                    var imported = 0
+                                    try {
+                                        val client = VeerResearchClient(cloudApiUrl, cloudApiToken)
+                                        while (!finished && !knowledgeBootstrapPauseRequested) {
+                                            val result = withContext(Dispatchers.IO) {
+                                                client.bootstrapKnowledge(knowledgeBootstrapPack, cursor)
+                                            }
+                                            total = result.optInt("total_topics", total)
+                                            val next = result.optInt("next_index", cursor)
+                                            val item = result.optJSONArray("results")?.optJSONObject(0)
+                                            if (item?.optBoolean("ok", false) != true) {
+                                                knowledgeBootstrapStatus = "Topic " + cursor + " failed: " +
+                                                    (item?.optString("error") ?: "Research failed") +
+                                                    ". Cursor unchanged; Continue will retry this topic."
+                                                break
+                                            }
+                                            imported++
+                                            cursor = next
+                                            prefs.edit().putInt("knowledge_bootstrap_" + knowledgeBootstrapPack, cursor).apply()
+                                            finished = result.optBoolean("done", false)
+                                            knowledgeBootstrapStatus = "Pack " + knowledgeBootstrapPack + ": " + cursor + "/" + total +
+                                                " topics processed • " + imported + " saved this run" +
+                                                if (finished) " • COMPLETE" else ""
+                                        }
+                                        if (!finished && knowledgeBootstrapPauseRequested) {
+                                            knowledgeBootstrapStatus += " • Paused; Continue to resume."
+                                        }
+                                        if (finished) {
+                                            prefs.edit().remove("knowledge_bootstrap_" + knowledgeBootstrapPack).apply()
+                                            knowledgeBootstrapStatus = "Pack " + knowledgeBootstrapPack + " complete. " + total + " topics processed; " + imported + " saved this run."
+                                        }
+                                    } catch (error: Exception) {
+                                        knowledgeBootstrapStatus = "Bootstrap stopped at topic " + cursor + ": " + (error.message ?: "Check cloud connection") +
+                                            ". Progress saved; Continue to retry."
+                                    } finally {
+                                        knowledgeBootstrapRunning = false
+                                        knowledgeBootstrapPauseRequested = false
+                                    }
+                                }
+                            },
+                            enabled = !knowledgeBootstrapRunning && !knowledgeManagerBusy && cloudApiToken.isNotBlank(),
+                            modifier = Modifier.weight(1f)
+                        ) { Text(if (knowledgeBootstrapRunning) "RUNNING..." else "START / CONTINUE") }
+                        OutlinedButton(
+                            onClick = { knowledgeBootstrapPauseRequested = true },
+                            enabled = knowledgeBootstrapRunning,
+                            modifier = Modifier.weight(1f)
+                        ) { Text("PAUSE") }
+                    }
+                    Text(knowledgeBootstrapStatus, fontSize = 10.sp, color = Color.Gray)
+
                     OutlinedTextField(
                         value = knowledgeDailyTopic,
                         onValueChange = { if (it.length <= 240) knowledgeDailyTopic = it },
