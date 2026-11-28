@@ -2898,7 +2898,13 @@ fun VeerApp() {
                                             total = result.optInt("total_topics", total)
                                             val next = result.optInt("next_index", cursor)
                                             val item = result.optJSONArray("results")?.optJSONObject(0)
-                                            if (item?.optBoolean("ok", false) == true) imported++
+                                            if (item?.optBoolean("ok", false) != true) {
+                                                knowledgeBootstrapStatus = "Topic " + cursor + " failed: " +
+                                                    (item?.optString("error") ?: "Research failed") +
+                                                    ". Cursor unchanged; Continue will retry this topic."
+                                                break
+                                            }
+                                            imported++
                                             cursor = next
                                             prefs.edit().putInt("knowledge_bootstrap_" + knowledgeBootstrapPack, cursor).apply()
                                             finished = result.optBoolean("done", false)
