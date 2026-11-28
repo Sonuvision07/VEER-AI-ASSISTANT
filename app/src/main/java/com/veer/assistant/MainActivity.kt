@@ -3760,6 +3760,17 @@ fun VeerApp() {
                         }
                     }
                     Divider()
+                    Text("PLUGINS & AI CONNECTIONS", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF00B8D4))
+                    val configuredAiProviders = listOf(
+                        "Gemini" to apiKey,
+                        "OpenAI" to openAiApiKey,
+                        "Claude" to claudeApiKey,
+                        "Grok" to grokApiKey,
+                        "Meta Llama / Groq" to llamaApiKey,
+                        "Meta Muse" to museApiKey
+                    ).filter { it.second.isNotBlank() }.joinToString { it.first }.ifBlank { "None configured yet" }
+                    Text("Configured AI connections: $configuredAiProviders", fontSize = 12.sp, color = if (configuredAiProviders == "None configured yet") Color.Gray else Color(0xFF58D68D))
+                    Text("Neeche API keys add karke AI providers connect karein. Keys Android Keystore encryption ke saath isi phone par save hoti hain. ChatGPT subscription aur OpenAI API billing alag hain.", fontSize = 11.sp, color = Color.Gray)
                     Text("AI provider", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Box {
                         TextButton(onClick = { showProviderMenu = true }) { Text("Selected: " + when (selectedProvider) { "GEMINI" -> "Gemini"; "OPENAI" -> "OpenAI"; "CLAUDE" -> "Claude"; "LLAMA" -> "Meta Llama"; "GROK" -> "Grok"; "MUSE" -> "Meta Muse Spark"; else -> "AUTO (fallback order)" }) }
