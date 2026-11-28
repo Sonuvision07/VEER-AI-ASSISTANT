@@ -3839,12 +3839,12 @@ fun VeerApp() {
                                     val outcome = try {
                                         val quotaProvider = when (provider) { "Gemini" -> AiProvider.GEMINI; "Groq" -> AiProvider.LLAMA; else -> AiProvider.OPENROUTER }
                                         if (!freeProviderQuota.tryAcquire(quotaProvider)) throw IllegalStateException("VEER local free quota reached; skipped test request.")
-                                        when (provider) {
+                                        val response = when (provider) {
                                             "Gemini" -> VeerGeminiHttpTransport().generate(secret, AgentTurn(userRequest = "Reply with only OK.", memory = emptyList(), recentConversation = emptyList()))
                                             "Groq" -> VeerExtraAiClient.chat("https://api.groq.com/openai/v1/chat/completions", secret, "openai/gpt-oss-120b", "Reply with only OK.", maxTokens = 8)
                                             else -> VeerExtraAiClient.chat("https://openrouter.ai/api/v1/chat/completions", secret, "openrouter/free", "Reply with only OK.", maxTokens = 8)
                                         }
-                                        if (outcome.isNotBlank()) "PASS" else "FAIL (empty response)"
+                                        if (response.isNotBlank()) "PASS" else "FAIL (empty response)"
                                     } catch (failure: Exception) {
                                         "FAIL (" + (failure.message ?: "connection error").take(100) + ")"
                                     }
