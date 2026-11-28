@@ -622,7 +622,7 @@ fun VeerApp() {
     var museKeyDraft by remember { mutableStateOf(museApiKey) }
     var openRouterApiKey by remember { mutableStateOf(decryptApiKey(prefs.getString("openrouter_api_key", "") ?: "")) }
     var openRouterKeyDraft by remember { mutableStateOf(openRouterApiKey) }
-    var selectedProvider by remember { mutableStateOf(prefs.getString("ai_provider", "AUTO") ?: "AUTO") }
+    var selectedProvider by remember { mutableStateOf((prefs.getString("ai_provider", "AUTO") ?: "AUTO").takeIf { it in setOf("AUTO", "GEMINI", "LLAMA", "OPENROUTER") } ?: "AUTO") }
     var pcAgentUrl by remember { mutableStateOf(prefs.getString("pc_agent_url", "") ?: "") }
     var pcAgentUrlDraft by remember { mutableStateOf(pcAgentUrl) }
     var pcAgentToken by remember { mutableStateOf(decryptSecret(prefs.getString("pc_agent_token", "") ?: "", VEER_PC_TOKEN_ALIAS)) }
@@ -1003,6 +1003,7 @@ fun VeerApp() {
     }
 
     // Agent tools may run on a worker; Activity launches must execute on Android's main thread.
+    val freeProviderQuota = remember { VeerFreeProviderQuota() }
     val agentRuntime = remember {
         VeerAndroidAgentRuntime(
             apiKeyProvider = { apiKey },
@@ -1012,6 +1013,7 @@ fun VeerApp() {
             grokApiKeyProvider = { grokApiKey },
             museApiKeyProvider = { museApiKey },
             openRouterApiKeyProvider = { openRouterApiKey },
+            quota = freeProviderQuota,
             dispatchApprovedAction = { action ->
                 val completed = java.util.concurrent.CountDownLatch(1)
                 val outcome = java.util.concurrent.atomic.AtomicReference<String>()
@@ -1350,13 +1352,14 @@ fun VeerApp() {
     }
 
 
-    fun askMetaLlama(question: String) { if (attachedText.isNullOrBlank()) { askAgentBrain(question); return }; val key=llamaApiKey.trim(); if(key.isEmpty()){addReply("Meta Llama API key Settings mein add karein.");showSettings=true;return}; loading=true;status="CONNECTING TO LLAMA...";val prompt=messages.dropLast(1).takeLast(8).joinToString("\n"){it.first+": "+it.second}+"\n"+(attachedText?.takeIf{it.isNotBlank()}?.let{"Attached document text:\n"+it+"\n\n"}?:"")+question;Thread{var answer="";try{answer=VeerExtraAiClient.chat("https://api.groq.com/openai/v1/chat/completions",key,"openai/gpt-oss-120b",prompt)}catch(e:Exception){answer="Meta Llama error: "+(e.message?: "connection failed")};Handler(Looper.getMainLooper()).post{val moved=answer.startsWith("Meta Llama error:")&&providerFallback?.invoke("LLAMA",question,null)==true;if(!moved){loading=false;addReply(answer)}}}.start() }
+    fun askMetaLlama(question: String) { if (attachedText.isNullOrBlank()) { askAgentBrain(question); return }; val key=llamaApiKey.trim(); if(key.isEmpty()){addReply("Groq API key Settings mein add karein.");showSettings=true;return}; if(!freeProviderQuota.tryAcquire(AiProvider.LLAMA)){addReply("Boss, VEER ka local Groq free-tier safety limit reach ho gaya.");return}; loading=true;status="CONNECTING TO LLAMA...";val prompt=messages.dropLast(1).takeLast(8).joinToString("\n"){it.first+": "+it.second}+"\n"+(attachedText?.takeIf{it.isNotBlank()}?.let{"Attached document text:\n"+it+"\n\n"}?:"")+question;Thread{var answer="";try{answer=VeerExtraAiClient.chat("https://api.groq.com/openai/v1/chat/completions",key,"openai/gpt-oss-120b",prompt)}catch(e:Exception){answer="Meta Llama error: "+(e.message?: "connection failed")};Handler(Looper.getMainLooper()).post{val moved=answer.startsWith("Meta Llama error:")&&providerFallback?.invoke("LLAMA",question,null)==true;if(!moved){loading=false;addReply(answer)}}}.start() }
     fun askOpenRouter(question: String) {
         if (attachedText.isNullOrBlank()) { askAgentBrain(question); return }
         val key = openRouterApiKey.trim()
+        if (key.isNotEmpty() && !freeProviderQuota.tryAcquire(AiProvider.OPENROUTER)) { addReply("Boss, VEER ka local OpenRouter free-tier safety limit reach ho gaya."); return }
         if (key.isEmpty()) { addReply("OpenRouter API key Settings mein add karein."); showSettings = true; return }
         loading = true; status = "CONNECTING TO OPENROUTER..."
-        val prompt = messages.dropLast(1).takeLast(8).joinToString("\\n") { it.first + ": " + it.second } + "\\nAttached document text:\\n" + attachedText.orEmpty().take(12_000) + "\\n\\n" + question
+        val prompt = messages.dropLast(1).takeLast(8).joinToString("\n") { it.first + ": " + it.second } + "\nAttached document text:\n" + attachedText.orEmpty().take(12_000) + "\n\n" + question
         Thread {
             var answer = ""
             try { answer = VeerExtraAiClient.chat("https://openrouter.ai/api/v1/chat/completions", key, "openrouter/free", prompt) }
@@ -1395,6 +1398,11 @@ fun VeerApp() {
 
     fun askGemini(question: String, imageBase64: String? = null) {
         val key = apiKey.trim()
+        if (key.isNotEmpty() && !freeProviderQuota.tryAcquire(AiProvider.GEMINI)) {
+            val moved = providerFallback?.invoke("GEMINI", question, imageBase64) == true
+            if (!moved) { loading = false; addReply("Boss, VEER ka local Gemini free-tier safety limit reach ho gaya. Quota reset ke baad try karein.") }
+            return
+        }
         if (key.isEmpty()) {
             addReply("Boss, AI brain connect karne ke liye Settings mein apni Gemini API key save karein.")
             showSettings = true
@@ -1527,10 +1535,8 @@ fun VeerApp() {
 
     providerFallback = { failedProvider, question, image ->
         val preferred = when (selectedProvider) {
-            "GEMINI" -> listOf("GEMINI", "OPENAI", "CLAUDE", "MUSE", "LLAMA", "GROK")
-            "CLAUDE" -> listOf("CLAUDE", "OPENAI", "GEMINI", "MUSE", "LLAMA", "GROK")
-            "OPENAI" -> listOf("OPENAI", "GEMINI", "CLAUDE", "MUSE", "LLAMA", "GROK")
-            "MUSE" -> listOf("MUSE", "GEMINI", "OPENAI", "CLAUDE", "LLAMA", "GROK")
+            "GEMINI" -> listOf("GEMINI", "LLAMA", "OPENROUTER")
+            "CLAUDE", "OPENAI", "MUSE" -> listOf("GEMINI", "LLAMA", "OPENROUTER")
             "LLAMA", "GROQ" -> listOf("LLAMA", "OPENROUTER", "GEMINI")
             "OPENROUTER" -> listOf("OPENROUTER", "GEMINI", "LLAMA")
             else -> listOf("GEMINI", "LLAMA", "OPENROUTER")
@@ -3801,9 +3807,9 @@ fun VeerApp() {
                     Divider()
                     Text("AI provider", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Box {
-                        TextButton(onClick = { showProviderMenu = true }) { Text("Selected: " + when (selectedProvider) { "GEMINI" -> "Gemini"; "OPENAI" -> "OpenAI"; "CLAUDE" -> "Claude"; "LLAMA" -> "Meta Llama"; "GROK" -> "Grok"; "MUSE" -> "Meta Muse Spark"; else -> "AUTO (fallback order)" }) }
+                        TextButton(onClick = { showProviderMenu = true }) { Text("Selected: " + when (selectedProvider) { "GEMINI" -> "Gemini"; "OPENROUTER" -> "OpenRouter"; "OPENAI" -> "OpenAI"; "CLAUDE" -> "Claude"; "LLAMA" -> "Meta Llama"; "GROK" -> "Grok"; "MUSE" -> "Meta Muse Spark"; else -> "AUTO (fallback order)" }) }
                         DropdownMenu(expanded = showProviderMenu, onDismissRequest = { showProviderMenu = false }) {
-                            listOf("AUTO", "GEMINI", "LLAMA", "OPENROUTER", "OPENAI", "CLAUDE", "MUSE", "GROK").forEach { provider ->
+                            listOf("AUTO", "GEMINI", "LLAMA", "OPENROUTER").forEach { provider ->
                                 DropdownMenuItem(text = { Text(when (provider) { "AUTO" -> "AUTO (available keys)"; "MUSE" -> "Meta Muse Spark"; "LLAMA" -> "Groq"; "OPENROUTER" -> "OpenRouter (free models)"; "GROK" -> "Grok (xAI)"; else -> provider }) }, onClick = { selectedProvider = provider; showProviderMenu = false })
                             }
                         }
@@ -3843,6 +3849,8 @@ fun VeerApp() {
                             Thread {
                                 val results = configured.map { (provider, secret) ->
                                     val outcome = try {
+                                        val quotaProvider = when (provider) { "Gemini" -> AiProvider.GEMINI; "Groq" -> AiProvider.LLAMA; else -> AiProvider.OPENROUTER }
+                                        if (!freeProviderQuota.tryAcquire(quotaProvider)) throw IllegalStateException("VEER local free quota reached; skipped test request.")
                                         when (provider) {
                                             "Gemini" -> VeerGeminiHttpTransport().generate(secret, AgentTurn(userRequest = "Reply with only OK.", memory = emptyList(), recentConversation = emptyList()))
                                             "Groq" -> VeerExtraAiClient.chat("https://api.groq.com/openai/v1/chat/completions", secret, "openai/gpt-oss-120b", "Reply with only OK.", maxTokens = 8)
