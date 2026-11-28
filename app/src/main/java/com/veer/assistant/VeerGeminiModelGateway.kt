@@ -5,8 +5,10 @@ package com.veer.assistant
  * ModelGateway contract. HTTP/request construction stays behind the transport
  * so this class can be tested without network access.
  */
-internal fun interface VeerGeminiAgentTransport {
+internal interface VeerGeminiAgentTransport {
     fun generate(apiKey: String, turn: AgentTurn): String
+    fun generateStreaming(apiKey: String, turn: AgentTurn, onTextDelta: (String) -> Unit): String =
+        generate(apiKey, turn)
 }
 
 internal class VeerGeminiModelGateway(
@@ -29,7 +31,9 @@ internal class VeerGeminiModelGateway(
         val apiKey = apiKeyProvider()?.trim()
             ?.takeIf { it.isNotEmpty() }
             ?: throw IllegalStateException("Gemini API key unavailable.")
-        val response = transport.generate(apiKey, turn)
+        val response = turn.onTextDelta?.let { callback ->
+            transport.generateStreaming(apiKey, turn, callback)
+        } ?: transport.generate(apiKey, turn)
         return VeerGeminiToolCallParser.parse(response)
             ?: throw IllegalStateException("Gemini returned an empty or invalid agent response.")
     }
