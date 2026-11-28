@@ -1,11 +1,9 @@
 import { authenticate, CloudTaskError, sendJson, setCors } from "../../lib/cloudTaskStore.js";
-import { ResearchSearchError, searchWeb } from "../../lib/researchSearch.js";
-import { fetchResearchSource } from "../../lib/researchSources.js";
-import { synthesizeResearch } from "../../lib/researchSynthesis.js";
-import { KnowledgeStoreError, saveKnowledge } from "../../lib/knowledgeStore.js";
+import { ResearchSearchError } from "../../lib/researchSearch.js";
+import { KnowledgeStoreError } from "../../lib/knowledgeStore.js";
+import { learnTopic } from "../../lib/knowledgeLearning.js";
 
 const MAX_BODY_BYTES = 2 * 1024;
-const MAX_TOPIC = 240;
 
 function parseBody(req) {
   let body = req.body;
@@ -16,7 +14,7 @@ function parseBody(req) {
   if (!body || typeof body !== "object" || Array.isArray(body) ||
       Object.keys(body).some(k => !["topic", "review_days"].includes(k)) ||
       Buffer.byteLength(JSON.stringify(body), "utf8") > MAX_BODY_BYTES ||
-      typeof body.topic !== "string" || !body.topic.trim() || body.topic.trim().length > MAX_TOPIC) {
+      typeof body.topic !== "string" || !body.topic.trim()) {
     throw new KnowledgeStoreError("Provide a valid learning topic");
   }
   const reviewDays = body.review_days === undefined ? 30 : body.review_days;
@@ -38,41 +36,11 @@ export default async function handler(req, res) {
   try {
     const owner = authenticate(req);
     const { topic, reviewDays } = parseBody(req);
-    const search = await searchWeb({ query: topic, max_results: 5 });
-    const fetched = await Promise.all(search.results.map(async result => {
-      try {
-        const page = await fetchResearchSource(result.url);
-        return {
-          title: page.title || result.title,
-          url: page.url,
-          snippet: page.content.slice(0, 1_800),
-          publishedAt: result.publishedAt,
-          retrievedAt: page.fetchedAt,
-        };
-      } catch {
-        return { ...result, snippet: result.snippet.slice(0, 1_800) };
-      }
-    }));
-    const sources = fetched.filter(source => source.snippet?.trim()).slice(0, 5);
-    if (!sources.length) throw new ResearchSearchError("No readable sources were found; nothing was saved", 422);
-    const research = await synthesizeResearch({ query: topic, sources });
-    if (!research.citations.length) {
-      throw new ResearchSearchError("The research answer had no valid source citations; nothing was saved", 422);
-    }
-    const saved = await saveKnowledge(owner, {
-      topic,
-      summary: research.answer,
-      sources: research.sources,
-      confidence: 0.5,
-      review_days: reviewDays,
-    });
+    const result = await learnTopic(owner, topic, reviewDays);
     return sendJson(res, 200, {
       ok: true,
-      saved: Boolean(saved),
-      knowledge: saved,
-      provider: search.provider,
-      citation_count: research.citations.length,
-      note: "Saved as source-grounded reference knowledge; it is not model retraining.",
+      ...result,
+      note: "Saved as source-grounded reference knowledge; this does not retrain the foundation model.",
     });
   } catch (error) {
     const status = error instanceof CloudTaskError || error instanceof ResearchSearchError || error instanceof KnowledgeStoreError
