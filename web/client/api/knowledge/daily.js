@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { sendJson } from "../../lib/cloudTaskStore.js";
 import { learnTopic } from "../../lib/knowledgeLearning.js";
+import { getKnowledgeSettings } from "../../lib/knowledgeSettings.js";
 
 function authorized(req) {
   const expected = process.env.CRON_SECRET;
@@ -10,13 +11,6 @@ function authorized(req) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-function configuredTopics() {
-  let parsed;
-  try { parsed = JSON.parse(process.env.VEER_DAILY_LEARNING_TOPICS || "[]"); } catch { return []; }
-  if (!Array.isArray(parsed) || parsed.length > 1) return [];
-  return parsed.filter(topic => typeof topic === "string" && topic.trim().length > 0 && topic.trim().length <= 240)
-    .map(topic => topic.trim());
-}
 
 export const config = { maxDuration: 60 };
 
@@ -27,23 +21,20 @@ export default async function handler(req, res) {
     return sendJson(res, 405, { ok: false, error: "Method not allowed" });
   }
   if (!authorized(req)) return sendJson(res, 401, { ok: false, error: "Unauthorized scheduled task" });
-  const topics = configuredTopics();
-  if (!topics.length) return sendJson(res, 200, { ok: true, skipped: true, reason: "Daily learning is disabled or has no valid topics" });
-
   const owner = process.env.VEER_CLOUD_OWNER_ID || "primary";
-  const outcomes = [];
-  for (const topic of topics) {
+  try {
+    const settings = await getKnowledgeSettings(owner);
+    if (!settings.daily_enabled || !settings.daily_topic.trim()) {
+      return sendJson(res, 200, { ok: true, skipped: true, reason: "Daily learning is paused in VEER settings" });
+    }
+    const topic = settings.daily_topic.trim();
     try {
       const result = await learnTopic(owner, topic, 30);
-      outcomes.push({ topic, saved: result.saved, citations: result.citation_count, provider: result.provider });
+      return sendJson(res, 200, { ok: true, processed: 1, saved: result.saved ? 1 : 0, topic, citations: result.citation_count, provider: result.provider });
     } catch (error) {
-      outcomes.push({ topic, saved: false, error: error?.status === 429 ? "Search quota reached" : "Learning failed" });
+      return sendJson(res, 200, { ok: true, processed: 1, saved: 0, topic, error: error?.status === 429 ? "Search quota reached" : "Learning failed" });
     }
+  } catch {
+    return sendJson(res, 503, { ok: false, error: "Daily learning settings could not be loaded" });
   }
-  return sendJson(res, 200, {
-    ok: true,
-    processed: outcomes.length,
-    saved: outcomes.filter(item => item.saved).length,
-    outcomes,
-  });
 }
