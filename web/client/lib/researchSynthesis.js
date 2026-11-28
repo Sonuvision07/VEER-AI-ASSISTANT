@@ -126,8 +126,8 @@ export async function synthesizeResearch(body, { env=process.env, fetchImpl=fetc
     try {
       const answer = await callProvider(provider, prompt, { fetchImpl, env });
       const validIds = new Set(sources.map(s=>s.id));
-      const cited = [...new Set([...answer.matchAll(/\\[(S\\d+)\\]/g)].map(m=>m[1]).filter(id=>validIds.has(id)))];
-      const cleaned = answer.replace(/\\[(S\\d+)\\]/g,(m,id)=>validIds.has(id)?m:"");
+      const cited = [...new Set([...answer.matchAll(/\[(S\d+)\]/g)].map(m=>m[1]).filter(id=>validIds.has(id)))];
+      const cleaned = answer.replace(/\[(S\d+)\]/g,(m,id)=>validIds.has(id)?m:"");
       return { query, answer:cleaned, citations:cited.map(id=>sources.find(s=>s.id===id)), sources, provider:provider.id };
     } catch (error) {
       failures.push(error);
