@@ -48,7 +48,7 @@ class VeerResearchClient(baseUrl: String, token: String) {
     fun retrieveKnowledge(query: String, limit: Int = 3): List<String> {
         require(query.isNotBlank() && query.length <= MAX_QUERY) { "Knowledge query must contain 1 to 500 characters" }
         require(limit in 1..5) { "Knowledge limit must be from 1 to 5" }
-        val response = request("/api/knowledge/retrieve", JSONObject().put("query", query.trim()).put("limit", limit))
+        val response = request("/api/knowledge/retrieve", JSONObject().put("query", query.trim()).put("limit", limit), connectTimeoutMs = 1_500, readTimeoutMs = 2_500)
         if (!response.optBoolean("ok", false)) throw IOException(response.optString("error").ifBlank { "Knowledge retrieval failed" })
         val records = response.optJSONArray("knowledge") ?: JSONArray()
         return (0 until records.length()).mapNotNull { index ->
@@ -80,11 +80,11 @@ class VeerResearchClient(baseUrl: String, token: String) {
         return response.optBoolean("deleted", false)
     }
 
-    private fun request(path: String, body: JSONObject): JSONObject {
+    private fun request(path: String, body: JSONObject, connectTimeoutMs: Int = CONNECT_TIMEOUT, readTimeoutMs: Int = READ_TIMEOUT): JSONObject {
         val bytes=body.toString().toByteArray(Charsets.UTF_8)
         if(bytes.size>MAX_REQUEST_BYTES) throw IOException("Research payload too large")
         val connection=(URL(endpoint+path).openConnection() as HttpURLConnection).apply {
-            requestMethod="POST"; connectTimeout=CONNECT_TIMEOUT; readTimeout=READ_TIMEOUT
+            requestMethod="POST"; connectTimeout=connectTimeoutMs; readTimeout=readTimeoutMs
             instanceFollowRedirects=false; useCaches=false; doOutput=true
             setRequestProperty("Authorization","Bearer $bearer")
             setRequestProperty("Accept","application/json")
