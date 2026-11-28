@@ -1,6 +1,6 @@
 # VEER Plugin & Account Connections
 
-Status: initial Connections UI is committed for the web client; Android Settings now surfaces configured AI-provider connections. Full API-key management for additional web providers and unified app OAuth connectors remain pending.
+Status: web server now supports environment-configured Gemini, Groq, OpenRouter, OpenAI, and xAI chat providers. The web Connections panel reports server-configured providers. Android Settings surfaces its existing device-side provider keys. User-managed web credential vaults and unified app OAuth connectors remain pending.
 
 ## Goal
 Add a first-class Connections / Plugins area to VEER, similar in concept to ChatGPT's connected apps. Users can connect external AI providers and productivity services, inspect permissions, test, and disconnect them. A connection is not considered active until its credentials are validated.
@@ -42,6 +42,19 @@ Provider access methods must be explicit:
 - ConnectorCapabilityRouter: expose Gmail/Drive/Calendar/GitHub capabilities to the agent through explicit tool schemas and the existing approval gate. A model provider connection alone must not grant device/app permissions.
 - ConnectionAuditLog: record connect, validation, scope changes, disconnect and tool actions without recording secrets or message content.
 
+
+## Web server provider configuration (current)
+Set API keys as server-side environment variables; never add them to the client build, browser storage, or source control:
+- `GEMINI_API_KEY` (Gemini; default model `GEMINI_MODEL`, defaults to `gemini-2.5-flash`)
+- `GROQ_API_KEY` (Groq; optional `GROQ_MODEL`, defaults to `llama-3.3-70b-versatile`)
+- `OPENROUTER_API_KEY` (OpenRouter; optional `OPENROUTER_MODEL`, defaults to `openrouter/auto`)
+- `OPENAI_API_KEY` (OpenAI; optional `OPENAI_MODEL`, defaults to `gpt-4o-mini`)
+- `XAI_API_KEY` (xAI; optional `XAI_MODEL`, defaults to `grok-3-mini`)
+- `VEER_DEFAULT_PROVIDER` selects the primary configured provider: `gemini`, `groq`, `openrouter`, `openai`, or `xai`. If it is unset or unavailable, the server uses the first configured provider in the registry order.
+- `PUBLIC_APP_URL` is an optional OpenRouter attribution header value.
+
+The web API health endpoint reports provider IDs and the active provider only; it never returns credentials. Gemini currently remains the only web provider supporting image attachments. The other web adapters use OpenAI-compatible streaming chat-completions APIs. No automatic cross-provider retry is enabled yet. Provider API usage may incur separate charges.
+
 ## Security requirements
 - Never hardcode keys or commit credentials.
 - Never put provider secrets in APK resources, browser localStorage, analytics, crash reports, or logs.
@@ -54,7 +67,7 @@ Provider access methods must be explicit:
 
 ## Delivery phases
 1. Catalog and UI: Connections screen, provider cards, connection status, auth-method explanation, and secure setup entry points.
-2. AI provider credentials: secure API-key add/validate/remove for Gemini, OpenAI, Claude, and xAI; add xAI adapter; integrate with existing model routing and fallback.
+2. AI provider credentials: server-environment API-key routing is implemented for Gemini, Groq, OpenRouter, OpenAI, and xAI. Remaining: user-managed encrypted credential vault, explicit provider selection in the UI, provider connection tests, Anthropic web adapter, and controlled fallback.
 3. OAuth integrations: reusable PKCE coordinator and account linking for supported GitHub/Google services; verify official provider support before adding any OAuth button.
 4. Tool connectors: map connected app capabilities into the agent tool catalog, preserve approval gates, and add test/disconnect flows.
 5. Verification: unit tests for registry/auth state, security tests for secret redaction and OAuth state, integration tests with mocked providers, Android build, web build, and manual device test.
