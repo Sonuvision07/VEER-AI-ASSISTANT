@@ -511,6 +511,7 @@ class VeerAgentBrain(
         cancellationToken: AgentCancellationToken,
         deadlineNanos: Long
     ): Pair<AiProvider, AgentDecision>? {
+        var visibleTextEmitted = false
         for (provider in providerOrder) {
             if (cancellationToken.isCancelled() || nanoTime() >= deadlineNanos) return null
             val available = try { gateway.isAvailable(provider) } catch (_: Exception) { false }
@@ -520,22 +521,36 @@ class VeerAgentBrain(
             for (attempt in 0 until maxProviderAttempts) {
                 if (cancellationToken.isCancelled() || nanoTime() >= deadlineNanos) return null
                 try {
+                    val streamCallback = turn.onTextDelta?.let { downstream ->
+                        { delta: String ->
+                            if (delta.isNotEmpty()) visibleTextEmitted = true
+                            downstream(delta)
+                        }
+                    }
                     val providerTurn = if (turn.providerContextProvider != null && turn.providerContextProvider != provider) {
                         turn.copy(
                             providerContext = null,
                             previousToolCallId = null,
                             providerContextProvider = null,
-                            cancellationToken = cancellationToken
+                            cancellationToken = cancellationToken,
+                            onTextDelta = streamCallback
                         )
-                    } else turn.copy(cancellationToken = cancellationToken)
+                    } else turn.copy(
+                        cancellationToken = cancellationToken,
+                        onTextDelta = streamCallback
+                    )
                     val decision = gateway.decide(provider, providerTurn)
                     if (cancellationToken.isCancelled() || nanoTime() >= deadlineNanos) return null
                     return provider to decision
                 } catch (failure: AgentProviderException) {
+                    // Once text is visible, switching providers would append a second answer
+                    // to the same bubble. Stop and let the caller show a truthful failure.
+                    if (visibleTextEmitted) return null
                     // Only explicitly transient provider failures may be retried.
                     // Authentication, request validation and malformed responses fall back.
                     if (!AgentRecoveryPolicy.shouldRetryProvider(failure, attempt + 1, maxProviderAttempts)) break
                 } catch (_: Exception) {
+                    if (visibleTextEmitted) return null
                     // Unknown failures are not assumed transient; try the next provider.
                     break
                 }
