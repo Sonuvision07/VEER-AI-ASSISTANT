@@ -1708,19 +1708,24 @@ fun VeerApp() {
             clean.startsWith("web research:", ignoreCase = true) -> "research"
             clean.startsWith("search:", ignoreCase = true) -> "search"
             clean.startsWith("web search:", ignoreCase = true) -> "search"
+            clean.startsWith("learn:", ignoreCase = true) -> "learn"
             else -> null
         }
         if (researchMode != null) {
             val researchQuery = clean.substringAfter(':').trim()
-            if (researchQuery.isBlank() || researchQuery.length > 500) {
-                addReply("Boss, research query 1–500 characters ka hona chahiye.")
+            if (researchQuery.isBlank() || researchQuery.length > if (researchMode == "learn") 240 else 500) {
+                addReply(if (researchMode == "learn") "Boss, learning topic 1–240 characters ka hona chahiye." else "Boss, research query 1–500 characters ka hona chahiye.")
             } else if (cloudApiUrl.isBlank() || cloudApiToken.isBlank()) {
                 addReply("Boss, Web Search ke liye Settings mein VEER Cloud URL aur API token configure karein.")
                 showSettings = true
             } else {
                 latestResearchReport = ""
                 loading = true
-                status = if (researchMode == "research") "SEARCHING AND RESEARCHING..." else "SEARCHING THE WEB..."
+                status = when (researchMode) {
+                    "research" -> "SEARCHING AND RESEARCHING..."
+                    "learn" -> "LEARNING AND SAVING KNOWLEDGE..."
+                    else -> "SEARCHING THE WEB..."
+                }
                 val baseUrl = cloudApiUrl
                 val token = cloudApiToken
                 Thread {
@@ -1728,6 +1733,14 @@ fun VeerApp() {
                     var completedResearchReport = ""
                     try {
                         val client = VeerResearchClient(baseUrl, token)
+                        if (researchMode == "learn") {
+                            val learned = client.learnKnowledge(researchQuery)
+                            reply = if (learned.optBoolean("saved")) {
+                                "Boss, VEER ne is topic par sources ke saath knowledge apni permanent library mein save kar li. Ab related sawalon par ise context ke roop mein use kar sakta hai."
+                            } else {
+                                "Boss, is topic ki knowledge save nahi hui. Sources ya cloud configuration check karein."
+                            }
+                        } else {
                         val results = client.search(researchQuery, 5)
                         if (results.length() == 0) {
                             reply = "Boss, is query ke liye koi verified web source nahi mila."
@@ -1767,6 +1780,7 @@ fun VeerApp() {
                                 reply = completedResearchReport +
                                     if (sourceLines.isEmpty()) "" else "\n\nSources:\n" + sourceLines.joinToString("\n")
                             }
+                        }
                         }
                     } catch (error: Exception) {
                         reply = "Boss, Web Research abhi complete nahi ho paayi: " +
