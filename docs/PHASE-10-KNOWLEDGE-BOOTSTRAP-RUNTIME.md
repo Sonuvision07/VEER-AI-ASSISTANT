@@ -16,7 +16,7 @@
 Authenticated POST request:
 
 ```json
-{ "pack": "foundation", "start_index": 0, "batch_size": 2 }
+{ "pack": "foundation", "start_index": 0, "batch_size": 1 }
 ```
 
 Continue with the response's `next_index` until `done: true`. Supported packs: `foundation`, `india`, `technology`, `career`, `life_skills`.
@@ -31,4 +31,4 @@ Continue with the response's `next_index` until `done: true`. Supported packs: `
 
 ## Verification
 
-Unit tests cover catalog size, bounded batches, resumable cursor behavior, final-batch completion, and invalid inputs. Full web CI and live API testing are required before declaring this runtime production-ready.
+Unit tests cover catalog size, single-topic bounded batches, resumable cursor behavior, final-batch completion, and invalid inputs. Full web CI and live API testing are required before declaring this runtime production-ready.
