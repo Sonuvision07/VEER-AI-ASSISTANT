@@ -16,6 +16,8 @@ test("learns only after synthesis returns source citations and persists cited so
       answer: "A source-grounded summary [S1].",
       citations: [{ ...sources[0], id: "S1" }],
       sources,
+      provider: "test-research",
+      fallback_used: true,
     }),
     saveKnowledge: async (owner, record) => { saved = { owner, record }; return { knowledge_id: "saved-1" }; },
   });
