@@ -160,6 +160,10 @@ export async function synthesizeResearch(body, { env = process.env, fetchImpl = 
       const answer = await requestProvider(provider, prompt, { fetchImpl, env });
       const validIds = new Set(sources.map(s => s.id));
       const cited = [...new Set([...answer.matchAll(/\[(S\d+)\]/g)].map(m => m[1]).filter(id => validIds.has(id)))];
+      if (!cited.length) {
+        failures.push({ provider: provider.name, status: 422, reason: "missing_valid_citations" });
+        continue;
+      }
       const cleaned = answer.replace(/\[(S\d+)\]/g, (match, id) => validIds.has(id) ? match : "");
       return {
         query,
@@ -174,6 +178,9 @@ export async function synthesizeResearch(body, { env = process.env, fetchImpl = 
     }
   }
   const lastFailure = failures[failures.length - 1];
+  if (failures.length && failures.every(item => item.status === 422 && item.reason === "missing_valid_citations")) {
+    throw new ResearchSearchError("No configured research AI provider returned valid source citations; nothing was saved", 422);
+  }
   throw new ResearchSearchError(
     lastFailure?.status === 429 ? "All configured research AI providers are rate limited" :
       "All configured research AI providers failed",
