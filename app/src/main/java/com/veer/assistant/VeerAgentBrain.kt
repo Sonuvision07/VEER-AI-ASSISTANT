@@ -40,7 +40,9 @@ data class AgentTurn(
     val previousToolCallId: String? = null,
     val providerContextProvider: AiProvider? = null,
     /** In-memory cancellation signal; never serialized into provider requests. */
-    val cancellationToken: AgentCancellationToken? = null
+    val cancellationToken: AgentCancellationToken? = null,
+    /** Receives real provider text deltas on the caller's worker thread. */
+    val onTextDelta: ((String) -> Unit)? = null
 )
 
 /**
