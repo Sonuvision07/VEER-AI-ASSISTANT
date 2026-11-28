@@ -77,10 +77,10 @@ export const KNOWLEDGE_PACKS = Object.freeze({
 
 export const KNOWLEDGE_PACK_NAMES = Object.freeze(Object.keys(KNOWLEDGE_PACKS));
 
-export function getBootstrapBatch(pack, startIndex = 0, batchSize = 3) {
+export function getBootstrapBatch(pack, startIndex = 0, batchSize = 1) {
   if (!Object.hasOwn(KNOWLEDGE_PACKS, pack)) throw new Error("Unknown knowledge pack");
   if (!Number.isInteger(startIndex) || startIndex < 0) throw new Error("start_index must be a non-negative integer");
-  if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 3) throw new Error("batch_size must be from 1 to 3");
+  if (!Number.isInteger(batchSize) || batchSize !== 1) throw new Error("batch_size must be 1 to keep each provider research job within the serverless execution budget");
   const topics = KNOWLEDGE_PACKS[pack];
   if (startIndex > topics.length) throw new Error("start_index is outside this knowledge pack");
   const selected = topics.slice(startIndex, startIndex + batchSize);
