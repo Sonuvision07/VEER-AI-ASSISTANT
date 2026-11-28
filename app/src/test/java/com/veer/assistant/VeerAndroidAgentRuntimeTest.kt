@@ -172,7 +172,7 @@ class VeerAndroidAgentRuntimeTest {
         val result = runtime.brain.run(AgentTurn("hello", emptyList(), emptyList()))
 
         assertEquals("https://api.groq.com/openai/v1/chat/completions", endpoint)
-        assertEquals("llama-3.3-70b-versatile", model)
+        assertEquals("openai/gpt-oss-120b", model)
         assertEquals("groq-test-key", apiKey)
         assertEquals(AiProvider.LLAMA, result.provider)
         assertEquals("Meta Llama ready", result.message)
