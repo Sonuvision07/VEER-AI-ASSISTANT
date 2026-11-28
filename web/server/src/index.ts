@@ -54,6 +54,10 @@ const server = createServer(async (req, res) => {
     if (!validateInput(input)) {
       json(res, 400, { error: "Invalid request. Prompt limit is 100,000 characters and history limit is 30 messages." }); return;
     }
+    const availableProviders = configuredProviders();
+    const provider = input.provider ? availableProviders.find(p => p.id === input.provider) : selectedProvider();
+    if (!provider) { json(res, 503, { error: input.provider ? "Selected AI provider is not configured on the server." : "No AI provider is configured. Add a provider API key to the server environment." }); return; }
+    const apiKey = provider.id === "gemini" ? provider.key : "";
     const parts: Array<Record<string, unknown>> = [{ text: input.prompt }];
     for (const file of (input.attachments || []).slice(0, 4)) {
       if (allowedImage(file.mimeType, file.data))
