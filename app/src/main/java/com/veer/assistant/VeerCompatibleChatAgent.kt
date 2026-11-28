@@ -47,7 +47,7 @@ internal class VeerCompatibleChatAgentHttpTransport(
     }
 }
 
-/** Structured OpenAI-compatible chat adapter for Groq-hosted Meta Llama and xAI Grok. */
+/** Structured OpenAI-compatible chat adapter for Groq, OpenRouter, and xAI. */
 internal class VeerCompatibleChatAgent(
     private val provider: AiProvider,
     private val endpoint: String,
@@ -56,7 +56,7 @@ internal class VeerCompatibleChatAgent(
     private val transport: VeerCompatibleChatAgentTransport = VeerCompatibleChatAgentHttpTransport()
 ) : ModelGateway {
     init {
-        require(provider == AiProvider.LLAMA || provider == AiProvider.GROK)
+        require(provider == AiProvider.LLAMA || provider == AiProvider.GROK || provider == AiProvider.OPENROUTER)
         require(endpoint.startsWith("https://"))
         require(model.isNotBlank())
     }
