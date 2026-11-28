@@ -1286,7 +1286,18 @@ fun VeerApp() {
         loading = true
         status = "VEER AGENT THINKING..."
         Thread {
-            val result = try { agentRuntime.brain.run(turn.copy(cancellationToken = cancellationToken), cancellationToken) } catch (_: Exception) { AgentRunResult("Boss, VEER agent request safely fail ho gayi. Dobara try karein.", null, 0) }
+            val result = try {
+                val savedKnowledge = if (cloudApiUrl.isNotBlank() && cloudApiToken.isNotBlank() && question.length <= 500) {
+                    try { VeerResearchClient(cloudApiUrl, cloudApiToken).retrieveKnowledge(question, 3) } catch (_: Exception) { emptyList() }
+                } else emptyList()
+                val enrichedTurn = turn.copy(
+                    memory = (turn.memory + savedKnowledge).takeLast(15),
+                    cancellationToken = cancellationToken
+                )
+                agentRuntime.brain.run(enrichedTurn, cancellationToken)
+            } catch (_: Exception) {
+                AgentRunResult("Boss, VEER agent request safely fail ho gayi. Dobara try karein.", null, 0)
+            }
             mainHandler.post {
                 if (activeBrainCancellationToken !== cancellationToken) return@post
                 loading = false
