@@ -1610,6 +1610,54 @@ fun VeerApp() {
             }
         }
 
+        // Route supported app launches locally; do not spend a cloud-model round trip
+        // deciding an exact, allowlisted command. The existing approval screen remains mandatory.
+        if (imageForRequest == null && textForRequest.isNullOrBlank()) {
+            val classification = VeerIntentClassifier.classify(clean, "local_${System.currentTimeMillis()}")
+            val plan = classification.plan
+            when (classification.status) {
+                VeerIntentClassificationStatus.SUPPORTED_ACTION -> {
+                    val validPlan = plan != null && VeerTaskPlanValidator.validate(
+                        plan, setOf(VeerAgentToolPolicy.ANDROID_LAUNCH_APP)
+                    ).isValid
+                    val step = plan?.steps?.singleOrNull()
+                    val args = try { step?.let { JSONObject(it.argumentsJson) } } catch (_: Exception) { null }
+                    val app = args?.optString("app")?.takeIf { it.isNotBlank() }
+                    val risk = step?.let { VeerAgentToolPolicy.riskFor(it.toolName) }
+                    val call = if (validPlan && step != null && app != null && risk != null) {
+                        AgentToolCall(step.toolName, mapOf("app" to app), risk)
+                    } else null
+                    if (call == null || !VeerAgentToolPolicy.isValid(call)) {
+                        addReply("Boss, local command safety check pass nahi hua; koi app open nahi ki.")
+                    } else {
+                        val request = agentApprovalSession.request(call)
+                        if (request == null) {
+                            addReply("Boss, ek approval pehle se pending hai. Pehle use complete ya cancel karein.")
+                        } else {
+                            pendingBrainContinuation = null
+                            pendingAgentApproval = request
+                            pendingAction = request.action
+                            approvalGeneration += 1L
+                            showApproval = true
+                            addReply("Boss, $app open karne ke liye aapki permission chahiye.")
+                        }
+                    }
+                    attachedImageBase64 = null
+                    attachedText = null
+                    attachedFileName = null
+                    return
+                }
+                VeerIntentClassificationStatus.NEEDS_CLARIFICATION -> {
+                    addReply(plan?.clarificationQuestion ?: "Kaunsi supported app kholni hai?")
+                    attachedImageBase64 = null
+                    attachedText = null
+                    attachedFileName = null
+                    return
+                }
+                VeerIntentClassificationStatus.NOT_HANDLED -> Unit
+            }
+        }
+
         // Explicit opt-in research commands keep ordinary chat and the established UI unchanged.
         val researchMode = when {
             clean.startsWith("research:", ignoreCase = true) -> "research"
