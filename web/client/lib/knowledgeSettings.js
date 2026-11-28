@@ -19,7 +19,6 @@ export async function getKnowledgeSettings(owner, { sql = getDatabase() } = {}) 
 }
 
 export function validateKnowledgeSettings(input) {
-  if (typeof owner !== "string" || !owner.trim() || owner.length > 200) throw new KnowledgeStoreError("Knowledge owner is invalid", 401);
   if (!input || typeof input !== "object" || Array.isArray(input) ||
       Object.keys(input).some(key => !["daily_enabled", "daily_topic"].includes(key)) ||
       typeof input.daily_enabled !== "boolean" || typeof input.daily_topic !== "string" ||
