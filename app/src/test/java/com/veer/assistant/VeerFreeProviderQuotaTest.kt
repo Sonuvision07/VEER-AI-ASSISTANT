@@ -26,7 +26,10 @@ class VeerFreeProviderQuotaTest {
     @Test fun quotaEnforcesDailyWindow() {
         var now = 1_000_000L
         val quota = VeerFreeProviderQuota { now }
-        repeat(45) { assertTrue(quota.tryAcquire(AiProvider.OPENROUTER)) }
+        repeat(3) { batch ->
+            repeat(15) { assertTrue(quota.tryAcquire(AiProvider.OPENROUTER)) }
+            if (batch < 2) now += 60_001L
+        }
         assertFalse(quota.tryAcquire(AiProvider.OPENROUTER))
         now += 86_400_001L
         assertTrue(quota.tryAcquire(AiProvider.OPENROUTER))
