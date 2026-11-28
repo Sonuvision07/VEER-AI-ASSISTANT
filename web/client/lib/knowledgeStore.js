@@ -116,13 +116,19 @@ export async function retrieveKnowledge(owner, query, { sql = getDatabase(), lim
     throw new KnowledgeStoreError("Knowledge limit must be from 1 to 5");
   }
   await ensureKnowledgeSchema(sql);
+  const searchQuery = query.trim().replace(/\\s+/g, " OR ");
   const rows = await sql`
     SELECT knowledge_id, topic, summary, sources, confidence, created_at, updated_at,
-           last_verified_at, review_after, (review_after <= NOW()) AS stale
+           last_verified_at, review_after, (review_after <= NOW()) AS stale,
+           ts_rank_cd(
+             to_tsvector('simple', topic || ' ' || summary),
+             websearch_to_tsquery('simple', ${searchQuery})
+           ) AS relevance
     FROM veer_knowledge
     WHERE owner = ${owner}
-      AND to_tsvector('simple', topic || ' ' || summary) @@ plainto_tsquery('simple', ${query.trim()})
-    ORDER BY stale ASC, confidence DESC, updated_at DESC
+      AND to_tsvector('simple', topic || ' ' || summary)
+          @@ websearch_to_tsquery('simple', ${searchQuery})
+    ORDER BY stale ASC, relevance DESC, confidence DESC, updated_at DESC
     LIMIT ${limit}
   `;
   return rows;
