@@ -16,7 +16,7 @@ class VeerFreeProviderQuotaTest {
 
     @Test fun quotaEnforcesMinuteWindowAndResetsAfterWindow() {
         var now = 1_000_000L
-        val quota = VeerFreeProviderQuota { now }
+        val quota = VeerFreeProviderQuota(clock = { now })
         repeat(8) { assertTrue(quota.tryAcquire(AiProvider.GEMINI)) }
         assertFalse(quota.tryAcquire(AiProvider.GEMINI))
         now += 60_001L
