@@ -1243,7 +1243,8 @@ fun VeerApp() {
 
     var providerFallback: ((String, String, String?) -> Boolean)? = null
 
-    fun askAgentBrain(question: String) {
+    fun askAgentBrain(question: String, providerOrderOverride: List<AiProvider>? = null) {
+        agentRuntime.setProviderOrder(providerOrderOverride ?: VeerFreeProviderPolicy.orderForSelection(selectedProvider))
         val turn = AgentTurn(userRequest = question, memory = memories.takeLast(12).toList(), recentConversation = messages.dropLast(1).takeLast(8).map { "${it.first}: ${it.second}" })
         val cancellationToken = AgentCancellationToken()
         activeBrainCancellationToken = cancellationToken
@@ -1352,9 +1353,9 @@ fun VeerApp() {
     }
 
 
-    fun askMetaLlama(question: String) { if (attachedText.isNullOrBlank()) { askAgentBrain(question); return }; val key=llamaApiKey.trim(); if(key.isEmpty()){addReply("Groq API key Settings mein add karein.");showSettings=true;return}; if(!freeProviderQuota.tryAcquire(AiProvider.LLAMA)){addReply("Boss, VEER ka local Groq free-tier safety limit reach ho gaya.");return}; loading=true;status="CONNECTING TO LLAMA...";val prompt=messages.dropLast(1).takeLast(8).joinToString("\n"){it.first+": "+it.second}+"\n"+(attachedText?.takeIf{it.isNotBlank()}?.let{"Attached document text:\n"+it+"\n\n"}?:"")+question;Thread{var answer="";try{answer=VeerExtraAiClient.chat("https://api.groq.com/openai/v1/chat/completions",key,"openai/gpt-oss-120b",prompt)}catch(e:Exception){answer="Meta Llama error: "+(e.message?: "connection failed")};Handler(Looper.getMainLooper()).post{val moved=answer.startsWith("Meta Llama error:")&&providerFallback?.invoke("LLAMA",question,null)==true;if(!moved){loading=false;addReply(answer)}}}.start() }
+    fun askMetaLlama(question: String) { if (attachedText.isNullOrBlank()) { askAgentBrain(question, VeerFreeProviderPolicy.orderForSelection("LLAMA")); return }; val key=llamaApiKey.trim(); if(key.isEmpty()){addReply("Groq API key Settings mein add karein.");showSettings=true;return}; if(!freeProviderQuota.tryAcquire(AiProvider.LLAMA)){addReply("Boss, VEER ka local Groq free-tier safety limit reach ho gaya.");return}; loading=true;status="CONNECTING TO LLAMA...";val prompt=messages.dropLast(1).takeLast(8).joinToString("\n"){it.first+": "+it.second}+"\n"+(attachedText?.takeIf{it.isNotBlank()}?.let{"Attached document text:\n"+it+"\n\n"}?:"")+question;Thread{var answer="";try{answer=VeerExtraAiClient.chat("https://api.groq.com/openai/v1/chat/completions",key,"openai/gpt-oss-120b",prompt)}catch(e:Exception){answer="Meta Llama error: "+(e.message?: "connection failed")};Handler(Looper.getMainLooper()).post{val moved=answer.startsWith("Meta Llama error:")&&providerFallback?.invoke("LLAMA",question,null)==true;if(!moved){loading=false;addReply(answer)}}}.start() }
     fun askOpenRouter(question: String) {
-        if (attachedText.isNullOrBlank()) { askAgentBrain(question); return }
+        if (attachedText.isNullOrBlank()) { askAgentBrain(question, VeerFreeProviderPolicy.orderForSelection("OPENROUTER")); return }
         val key = openRouterApiKey.trim()
         if (key.isNotEmpty() && !freeProviderQuota.tryAcquire(AiProvider.OPENROUTER)) { addReply("Boss, VEER ka local OpenRouter free-tier safety limit reach ho gaya."); return }
         if (key.isEmpty()) { addReply("OpenRouter API key Settings mein add karein."); showSettings = true; return }
