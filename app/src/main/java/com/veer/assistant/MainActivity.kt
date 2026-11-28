@@ -1450,8 +1450,8 @@ fun VeerApp() {
                         .put("tools", org.json.JSONArray().put(JSONObject().put("functionDeclarations", VeerGeminiToolSchema.functionDeclarations())))
                     val connection = (endpoint.openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
-                        connectTimeout = 10000
-                        readTimeout = 25000
+                        connectTimeout = 7000
+                        readTimeout = 15000
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                         setRequestProperty("x-goog-api-key", key)
@@ -1527,8 +1527,12 @@ fun VeerApp() {
                     else "AI service error ($code). " + (detail ?: "Please try again.")
                     break
                 } catch (_: Exception) {
-                    status = if (index < models.lastIndex) "TRYING BACKUP AI..." else "AI CONNECTION ISSUE"
-                    if (index == models.lastIndex) answer = "Boss, AI connection timeout ya internet issue hai. Network check karke dobara try karein."
+                    // A transport/network failure is not a model-selection failure.
+                    // Retrying several model IDs on the same broken connection only
+                    // multiplies the spinner time; fail fast into the provider fallback.
+                    status = "AI CONNECTION ISSUE"
+                    answer = "Boss, AI connection timeout ya internet issue hai. VEER backup provider try kar raha hai."
+                    break
                 }
             }
             if (answer.isBlank()) answer = "Boss, AI response nahi mila. Please try again."
