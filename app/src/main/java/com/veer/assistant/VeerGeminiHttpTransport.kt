@@ -34,7 +34,7 @@ internal class VeerGeminiHttpTransport(
             if (code !in 200..299) {
                 throw AgentProviderException(
                     "Gemini request failed (HTTP $code).",
-                    retryable = code == 408 || code == 429 || code in 500..599
+                    retryable = code == 408 || code in 500..599
                 )
             }
             if (response.isBlank()) {

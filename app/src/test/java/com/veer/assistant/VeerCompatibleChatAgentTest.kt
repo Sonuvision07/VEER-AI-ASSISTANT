@@ -44,7 +44,7 @@ class VeerCompatibleChatAgentTest {
         )
         val result = runtime.brain.run(AgentTurn("hello", emptyList(), emptyList()))
         assertEquals("https://api.groq.com/openai/v1/chat/completions", endpoint)
-        assertEquals("llama-3.3-70b-versatile", model)
+        assertEquals("openai/gpt-oss-120b", model)
         assertEquals("llama-test-key", key)
         assertTrue(JSONObject(request).getJSONArray("tools").length() > 0)
         assertEquals(AiProvider.LLAMA, result.provider)
@@ -121,7 +121,7 @@ class VeerCompatibleChatAgentTest {
         var request = ""
         val adapter = VeerCompatibleChatAgent(
             AiProvider.LLAMA, "https://api.groq.com/openai/v1/chat/completions",
-            "llama-3.3-70b-versatile", { "test-key" },
+            "openai/gpt-oss-120b", { "test-key" },
             VeerCompatibleChatAgentTransport { _, _, _, body ->
                 request = body
                 """{"choices":[{"message":{"role":"assistant","content":"continued"}}]}"""
@@ -135,13 +135,13 @@ class VeerCompatibleChatAgentTest {
         assertTrue(messages.getJSONObject(1).getString("content").contains("The approved action succeeded"))
     }
 
-    @Test fun selectedProviderIsFirstInStructuredFallbackOrder() {
+    @Test fun selectedProviderIsFirstInFreeStructuredFallbackOrder() {
         assertEquals(AiProvider.LLAMA, VeerAndroidAgentRuntime.providerOrderForSelection("LLAMA").first())
-        assertEquals(AiProvider.GROK, VeerAndroidAgentRuntime.providerOrderForSelection("GROK").first())
-        assertEquals(AiProvider.MUSE, VeerAndroidAgentRuntime.providerOrderForSelection("MUSE").first())
-        assertEquals(AiProvider.ANTHROPIC, VeerAndroidAgentRuntime.providerOrderForSelection("CLAUDE").first())
-        assertEquals(AiProvider.OPENAI, VeerAndroidAgentRuntime.providerOrderForSelection("OPENAI").first())
+        assertEquals(AiProvider.OPENROUTER, VeerAndroidAgentRuntime.providerOrderForSelection("OPENROUTER").first())
         assertEquals(AiProvider.GEMINI, VeerAndroidAgentRuntime.providerOrderForSelection("GEMINI").first())
+        assertEquals(VeerFreeProviderPolicy.defaultOrder, VeerAndroidAgentRuntime.providerOrderForSelection("AUTO"))
+        assertEquals(VeerFreeProviderPolicy.defaultOrder, VeerAndroidAgentRuntime.providerOrderForSelection("GROK"))
+        assertEquals(VeerFreeProviderPolicy.defaultOrder, VeerAndroidAgentRuntime.providerOrderForSelection("OPENAI"))
     }
 
     @Test fun nullTextContentIsNotReturnedAsLiteralNull() {

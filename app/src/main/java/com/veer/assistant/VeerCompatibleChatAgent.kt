@@ -34,7 +34,7 @@ internal class VeerCompatibleChatAgentHttpTransport(
             val raw = stream?.use { VeerBoundedHttpBody.readUtf8(it) }.orEmpty()
             if (code !in 200..299) throw AgentProviderException(
                 "AI provider request failed (HTTP $code).",
-                retryable = code == 408 || code == 429 || code in 500..599
+                retryable = code == 408 || code in 500..599
             )
             if (raw.isBlank()) throw IllegalStateException("AI provider returned an empty response.")
             return raw
@@ -47,7 +47,7 @@ internal class VeerCompatibleChatAgentHttpTransport(
     }
 }
 
-/** Structured OpenAI-compatible chat adapter for Groq-hosted Meta Llama and xAI Grok. */
+/** Structured OpenAI-compatible chat adapter for Groq, OpenRouter, and xAI. */
 internal class VeerCompatibleChatAgent(
     private val provider: AiProvider,
     private val endpoint: String,
@@ -56,7 +56,7 @@ internal class VeerCompatibleChatAgent(
     private val transport: VeerCompatibleChatAgentTransport = VeerCompatibleChatAgentHttpTransport()
 ) : ModelGateway {
     init {
-        require(provider == AiProvider.LLAMA || provider == AiProvider.GROK)
+        require(provider == AiProvider.LLAMA || provider == AiProvider.GROK || provider == AiProvider.OPENROUTER)
         require(endpoint.startsWith("https://"))
         require(model.isNotBlank())
     }

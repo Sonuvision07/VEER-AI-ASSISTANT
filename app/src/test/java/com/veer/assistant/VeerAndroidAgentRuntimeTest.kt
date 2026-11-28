@@ -172,7 +172,7 @@ class VeerAndroidAgentRuntimeTest {
         val result = runtime.brain.run(AgentTurn("hello", emptyList(), emptyList()))
 
         assertEquals("https://api.groq.com/openai/v1/chat/completions", endpoint)
-        assertEquals("llama-3.3-70b-versatile", model)
+        assertEquals("openai/gpt-oss-120b", model)
         assertEquals("groq-test-key", apiKey)
         assertEquals(AiProvider.LLAMA, result.provider)
         assertEquals("Meta Llama ready", result.message)
@@ -299,6 +299,32 @@ class VeerAndroidAgentRuntimeTest {
         assertTrue(turns[1].providerContext.orEmpty().contains("muse_call_1"))
         assertTrue(turns[1].previousToolResult.orEmpty().startsWith("YouTube launched"))
         assertEquals(AiProvider.MUSE, turns[1].providerContextProvider)
+    }
+
+    @Test fun composesOpenRouterFreeStructuredAdapter() {
+        var endpoint: String? = null
+        var model: String? = null
+        var keySeen: String? = null
+        val runtime = VeerAndroidAgentRuntime(
+            apiKeyProvider = { null },
+            openRouterApiKeyProvider = { " openrouter-test-key " },
+            dispatchApprovedAction = { "unused: $it" },
+            openRouterTransport = VeerCompatibleChatAgentTransport { url, selectedModel, key, _ ->
+                endpoint = url
+                model = selectedModel
+                keySeen = key
+                """{"choices":[{"finish_reason":"stop","message":{"content":"OpenRouter free route ready"}}]}"""
+            },
+            providerOrder = listOf(AiProvider.OPENROUTER)
+        )
+
+        val result = runtime.brain.run(AgentTurn("hello", emptyList(), emptyList()))
+
+        assertEquals("https://openrouter.ai/api/v1/chat/completions", endpoint)
+        assertEquals("openrouter/free", model)
+        assertEquals("openrouter-test-key", keySeen)
+        assertEquals(AiProvider.OPENROUTER, result.provider)
+        assertEquals("OpenRouter free route ready", result.message)
     }
 
 }

@@ -80,7 +80,7 @@ class VeerGeminiHttpTransportTest {
         assertTrue(connection.disconnected)
     }
 
-    @Test fun marksRateLimitAndServerErrorsAsRetryableButAuthAsPermanent() {
+    @Test fun doesNotRetryRateLimitButRetriesServerErrorsAndKeepsAuthPermanent() {
         val rateLimited = FakeConnection(
             URL("https://generativelanguage.googleapis.com/test"), 429, "{}"
         )
@@ -88,7 +88,7 @@ class VeerGeminiHttpTransportTest {
             VeerGeminiHttpTransport { rateLimited }.generate("key", AgentTurn("Hello", emptyList(), emptyList()))
             throw AssertionError("Expected rate limit")
         } catch (error: AgentProviderException) {
-            assertTrue(error.retryable)
+            assertFalse(error.retryable)
         }
 
         val serverError = FakeConnection(
