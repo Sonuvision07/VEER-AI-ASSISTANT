@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, phase-10/ai-brain-speed-first]
+    branches: [main, phase-10/ai-brain-speed-first, "phase-10/**"]
   workflow_dispatch:
 
 permissions:
