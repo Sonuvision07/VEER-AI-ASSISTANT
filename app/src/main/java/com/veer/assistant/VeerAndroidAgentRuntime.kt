@@ -2,8 +2,7 @@ package com.veer.assistant
 
 /**
  * Composition root for VEER's Android agent runtime.
- * Gemini, OpenAI, Claude, Meta Muse, Llama and Grok use independent structured adapters and API-key providers;
- * the brain decides fallback only among adapters that report availability.
+ * Free mode uses Gemini, Groq-hosted open models, then OpenRouter free routing.
  */
 internal class VeerAndroidAgentRuntime(
     apiKeyProvider: () -> String?,
@@ -16,6 +15,7 @@ internal class VeerAndroidAgentRuntime(
     llamaApiKeyProvider: () -> String? = { null },
     grokApiKeyProvider: () -> String? = { null },
     museApiKeyProvider: () -> String? = { null },
+    openRouterApiKeyProvider: () -> String? = { null },
     internal val approvalSession: VeerAgentApprovalSession = VeerAgentApprovalSession(),
     internal val taskLifecycle: AgentTaskLifecycle = AgentTaskLifecycle(),
     transport: VeerGeminiAgentTransport = VeerGeminiHttpTransport(),
@@ -24,24 +24,33 @@ internal class VeerAndroidAgentRuntime(
     llamaTransport: VeerCompatibleChatAgentTransport = VeerCompatibleChatAgentHttpTransport(),
     grokTransport: VeerCompatibleChatAgentTransport = VeerCompatibleChatAgentHttpTransport(),
     museTransport: VeerMuseAgentTransport = VeerMuseHttpTransport(),
+    openRouterTransport: VeerCompatibleChatAgentTransport = VeerCompatibleChatAgentHttpTransport(),
+    quota: VeerFreeProviderQuota = VeerFreeProviderQuota(),
     providerOrder: List<AiProvider> = defaultProviderOrder
 ) {
     internal val brain = VeerAgentBrain(
-        gateway = VeerMultiProviderModelGateway(
-            mapOf(
-                AiProvider.GEMINI to VeerGeminiModelGateway(apiKeyProvider, transport),
-                AiProvider.OPENAI to VeerOpenAiModelGateway(openAiApiKeyProvider, openAiTransport),
-                AiProvider.ANTHROPIC to VeerClaudeModelGateway(claudeApiKeyProvider, claudeTransport),
-                AiProvider.LLAMA to VeerCompatibleChatAgent(
-                    AiProvider.LLAMA, "https://api.groq.com/openai/v1/chat/completions",
-                    "llama-3.3-70b-versatile", llamaApiKeyProvider, llamaTransport
-                ),
-                AiProvider.MUSE to VeerMuseModelGateway(museApiKeyProvider, museTransport),
-                AiProvider.GROK to VeerCompatibleChatAgent(
-                    AiProvider.GROK, "https://api.x.ai/v1/chat/completions",
-                    "grok-3-mini", grokApiKeyProvider, grokTransport
+        gateway = VeerQuotaLimitedGateway(
+            VeerMultiProviderModelGateway(
+                mapOf(
+                    AiProvider.GEMINI to VeerGeminiModelGateway(apiKeyProvider, transport),
+                    AiProvider.OPENAI to VeerOpenAiModelGateway(openAiApiKeyProvider, openAiTransport),
+                    AiProvider.ANTHROPIC to VeerClaudeModelGateway(claudeApiKeyProvider, claudeTransport),
+                    AiProvider.LLAMA to VeerCompatibleChatAgent(
+                        AiProvider.LLAMA, "https://api.groq.com/openai/v1/chat/completions",
+                        "openai/gpt-oss-120b", llamaApiKeyProvider, llamaTransport
+                    ),
+                    AiProvider.MUSE to VeerMuseModelGateway(museApiKeyProvider, museTransport),
+                    AiProvider.GROK to VeerCompatibleChatAgent(
+                        AiProvider.GROK, "https://api.x.ai/v1/chat/completions",
+                        "grok-3-mini", grokApiKeyProvider, grokTransport
+                    ),
+                    AiProvider.OPENROUTER to VeerCompatibleChatAgent(
+                        AiProvider.OPENROUTER, "https://openrouter.ai/api/v1/chat/completions",
+                        "openrouter/free", openRouterApiKeyProvider, openRouterTransport
+                    )
                 )
-            )
+            ),
+            quota
         ),
         tools = VeerAndroidAppToolExecutor(outcomeVerifier, dispatchApprovedAction),
         approval = approvalSession,
@@ -52,16 +61,8 @@ internal class VeerAndroidAgentRuntime(
     fun setProviderOrder(order: List<AiProvider>) = brain.setProviderOrder(order)
 
     companion object {
-        val defaultProviderOrder = listOf(AiProvider.GEMINI, AiProvider.OPENAI, AiProvider.ANTHROPIC, AiProvider.MUSE, AiProvider.LLAMA, AiProvider.GROK)
-
-        fun providerOrderForSelection(selection: String): List<AiProvider> = when (selection) {
-            "GEMINI" -> listOf(AiProvider.GEMINI, AiProvider.OPENAI, AiProvider.ANTHROPIC, AiProvider.MUSE, AiProvider.LLAMA, AiProvider.GROK)
-            "OPENAI" -> listOf(AiProvider.OPENAI, AiProvider.GEMINI, AiProvider.ANTHROPIC, AiProvider.MUSE, AiProvider.LLAMA, AiProvider.GROK)
-            "CLAUDE" -> listOf(AiProvider.ANTHROPIC, AiProvider.OPENAI, AiProvider.GEMINI, AiProvider.MUSE, AiProvider.LLAMA, AiProvider.GROK)
-            "MUSE" -> listOf(AiProvider.MUSE, AiProvider.GEMINI, AiProvider.OPENAI, AiProvider.ANTHROPIC, AiProvider.LLAMA, AiProvider.GROK)
-            "LLAMA" -> listOf(AiProvider.LLAMA, AiProvider.GROK, AiProvider.MUSE, AiProvider.GEMINI, AiProvider.OPENAI, AiProvider.ANTHROPIC)
-            "GROK" -> listOf(AiProvider.GROK, AiProvider.LLAMA, AiProvider.MUSE, AiProvider.GEMINI, AiProvider.OPENAI, AiProvider.ANTHROPIC)
-            else -> defaultProviderOrder
-        }
+        val defaultProviderOrder = VeerFreeProviderPolicy.defaultOrder
+        fun providerOrderForSelection(selection: String): List<AiProvider> =
+            VeerFreeProviderPolicy.orderForSelection(selection)
     }
 }
