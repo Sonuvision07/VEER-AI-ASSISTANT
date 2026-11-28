@@ -1,7 +1,7 @@
 package com.veer.assistant
 
 /**
- * Conservative per-process request guard for VEER's selected free providers.
+ * Persistent rolling-window request guard for VEER's selected free providers.
  * Vendor quotas vary by account/model and remain authoritative; HTTP 429 handling
  * and provider fallback are still required.
  */
@@ -100,10 +100,11 @@ internal class VeerQuotaLimitedGateway(
     private val quota: VeerFreeProviderQuota
 ) : ModelGateway {
     override fun isAvailable(provider: AiProvider): Boolean =
-        quota.hasCapacity(provider) && delegate.isAvailable(provider)
+        (VeerFreeProviderPolicy.limit(provider) == null || quota.hasCapacity(provider)) &&
+            delegate.isAvailable(provider)
 
     override fun decide(provider: AiProvider, turn: AgentTurn): AgentDecision {
-        if (!quota.tryAcquire(provider)) {
+        if (VeerFreeProviderPolicy.limit(provider) != null && !quota.tryAcquire(provider)) {
             throw AgentProviderException("VEER local free-tier safety limit reached for $provider.", retryable = true)
         }
         return delegate.decide(provider, turn)
