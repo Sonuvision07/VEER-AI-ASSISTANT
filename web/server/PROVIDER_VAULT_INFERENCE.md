@@ -152,3 +152,11 @@ No conversation is stored when learning is omitted/false, the answer is too shor
 - Kept the existing content fingerprint deduplication unchanged; no fuzzy auto-merge was added, avoiding accidental merging of distinct facts.
 - The same ranked retrieval service continues to feed every Node model adapter through the shared chat route.
 - Verification: source and test changes are committed. No build/test or deployment result is claimed until matching CI is observed.
+
+
+### Phase 11 — Step 24: safer search phrases and context-budget packing
+- Escaped backslash, percent and underscore in user-provided ILIKE phrases so those characters are searched literally instead of acting as SQL LIKE wildcards. Query values remain parameterized.
+- Verified knowledge excerpts now use the remaining context budget instead of dropping an otherwise useful first record when its content exceeds the available space. Total context remains capped.
+- Added unit coverage for literal LIKE escaping; retained the existing context-bound test to check excerpt truncation.
+- Owner scoping, status filters, ranking and bounded result count remain unchanged.
+- Verification: code/tests committed; matching CI, local build/test and deployment have not been verified.
