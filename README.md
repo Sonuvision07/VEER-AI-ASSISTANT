@@ -171,3 +171,11 @@ Duplicate relationships are now collected by a shared, independently tested clie
 ## Step 35 — Backup export manifest and pagination integrity
 
 New version-2 exports include a manifest with the item count, duplicate-link count, and declared SHA-256 algorithm. The checksum continues to cover the complete serialized item array, including duplicate relationship fields. During export, the client checks each page's format, version, offset, total, page size, and continuation flag; it also verifies the final record count and rejects malformed or repeated record IDs before creating a file. During restore verification, the server independently checks the checksum and, when present, validates manifest counts against the actual items and duplicate-link fields. Older version-2 backups without a manifest remain accepted. These checks detect common truncation, pagination, and metadata errors; they do not provide a database snapshot transaction, prove backup authenticity, or guarantee factual accuracy.
+
+### Step 29 — Duplicate relationship safety
+
+- Duplicate records that already act as canonical parents cannot themselves be marked as duplicates, preventing relationship chains and cycles.
+- Both manual marking and backup relationship restore enforce this rule in the database update, not only in the UI.
+- Knowledge Manager can explicitly reload the saved duplicate relationship list after reopening the panel.
+- Unlinking remains conditional on the exact duplicate/canonical pair; it clears only that relationship and keeps the record.
+- The transition rule has a regression test. Database-backed behavior still requires a configured Neon database and runtime verification.
