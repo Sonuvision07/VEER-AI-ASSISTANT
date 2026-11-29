@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
 
 export type WebSearchResult = { title: string; url: string; snippet: string; source: "DuckDuckGo" };
@@ -89,6 +89,56 @@ export async function searchKnowledge(query: string) {
     FROM veer_knowledge_items
     WHERE to_tsvector('simple', title || ' ' || content) @@ plainto_tsquery('simple', ${q})
        OR title ILIKE ${"%" + q + "%"}
+    ORDER BY created_at DESC LIMIT 8`;
+}
+
+function requireOwnerId(ownerId: string): string {
+  if (typeof ownerId !== "string" || !ownerId.trim() || ownerId.length > 128) {
+    throw new Error("A valid server-derived owner ID is required.");
+  }
+  return ownerId;
+}
+
+/**
+ * Owner-scoped write path. This must only be called with an owner ID resolved
+ * from a verified server session, never from request input.
+ * Requires migration 002 (owner-scoped partial unique index).
+ */
+export async function saveOwnerKnowledgeItem(
+  ownerId: string,
+  input: { title: string; content: string; sourceUrl: string; sourceName: string }
+) {
+  const owner = requireOwnerId(ownerId);
+  const title = input.title.trim().slice(0, 300);
+  const content = input.content.trim().slice(0, 12000);
+  const sourceName = input.sourceName.trim().slice(0, 120);
+  const source = new URL(input.sourceUrl);
+  if (!["https:", "http:"].includes(source.protocol)) throw new Error("Only HTTP(S) source URLs are accepted.");
+  if (title.length < 2 || content.length < 20 || !sourceName) throw new Error("A title, source name, and at least 20 characters of source content are required.");
+  const hash = createHash("sha256").update([title, content, source.toString()].join("\\n")).digest("hex");
+  const id = randomUUID();
+  const sql = await ensureKnowledgeTable();
+  const rows = await sql`INSERT INTO veer_knowledge_items
+      (id,owner_id,title,content,source_url,source_name,content_hash,verification_status)
+    VALUES (${id},${owner},${title},${content},${source.toString()},${sourceName},${hash},'unverified')
+    ON CONFLICT (owner_id, content_hash) WHERE owner_id IS NOT NULL
+    DO UPDATE SET title=EXCLUDED.title, content=EXCLUDED.content, source_url=EXCLUDED.source_url,
+      source_name=EXCLUDED.source_name
+    RETURNING id,owner_id,title,source_url,source_name,verification_status,created_at`;
+  return rows[0];
+}
+
+/** Search only the authenticated owner's rows; legacy NULL-owner rows stay excluded. */
+export async function searchOwnerKnowledge(ownerId: string, query: string) {
+  const owner = requireOwnerId(ownerId);
+  const q = query.trim().slice(0, 200);
+  if (q.length < 2) throw new Error("Knowledge query must contain at least 2 characters.");
+  const sql = await ensureKnowledgeTable();
+  return sql`SELECT id,title,content,source_url,source_name,verification_status,created_at
+    FROM veer_knowledge_items
+    WHERE owner_id = ${owner}
+      AND (to_tsvector('simple', title || ' ' || content) @@ plainto_tsquery('simple', ${q})
+        OR title ILIKE ${"%" + q + "%"})
     ORDER BY created_at DESC LIMIT 8`;
 }
 
