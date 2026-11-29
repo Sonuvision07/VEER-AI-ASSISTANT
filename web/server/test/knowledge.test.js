@@ -3,6 +3,33 @@ import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, validateKnowledgeBackupItem, normalizeKnowledgeContent, knowledgeContentHash, previewKnowledgeBackupItems, verifyKnowledgeBackupChecksum, isValidKnowledgeDuplicateLink } from "../dist/knowledge.js";
 
+test("backup checksum verification accepts intact payloads and reports record validity", () => {
+  const items = [{
+    id: "a".repeat(32), title: "Backup item", content: "This is enough source-backed content for a backup test.",
+    source_url: "https://example.com/source", source_name: "Example",
+    verification_status: "unverified", created_at: "2026-01-01T00:00:00.000Z"
+  }];
+  const value = createHash("sha256").update(JSON.stringify(items)).digest("hex");
+  const result = verifyKnowledgeBackupChecksum(items, { algorithm: "SHA-256", value: value.toUpperCase() });
+  assert.equal(result.verified, true);
+  assert.equal(result.itemCount, 1);
+  assert.equal(result.valid, 1);
+  assert.equal(result.invalid, 0);
+});
+
+test("backup checksum verification rejects altered payloads and malformed metadata", () => {
+  const items = [{ title: "Original" }];
+  const value = createHash("sha256").update(JSON.stringify(items)).digest("hex");
+  assert.throws(() => verifyKnowledgeBackupChecksum([{ title: "Changed" }], { algorithm: "SHA-256", value }), /checksum mismatch/i);
+  assert.throws(() => verifyKnowledgeBackupChecksum(items, { algorithm: "SHA-1", value }), /checksum format/i);
+  assert.throws(() => verifyKnowledgeBackupChecksum(items, null), /metadata is required/i);
+  assert.throws(() => verifyKnowledgeBackupChecksum(items, { algorithm: "SHA-256", value: "z".repeat(64) }), /checksum format/i);
+});
+
+test("backup checksum verification enforces the 10,000-record limit", () => {
+  assert.throws(() => verifyKnowledgeBackupChecksum(new Array(10001), { algorithm: "SHA-256", value: "0".repeat(64) }), /10,000 records/);
+});
+
 test("knowledge saving rejects unsafe source protocols before database access", async () => {
   await assert.rejects(
     () => saveKnowledgeItem({ title: "A source", content: "This is sufficiently long source content for validation.", sourceUrl: "javascript:alert(1)", sourceName: "Test" }),
