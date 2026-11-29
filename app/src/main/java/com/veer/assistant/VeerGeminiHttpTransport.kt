@@ -3,6 +3,7 @@ package com.veer.assistant
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.random.Random
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Concrete Gemini HTTP transport. API keys are sent only in the request header. */
 internal class VeerGeminiHttpTransport(
@@ -29,7 +30,7 @@ internal class VeerGeminiHttpTransport(
             try {
                 return generateOnce(endpoint, apiKey, body, turn)
             } catch (failure: AgentProviderException) {
-                if (!failure.retryable || attempt >= maxRetries || turn.cancellationToken?.isCancelled == true) {
+                if (!failure.retryable || attempt >= maxRetries || false) {
                     throw failure
                 }
                 waitBeforeRetry(attempt++, turn)
@@ -39,7 +40,11 @@ internal class VeerGeminiHttpTransport(
 
     private fun generateOnce(endpoint: URL, apiKey: String, body: String, turn: AgentTurn): String {
         val connection = connectionFactory(endpoint)
-        val cancellationRegistration = turn.cancellationToken?.onCancel { connection.disconnect() }
+        val cancelled = AtomicBoolean(false)
+        val cancellationRegistration = turn.cancellationToken?.onCancel {
+            cancelled.set(true)
+            connection.disconnect()
+        }
         try {
             connection.requestMethod = "POST"
             connection.connectTimeout = 10_000
@@ -51,9 +56,8 @@ internal class VeerGeminiHttpTransport(
                 output.write(body.toByteArray(Charsets.UTF_8))
             }
             val code = connection.responseCode
-            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            stream?.use { VeerBoundedHttpBody.readUtf8(it) }
             if (code !in 200..299) {
+                connection.errorStream?.use { VeerBoundedHttpBody.readUtf8(it) }
                 throw AgentProviderException(
                     "Gemini request failed (HTTP $code).",
                     retryable = code == 408 || code == 429 || code == 500 ||
@@ -69,8 +73,9 @@ internal class VeerGeminiHttpTransport(
             throw failure
         } catch (failure: java.io.IOException) {
             throw AgentProviderException(
-                "Gemini network request failed. " + describe(failure),
-                retryable = true
+                if (cancelled.get()) "Gemini request cancelled."
+                else "Gemini network request failed. " + describe(failure),
+                retryable = !cancelled.get()
             )
         } finally {
             cancellationRegistration?.close()
@@ -83,9 +88,6 @@ internal class VeerGeminiHttpTransport(
         val factor = jitter().coerceIn(0.8, 1.2)
         val delay = (baseDelay * factor).toLong().coerceIn(1L, 5_000L)
         try {
-            if (turn.cancellationToken?.isCancelled == true) {
-                throw AgentProviderException("Gemini request cancelled.", retryable = false)
-            }
             sleep(delay)
         } catch (interrupted: InterruptedException) {
             Thread.currentThread().interrupt()
