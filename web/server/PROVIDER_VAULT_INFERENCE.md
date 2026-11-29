@@ -43,3 +43,15 @@ This step provides storage and retrieval primitives only. Automatic learning fro
 The chat request accepts `learn: true` and an optional `conversationId`. Learning is disabled unless the client explicitly sends `learn: true`. After a provider finishes streaming successfully, VEER stores the prompt and generated answer as one `conversation` knowledge candidate with `unverified` status and a `needs-review` tag. It is deduplicated by the existing content fingerprint. The private knowledge search excludes this candidate by default; curator workflows can request `includeUnverified=true`.
 
 No conversation is stored when learning is omitted/false, the answer is too short, or the provider stream fails. A knowledge database error does not interrupt a successful chat response. This is conversation capture, not independent fact-checking: VEER must not mark model-generated content verified without a trusted source review or explicit curator confirmation. Keep the knowledge API token server-only.
+
+
+### Phase 11 — Step 15: chat UI learning control
+
+- Added a **Learn from my conversations** checkbox in VEER Settings. It is off by default and its preference is saved locally in the browser.
+- The web chat sends `learn: true` and the active conversation ID only when the user has enabled learning and uses a server-connected provider.
+- The Vercel `/api/chat` function now accumulates completed Gemini stream text and best-effort persists the prompt/answer to `veer_knowledge` only after a successful, non-disconnected response. The database write uses the same owner-scoped schema, normalized SHA-256 fingerprint deduplication, and always writes `unverified` with `needs-review`.
+- Puter chats are explicitly excluded because they use a direct browser SDK path and must not be sent to the cloud learning endpoint without a supported secure server route.
+- Disabling the setting prevents future chat requests from asking for learning; it does not delete existing saved knowledge. Existing knowledge remains private and is not returned in chat responses.
+- The web Vercel route uses `DATABASE_URL` or `POSTGRES_URL` and `VEER_CLOUD_OWNER_ID` (default `primary`). Migration `013_veer_knowledge.sql` must be applied. Database errors are swallowed for this optional feature so normal chat streaming can still finish.
+- Added tests for disabled-by-default candidate creation, unverified metadata, input limits, fingerprinting and owner-scoped persistence.
+- Verification: commits are on the PR branch; build and test status remains pending until CI reports on the latest head.
