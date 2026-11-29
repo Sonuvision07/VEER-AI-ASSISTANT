@@ -247,3 +247,42 @@ test("provider request timeout also covers a stalled response body", async () =>
   }), { status: 504, message: "All configured research AI providers timed out" });
   assert.ok(Date.now() - started >= 9_000);
 });
+
+
+test("falls back when a provider returns malformed JSON", async () => {
+  const calls = [];
+  const result = await synthesizeResearch({ query: "q", sources: [source] }, {
+    env: { GEMINI_API_KEY: "gemini-secret", GROQ_API_KEY: "groq-secret" },
+    fetchImpl: async (url) => {
+      calls.push(url);
+      if (url.includes("generativelanguage.googleapis.com")) {
+        return { ok: true, text: async () => "{not valid JSON" };
+      }
+      return { ok: true, text: async () => JSON.stringify({
+        choices: [{ message: { content: "Recovered answer [S1]." } }],
+      }) };
+    },
+  });
+  assert.equal(calls.length, 2);
+  assert.equal(result.provider, "groq");
+  assert.equal(result.fallback_used, true);
+  assert.equal(result.answer, "Recovered answer [S1].");
+});
+
+test("rejects oversized streamed provider responses and cancels the reader", async () => {
+  let cancelled = false;
+  await assert.rejects(synthesizeResearch({ query: "q", sources: [source] }, {
+    env: { GEMINI_API_KEY: "gemini-secret" },
+    fetchImpl: async () => ({
+      ok: true,
+      body: {
+        getReader: () => ({
+          read: async () => ({ done: false, value: new Uint8Array(128 * 1024 + 1) }),
+          cancel: async () => { cancelled = true; },
+          releaseLock: () => {},
+        }),
+      },
+    }),
+  }), { status: 502, message: "All configured research AI providers failed" });
+  assert.equal(cancelled, true);
+});
