@@ -253,7 +253,7 @@ test("knowledge ranking prioritizes query relevance, verified review and freshne
   assert.equal(ranked.some(item=>item.id==="rejected"),false);
   assert.equal(ranked[0].id,"fresh");
   assert.ok(ranked.find(item=>item.id==="old").relevance_score >= 0);
-  assert.ok(ranked[0].relevance_score > ranked.find(item=>item.id==="unrelated")!.relevance_score);
+  assert.ok(ranked[0].relevance_score > ranked.find(item=>item.id==="unrelated").relevance_score);
 });
 
 
