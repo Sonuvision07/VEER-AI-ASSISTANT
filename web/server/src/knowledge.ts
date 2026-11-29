@@ -147,6 +147,38 @@ export async function listKnowledgeForReview(limit = 20) {
     ORDER BY created_at DESC LIMIT ${safeLimit}`;
 }
 
+
+export async function manageKnowledge(input: { query?: string; status?: "all" | "unverified" | "verified" | "rejected"; limit?: number }) {
+  const query = (input.query || "").trim().slice(0, 200);
+  const status = input.status || "all";
+  if (!["all", "unverified", "verified", "rejected"].includes(status)) throw new Error("Invalid knowledge status filter.");
+  if (query.length === 1) throw new Error("Knowledge search query must contain at least 2 characters.");
+  const sql = await ensureKnowledgeTable();
+  const safeLimit = Math.max(1, Math.min(50, Math.floor(input.limit || 30)));
+  if (status === "all" && query.length < 2) {
+    return sql`SELECT id,title,content,source_url,source_name,verification_status,created_at
+      FROM veer_knowledge_items ORDER BY created_at DESC LIMIT ${safeLimit}`;
+  }
+  if (query.length >= 2 && status === "all") {
+    return sql`SELECT id,title,content,source_url,source_name,verification_status,created_at
+      FROM veer_knowledge_items
+      WHERE (to_tsvector('simple', title || ' ' || content) @@ plainto_tsquery('simple', ${query})
+        OR title ILIKE ${"%" + query + "%"} OR source_name ILIKE ${"%" + query + "%"})
+      ORDER BY created_at DESC LIMIT ${safeLimit}`;
+  }
+  if (query.length < 2) {
+    return sql`SELECT id,title,content,source_url,source_name,verification_status,created_at
+      FROM veer_knowledge_items WHERE verification_status = ${status}
+      ORDER BY created_at DESC LIMIT ${safeLimit}`;
+  }
+  return sql`SELECT id,title,content,source_url,source_name,verification_status,created_at
+    FROM veer_knowledge_items
+    WHERE verification_status = ${status}
+      AND (to_tsvector('simple', title || ' ' || content) @@ plainto_tsquery('simple', ${query})
+        OR title ILIKE ${"%" + query + "%"} OR source_name ILIKE ${"%" + query + "%"})
+    ORDER BY created_at DESC LIMIT ${safeLimit}`;
+}
+
 export async function updateKnowledgeVerification(id: string, status: "verified" | "rejected") {
   const safeId = id.trim().slice(0, 64);
   if (!/^[a-f0-9]{32,64}$/i.test(safeId)) throw new Error("Invalid knowledge item ID.");
