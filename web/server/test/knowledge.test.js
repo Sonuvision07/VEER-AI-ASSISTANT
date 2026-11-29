@@ -1,10 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeKnowledgeContent, knowledgeFingerprint, authorizeKnowledgeRequest, buildConversationKnowledgeCandidate, buildVerifiedKnowledgeContext, createKnowledgeCitationStreamFilter } from "../dist/knowledge.js";
+import { normalizeKnowledgeContent, knowledgeFingerprint, clampKnowledgeSearchLimit, authorizeKnowledgeRequest, buildConversationKnowledgeCandidate, buildVerifiedKnowledgeContext, createKnowledgeCitationStreamFilter } from "../dist/knowledge.js";
 
 test("knowledge normalization makes whitespace and Unicode-equivalent content deduplicate", () => {
   assert.equal(normalizeKnowledgeContent("  Hello   WORLD "), "hello world");
   assert.equal(knowledgeFingerprint("VEER  brain knowledge"), knowledgeFingerprint("veer brain   knowledge"));
+});
+
+
+test("knowledge search limits are finite and bounded", () => {
+  assert.equal(clampKnowledgeSearchLimit(undefined), 8);
+  assert.equal(clampKnowledgeSearchLimit(Number.NaN), 8);
+  assert.equal(clampKnowledgeSearchLimit(0), 8);
+  assert.equal(clampKnowledgeSearchLimit(-5), 1);
+  assert.equal(clampKnowledgeSearchLimit(4.8), 4);
+  assert.equal(clampKnowledgeSearchLimit(1000), 20);
 });
 
 test("knowledge API token is required and compared safely", () => {
