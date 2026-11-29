@@ -50,7 +50,9 @@ async function readBoundedProviderResponse(response) {
       if (done) break;
       total += value.byteLength;
       if (total > MAX_RESPONSE_BYTES) {
-        await reader.cancel();
+        // Cancellation is best-effort: a broken provider stream must not mask
+        // the bounded-response error with a secondary cancellation failure.
+        try { await reader.cancel(); } catch { /* ignore cancellation errors */ }
         throw new ResearchSearchError("Research AI response too large", 502);
       }
       chunks.push(Buffer.from(value));
