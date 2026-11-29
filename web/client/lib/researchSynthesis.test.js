@@ -172,3 +172,26 @@ test("provider connectivity probe preserves timeout status when all providers ti
     fetchImpl: async () => { const error = new Error("aborted"); error.name = "AbortError"; throw error; },
   }), { status: 504, message: "All configured research AI providers timed out" });
 });
+
+
+test("provider connectivity probe reports rate limiting only when every provider is rate limited", async () => {
+  const { checkResearchProvider } = await import("./researchSynthesis.js");
+  await assert.rejects(checkResearchProvider({
+    env: { GEMINI_API_KEY: "gemini-private", GROQ_API_KEY: "groq-private" },
+    fetchImpl: async () => ({ ok: false, status: 429 }),
+  }), { status: 429, message: "All configured research AI providers are rate limited" });
+});
+
+test("provider connectivity probe reports generic failure when provider failures have mixed causes", async () => {
+  const { checkResearchProvider } = await import("./researchSynthesis.js");
+  let calls = 0;
+  await assert.rejects(checkResearchProvider({
+    env: { GEMINI_API_KEY: "gemini-private", GROQ_API_KEY: "groq-private" },
+    fetchImpl: async () => {
+      calls += 1;
+      if (calls === 1) { const error = new Error("timeout"); error.name = "AbortError"; throw error; }
+      return { ok: false, status: 401 };
+    },
+  }), { status: 502, message: "All configured research AI providers failed connectivity checks" });
+  assert.equal(calls, 2);
+});
