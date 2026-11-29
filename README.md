@@ -99,3 +99,8 @@ The Knowledge Manager now previews a selected JSON backup before importing it. T
 ## Step 26 — Backup checksum integrity
 
 New knowledge backup exports include a SHA-256 checksum calculated over the serialized records. Before restore preview, VEER recalculates and compares the checksum; a mismatch cancels restore. Older version-1 backups without a checksum remain accepted for compatibility. The checksum detects accidental corruption and changes to the file contents, but is not a digital signature and does not prove authenticity.
+
+
+## Step 27 — Strict checksum format validation
+
+Restore now rejects checksum metadata unless it declares SHA-256 and provides exactly 64 hexadecimal characters before hashing the backup records. This catches malformed checksum fields early; the checksum is still an integrity check, not an authentication signature. Legacy version-1 files without checksum metadata remain supported.
