@@ -430,3 +430,18 @@ test("restore audit summary validation requires exact totals and safe non-negati
 test("restore audit validation permits empty but complete restore results", () => {
   assert.equal(validateKnowledgeRestoreAuditInput({checksum:"b".repeat(64),itemCount:0,inserted:0,skipped:0,invalid:0}), true);
 });
+
+
+test("backup manifest verifies item and duplicate-link counts", () => {
+  const items = [
+    { id: "a".repeat(32), title: "Canonical", content: "A sufficiently long source-backed knowledge record for this test.", source_url: "https://example.com/a", source_name: "Example", verification_status: "unverified", created_at: "2026-01-01T00:00:00.000Z" },
+    { id: "b".repeat(32), title: "Duplicate", content: "Another sufficiently long source-backed knowledge record for this test.", source_url: "https://example.com/b", source_name: "Example", verification_status: "unverified", created_at: "2026-01-02T00:00:00.000Z", duplicate_of: "a".repeat(32) }
+  ];
+  const value = createHash("sha256").update(JSON.stringify(items)).digest("hex");
+  const manifest = { item_count: 2, duplicate_link_count: 1, checksum_algorithm: "SHA-256" };
+  const result = verifyKnowledgeBackupChecksum(items, { algorithm: "SHA-256", value }, manifest);
+  assert.equal(result.itemCount, 2);
+  assert.equal(result.duplicateLinkCount, 1);
+  assert.throws(() => verifyKnowledgeBackupChecksum(items, { algorithm: "SHA-256", value }, { ...manifest, item_count: 3 }), /manifest counts/i);
+  assert.throws(() => verifyKnowledgeBackupChecksum(items, { algorithm: "SHA-256", value }, { ...manifest, duplicate_link_count: 0 }), /manifest counts/i);
+});
