@@ -61,3 +61,14 @@ The preparatory SQL migration is committed as `52606d3`. It has not been applied
 A fresh source-level call-site check confirmed that `index.ts` invokes all seven data-layer operations directly: `searchKnowledge`, `saveKnowledgeItem`, `getKnowledgeSourceComparison`, `getKnowledgeQualityReport`, `listKnowledgeForReview`, `manageKnowledge`, and `updateKnowledgeVerification`. All current Knowledge HTTP routes still authorize with `validKnowledgeToken`; the chat path uses that same admin token as its gate. None resolves the `veer_session` cookie to an owner identity.
 
 The current `saveKnowledgeItem` also sets `id = hash.slice(0, 32)`. Therefore an owner-scoped unique constraint alone is insufficient: identical content saved by two different owners would still collide on the table's global `id` primary key. The implementation must change both row-ID generation and the content-hash uniqueness strategy before cross-owner storage is enabled. This is a source inspection finding, not a database runtime test.
+
+
+## Step 12 implementation note (2026-11-29)
+
+Added an owner-scoped write/search path in `knowledge.ts`:
+- `saveOwnerKnowledgeItem(ownerId, input)` requires a non-empty server-supplied owner ID, generates an independent UUID row ID, and upserts on `(owner_id, content_hash)`.
+- `searchOwnerKnowledge(ownerId, query)` requires owner ID and includes `owner_id = ownerId` in the SQL predicate. Legacy NULL-owner rows are not returned.
+- `ensureKnowledgeTable` now adds the nullable owner_id column idempotently for fresh and legacy tables.
+- Added migration `002_owner_scoped_knowledge_dedupe.sql`: drops the old table-level unique constraint on content_hash and creates a partial unique index for non-NULL owner IDs. Migration 001 must be applied first.
+
+Safety boundary: these new functions are not yet wired to HTTP routes or chat. The new save path requires migration 002 to have been applied; until then its ON CONFLICT target is not backed by the matching index and must not be exposed. Existing admin bearer routes continue using legacy global functions. Owner-scoped review, update, comparison, quality-report SQL, provider vault scoping, route authorization and live database integration tests remain outstanding. No migration has been applied to a live database.
