@@ -136,3 +136,28 @@ test("health route rejects an incorrect bearer token", async () => {
     else process.env.VEER_CLOUD_API_TOKEN = previousToken;
   }
 });
+
+test("detects each supported provider and enforces the minimum cloud token length", async () => {
+  const base = {
+    DATABASE_URL: "postgres://private",
+    VEER_CLOUD_API_TOKEN: "t".repeat(31),
+    GEMINI_API_KEY: "  ",
+    GROQ_API_KEY: "groq-key",
+    OPENROUTER_API_KEY: "openrouter-key",
+  };
+  const health = await getKnowledgeHealth({
+    env: base,
+    databaseFactory: () => async () => [{ veer_health_check: 1 }],
+  });
+  assert.equal(health.ok, false);
+  assert.equal(health.checks.cloudAuth, "missing");
+  assert.deepEqual(health.checks.aiProviders, ["groq", "openrouter"]);
+  assert.equal(health.checks.hasAiProvider, true);
+
+  const ready = await getKnowledgeHealth({
+    env: { ...base, VEER_CLOUD_API_TOKEN: "t".repeat(32) },
+    databaseFactory: () => async () => [{ veer_health_check: 1 }],
+  });
+  assert.equal(ready.ok, true);
+  assert.equal(ready.checks.cloudAuth, "configured");
+});
