@@ -476,7 +476,14 @@ test("restore checkpoint validation rejects malformed identities and non-object 
   }
 });
 
-test("restore checkpoint identity requires and normalizes an exact batch SHA-256", () => {\n  const base = { checksum: "a".repeat(64), batchChecksum: "B".repeat(64), kind: "items", batchIndex: 0 };\n  assert.equal(validateKnowledgeRestoreBatchInput(base).batchChecksum, "b".repeat(64));\n  assert.throws(() => validateKnowledgeRestoreBatchInput({ ...base, batchChecksum: "bad" }), /identity is invalid/);\n  assert.throws(() => validateKnowledgeRestoreBatchInput(({ batchChecksum: undefined, ...base })), /identity is invalid/);\n});\n\ntest("restore checkpoint validation rejects unsafe counters and kind-incompatible totals", () => {
+test("restore checkpoint identity requires and normalizes an exact batch SHA-256", () => {
+  const base = { checksum: "a".repeat(64), batchChecksum: "B".repeat(64), kind: "items", batchIndex: 0 };
+  assert.equal(validateKnowledgeRestoreBatchInput(base).batchChecksum, "b".repeat(64));
+  assert.throws(() => validateKnowledgeRestoreBatchInput({ ...base, batchChecksum: "bad" }), /identity is invalid/);
+  assert.throws(() => validateKnowledgeRestoreBatchInput(({ batchChecksum: undefined, ...base })), /identity is invalid/);
+});
+
+test("restore checkpoint validation rejects unsafe counters and kind-incompatible totals", () => {
   const base = { checksum: "a".repeat(64), batchChecksum: "b".repeat(64), kind: "items", batchIndex: 0 };
   for (const count of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1, "1", true]) {
     assert.throws(() => validateKnowledgeRestoreBatchInput({ ...base, inserted: count }));
