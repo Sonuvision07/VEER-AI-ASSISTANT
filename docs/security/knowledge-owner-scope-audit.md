@@ -1,0 +1,56 @@
+# Knowledge owner-scope audit
+
+Status: Audit complete; implementation intentionally not enabled
+Date: 2026-11-29
+Branch: phase-11/owner-auth-architecture
+
+## Current security boundary
+
+- The session API authenticates a single deployment owner, but no route currently consumes the returned owner ID as an authorization context.
+- Knowledge API routes still require the separate `VEER_CLOUD_API_TOKEN` administrator bearer credential.
+- Normal chat only retrieves saved Knowledge when that admin bearer credential is supplied. Automatic learning is gated by the same credential plus both opt-in flags.
+- This is fail-closed for anonymous public chat, but it is not owner-session-based Knowledge access.
+- The Knowledge table is global: `content_hash` is globally unique and there is no `owner_id` column.
+
+## SQL access inventory
+
+| Function / route use | SQL behavior | Required owner treatment |
+| --- | --- | --- |
+| `saveKnowledgeItem` | Insert/upsert on globally unique `content_hash` | Set server-derived owner; owner-scoped conflict target; never accept owner from input |
+| `searchKnowledge` | Full-text/title search over all rows | Add mandatory owner predicate; legacy NULL excluded |
+| `getKnowledgeSourceComparison` | Global aggregation/grouping by normalized title and source domain | Filter base rows by owner before aggregation |
+| `getKnowledgeQualityReport` | Conflict self-join, stale scan, source aggregation, review queue and reliability subqueries | Scope both sides of joins and every correlated subquery to same owner |
+| `listKnowledgeForReview` | All unverified rows | Add mandatory owner predicate |
+| `manageKnowledge` | Four query branches for status and text search | Add mandatory owner predicate to every branch |
+| `updateKnowledgeVerification` | Update by item ID and unverified status | Update by both ID and owner; ID alone is insufficient |
+| Chat auto-learning | Calls `saveKnowledgeItem` for selected web snippets | Use authenticated owner context; remain disabled until then |
+
+## Additional owner-bound surfaces
+
+- `/api/knowledge/search`, `manage`, `compare`, `quality`, `review` GET/POST, and `learn` currently use the admin bearer token. Keep this boundary until owner-scoped SQL and route tests land.
+- `/api/chat` must derive owner identity from a valid server-side session before retrieving or writing private Knowledge. A client-provided owner ID must never be trusted.
+- Provider vault reads currently use `VEER_CLOUD_OWNER_ID || "primary"` from server environment. This is not yet tied to the authenticated session. Vault management routes must be audited before any owner-session access is exposed.
+- Health currently calls provider-vault health and reports provider configuration metadata; review whether this leaks operational details before making it public in a multi-user deployment.
+
+## Required migration and implementation order
+
+1. Add an idempotent migration adding nullable `owner_id` to `veer_knowledge_items`; do not assign legacy NULL rows automatically.
+2. Replace global `UNIQUE(content_hash)` with an owner-scoped unique index/constraint. Preserve legacy rows safely and verify duplicate handling before dropping the old constraint.
+3. Make owner ID a required server-side argument for every Knowledge read/write function. No default owner value inside the data layer.
+4. Scope all SQL paths in the inventory, including joins and correlated subqueries. For comparison queries, both joined aliases must be constrained to the same owner.
+5. Keep legacy NULL rows inaccessible to owner sessions. Any adoption must be a separate explicit operator action after confirming the database is dedicated to this private VEER instance.
+6. Add route tests for anonymous denial, valid owner session, expired/revoked session, forged owner ID, and owner A/B isolation.
+7. Add database integration tests covering save, dedupe, search, review, update, quality report, and source comparison.
+8. Only after the above passes, switch normal chat retrieval and opt-in learning from admin bearer authorization to authenticated owner context.
+
+## Acceptance rules
+
+- No function that queries owner data may run without a server-derived owner ID.
+- Every query and aggregation must filter by owner before returning or computing results.
+- Two owners saving identical content must not collide, overwrite, or reveal each other's records.
+- Legacy NULL rows remain admin-only.
+- No login UI or owner-session Knowledge access until route and database integration tests pass.
+
+## Verification status
+
+This is a source audit, not a runtime test. No database migration has been applied and no live database integration test has been run. CI for the current branch head has not yet been verified.
