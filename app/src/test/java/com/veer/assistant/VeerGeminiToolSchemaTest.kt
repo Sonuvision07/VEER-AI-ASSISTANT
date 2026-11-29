@@ -9,11 +9,20 @@ class VeerGeminiToolSchemaTest {
     @Test fun emitsOnlyCataloguedGeminiFunction() {
         val declarations = VeerGeminiToolSchema.functionDeclarations()
 
-        assertEquals(1, declarations.length())
+        assertEquals(2, declarations.length())
         assertEquals(
             VeerAgentToolPolicy.ANDROID_LAUNCH_APP,
             declarations.getJSONObject(0).getString("name")
         )
+    }
+
+    @Test fun declaresBoundedReadOnlyWebSearchFunction() {
+        val declaration = VeerGeminiToolSchema.functionDeclarations().getJSONObject(1)
+        assertEquals(VeerAgentToolPolicy.WEB_SEARCH, declaration.getString("name"))
+        val parameters = declaration.getJSONObject("parameters")
+        assertEquals("OBJECT", parameters.getString("type"))
+        assertEquals("query", parameters.getJSONArray("required").getString(0))
+        assertEquals("STRING", parameters.getJSONObject("properties").getJSONObject("query").getString("type"))
     }
 
     @Test fun appParameterIsRequiredAndRestrictedToTrustedAllowlist() {
