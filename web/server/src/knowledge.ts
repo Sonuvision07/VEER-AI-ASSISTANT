@@ -60,21 +60,32 @@ export async function saveKnowledge(input: KnowledgeInput) {
 export async function searchKnowledge(query: string, options: { includeUnverified?: boolean; limit?: number } = {}) {
   const term = query.trim().slice(0, 300);
   if (term.length < 2) throw new Error("Search query must contain at least 2 characters.");
-  const limit = Math.min(20, Math.max(1, Math.floor(options.limit || 8)));
+  const requestedLimit = Number.isFinite(options.limit) ? Math.floor(options.limit as number) : 8;
+  const limit = Math.min(20, Math.max(1, requestedLimit || 8));
   const includeUnverified = options.includeUnverified === true;
   const sql = database();
+  const phrase = '%' + term + '%';
   return sql`
     SELECT id, title, content, source_type AS "sourceType", source_ref AS "sourceRef",
-      tags, status, created_at AS "createdAt", updated_at AS "updatedAt"
+      tags, status, created_at AS "createdAt", updated_at AS "updatedAt",
+      ts_rank_cd(
+        to_tsvector('simple', title || ' ' || content || ' ' || array_to_string(tags, ' ')),
+        plainto_tsquery('simple', ${term})
+      ) AS relevance
     FROM veer_knowledge
     WHERE owner_id = ${ownerId()}
       AND (status = 'verified' OR (${includeUnverified} AND status = 'unverified'))
       AND (to_tsvector('simple', title || ' ' || content || ' ' || array_to_string(tags, ' '))
            @@ plainto_tsquery('simple', ${term})
-        OR title ILIKE ${'%' + term + '%'}
-        OR content ILIKE ${'%' + term + '%'})
-    ORDER BY CASE status WHEN 'verified' THEN 0 WHEN 'unverified' THEN 1 ELSE 2 END,
-      updated_at DESC
+        OR title ILIKE ${phrase}
+        OR content ILIKE ${phrase})
+    ORDER BY
+      CASE status WHEN 'verified' THEN 0 WHEN 'unverified' THEN 1 ELSE 2 END,
+      CASE WHEN lower(title) = lower(${term}) THEN 0
+           WHEN title ILIKE ${phrase} THEN 1 ELSE 2 END,
+      relevance DESC,
+      updated_at DESC,
+      id DESC
     LIMIT ${limit}
   `;
 }
