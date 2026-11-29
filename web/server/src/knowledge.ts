@@ -19,6 +19,11 @@ export function knowledgeFingerprint(value: string): string {
   return createHash("sha256").update(normalizeKnowledgeContent(value)).digest("hex");
 }
 
+export function clampKnowledgeSearchLimit(value?: number): number {
+  const requested = Number.isFinite(value) ? Math.floor(value as number) : 8;
+  return Math.min(20, Math.max(1, requested || 8));
+}
+
 function database() {
   const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
   if (!url) throw new Error("Knowledge storage requires DATABASE_URL or POSTGRES_URL.");
@@ -60,8 +65,7 @@ export async function saveKnowledge(input: KnowledgeInput) {
 export async function searchKnowledge(query: string, options: { includeUnverified?: boolean; limit?: number } = {}) {
   const term = query.trim().slice(0, 300);
   if (term.length < 2) throw new Error("Search query must contain at least 2 characters.");
-  const requestedLimit = Number.isFinite(options.limit) ? Math.floor(options.limit as number) : 8;
-  const limit = Math.min(20, Math.max(1, requestedLimit || 8));
+  const limit = clampKnowledgeSearchLimit(options.limit);
   const includeUnverified = options.includeUnverified === true;
   const sql = database();
   const phrase = '%' + term + '%';
