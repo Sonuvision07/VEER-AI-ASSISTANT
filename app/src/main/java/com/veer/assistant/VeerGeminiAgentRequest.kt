@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /** Builds a bounded provider request from VEER's neutral agent turn. */
 internal object VeerGeminiAgentRequest {
-    const val MODEL = "gemini-2.5-flash"
+    const val MODEL = "gemini-3.8-flash"
     const val MAX_REQUEST_CONTEXT_CHARS = 12_000
 
     private const val SYSTEM_TEXT =

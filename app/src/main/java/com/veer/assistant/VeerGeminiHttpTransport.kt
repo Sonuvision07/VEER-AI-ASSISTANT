@@ -21,7 +21,7 @@ internal class VeerGeminiHttpTransport(
         try {
             connection.requestMethod = "POST"
             connection.connectTimeout = 10_000
-            connection.readTimeout = 25_000
+            connection.readTimeout = 45_000
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
             connection.setRequestProperty("x-goog-api-key", apiKey)
@@ -42,10 +42,29 @@ internal class VeerGeminiHttpTransport(
             }
             return response
         } catch (failure: java.io.IOException) {
-            throw AgentProviderException("Gemini network request failed.", retryable = true)
+            throw AgentProviderException(
+                "Gemini network request failed. " + describe(failure),
+                retryable = true
+            )
         } finally {
             cancellationRegistration?.close()
             connection.disconnect()
         }
+    }
+
+    /** Names the failure type without exposing the request, response or API key. */
+    private fun describe(failure: java.io.IOException): String {
+        val hint = when (failure) {
+            is java.net.UnknownHostException ->
+                "Server ka address nahi mila: internet, Private DNS ya VPN check karein."
+            is java.net.SocketTimeoutException ->
+                "Time out ho gaya: network slow hai ya jawab der se aaya."
+            is javax.net.ssl.SSLException ->
+                "Secure connection fail hua: phone ki date/time, VPN ya ad blocker check karein."
+            is java.net.ConnectException ->
+                "Server se connection nahi bana: dusra network try karein."
+            else -> "Connection beech mein toot gaya."
+        }
+        return "$hint [${failure.javaClass.simpleName}]"
     }
 }
