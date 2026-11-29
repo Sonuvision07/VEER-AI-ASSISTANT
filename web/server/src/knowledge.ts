@@ -216,7 +216,7 @@ export async function getOwnerKnowledgeSourceComparison(ownerId: string) {
   const rows = await sql`SELECT
       lower(regexp_replace(title, '[^a-zA-Z0-9]+', '', 'g')) AS normalized_title,
       MIN(title) AS title, COUNT(*)::int AS record_count,
-      COUNT(DISTINCT lower(regexp_replace(split_part(split_part(source_url, '://', 2), '/', 1), '^www\\\\.', '', 'i')))::int AS source_count,
+      COUNT(DISTINCT lower(regexp_replace(split_part(split_part(source_url, '://', 2), '/', 1), '^www\\.', '', 'i')))::int AS source_count,
       array_agg(DISTINCT source_name) AS source_names, array_agg(DISTINCT source_url) AS source_urls,
       bool_or(verification_status = 'unverified') AS has_unverified,
       MAX(created_at) AS latest_created_at, MIN(created_at) AS oldest_created_at
@@ -224,7 +224,7 @@ export async function getOwnerKnowledgeSourceComparison(ownerId: string) {
     WHERE owner_id = ${owner}
     GROUP BY lower(regexp_replace(title, '[^a-zA-Z0-9]+', '', 'g'))
     HAVING length(lower(regexp_replace(title, '[^a-zA-Z0-9]+', '', 'g'))) >= 8 AND COUNT(*) > 1
-    ORDER BY COUNT(DISTINCT lower(regexp_replace(split_part(split_part(source_url, '://', 2), '/', 1), '^www\\\\.', '', 'i'))) DESC,
+    ORDER BY COUNT(DISTINCT lower(regexp_replace(split_part(split_part(source_url, '://', 2), '/', 1), '^www\\.', '', 'i'))) DESC,
       MAX(created_at) DESC LIMIT 30`;
   return rows.map((row: any) => {
     const isStale = isKnowledgeStale(row.oldest_created_at);
