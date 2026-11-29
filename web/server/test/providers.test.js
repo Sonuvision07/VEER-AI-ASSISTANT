@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createCipheriv, randomBytes } from "node:crypto";
-import { configuredProviders, configuredProvidersWithVault, selectedProvider, decryptProviderCredential } from "../dist/providers.js";
+import { configuredProviders, configuredProvidersWithVault, selectedProvider, decryptProviderCredential, providerVaultHealth } from "../dist/providers.js";
 
 const names = ["GEMINI_API_KEY","GROQ_API_KEY","OPENROUTER_API_KEY","OPENAI_API_KEY","XAI_API_KEY","VEER_DEFAULT_PROVIDER","DATABASE_URL","POSTGRES_URL","VEER_CREDENTIAL_ENCRYPTION_KEY"];
 function withCleanEnvironment(run) {
@@ -67,3 +67,18 @@ test("vault credential rejects malformed encryption metadata before decrypting",
   assert.throws(() => decryptProviderCredential("aa", "00".repeat(12), "00", secret), /authentication tag/);
   assert.throws(() => decryptProviderCredential("aa", "00".repeat(12), "00".repeat(16), "short"), /encryption key/);
 });
+
+test("vault health reports disabled without exposing configuration details", async () => withCleanEnvironment(async () => {
+  const health = await providerVaultHealth();
+  assert.equal(health.status, "disabled");
+  assert.equal(health.savedProviderCount, 0);
+  assert.equal(typeof health.message, "string");
+}));
+
+test("vault health reports incomplete configuration without querying the database", async () => withCleanEnvironment(async () => {
+  process.env.DATABASE_URL = "postgres://not-used";
+  const health = await providerVaultHealth();
+  assert.equal(health.status, "misconfigured");
+  assert.equal(health.savedProviderCount, 0);
+  assert.equal(health.message.includes("postgres"), false);
+}));
