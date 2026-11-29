@@ -33,7 +33,7 @@ export async function persistConversationKnowledge(sql, ownerId, candidate) {
       source_type = EXCLUDED.source_type,
       source_ref = COALESCE(EXCLUDED.source_ref, veer_knowledge.source_ref),
       tags = (SELECT ARRAY(SELECT DISTINCT unnest(veer_knowledge.tags || EXCLUDED.tags))),
-      status = CASE WHEN veer_knowledge.status = 'verified' THEN 'verified' ELSE 'unverified' END,
+      status = CASE WHEN veer_knowledge.status IN ('verified','rejected') THEN veer_knowledge.status ELSE 'unverified' END,
       updated_at = NOW()
     RETURNING id, title, status
   `;
