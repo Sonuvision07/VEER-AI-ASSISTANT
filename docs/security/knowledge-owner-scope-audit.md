@@ -16,7 +16,7 @@ Branch: phase-11/owner-auth-architecture
 
 | Function / route use | SQL behavior | Required owner treatment |
 | --- | --- | --- |
-| `saveKnowledgeItem` | Insert/upsert on globally unique `content_hash` | Set server-derived owner; owner-scoped conflict target; never accept owner from input |
+| `saveKnowledgeItem` | Insert/upsert on globally unique `content_hash`; derives primary key `id` from the first 32 characters of that hash | Require server-derived owner; change conflict target to `(owner_id, content_hash)`; generate an independent collision-safe row ID (for example `randomUUID`) because identical content across owners currently collides on both the global hash and hash-derived primary key; never accept owner from input |
 | `searchKnowledge` | Full-text/title search over all rows | Add mandatory owner predicate; legacy NULL excluded |
 | `getKnowledgeSourceComparison` | Global aggregation/grouping by normalized title and source domain | Filter base rows by owner before aggregation |
 | `getKnowledgeQualityReport` | Conflict self-join, stale scan, source aggregation, review queue and reliability subqueries | Scope both sides of joins and every correlated subquery to same owner |
@@ -35,13 +35,14 @@ Branch: phase-11/owner-auth-architecture
 ## Required migration and implementation order
 
 1. Preparatory migration `web/server/migrations/001_add_knowledge_owner_id.sql` now adds nullable `owner_id` and an owner/created-time index idempotently. It does not assign legacy NULL rows or change existing query behavior. This migration has been committed but has NOT been applied to a live database.
-2. Replace global `UNIQUE(content_hash)` with an owner-scoped unique index/constraint. Preserve legacy rows safely and verify duplicate handling before dropping the old constraint.
-3. Make owner ID a required server-side argument for every Knowledge read/write function. No default owner value inside the data layer.
-4. Scope all SQL paths in the inventory, including joins and correlated subqueries. For comparison queries, both joined aliases must be constrained to the same owner.
-5. Keep legacy NULL rows inaccessible to owner sessions. Any adoption must be a separate explicit operator action after confirming the database is dedicated to this private VEER instance.
-6. Add route tests for anonymous denial, valid owner session, expired/revoked session, forged owner ID, and owner A/B isolation.
-7. Add database integration tests covering save, dedupe, search, review, update, quality report, and source comparison.
-8. Only after the above passes, switch normal chat retrieval and opt-in learning from admin bearer authorization to authenticated owner context.
+2. Change row IDs from `hash.slice(0, 32)` to independent random IDs before enabling cross-owner duplicate storage; otherwise two owners with identical content still collide on the global primary key even after changing the content-hash constraint.
+3. Replace global `UNIQUE(content_hash)` with an owner-scoped unique index/constraint. Preserve legacy rows safely and verify duplicate handling before dropping the old constraint.
+4. Make owner ID a required server-side argument for every Knowledge read/write function. No default owner value inside the data layer.
+5. Scope all SQL paths in the inventory, including joins and correlated subqueries. For comparison queries, both joined aliases must be constrained to the same owner.
+6. Keep legacy NULL rows inaccessible to owner sessions. Any adoption must be a separate explicit operator action after confirming the database is dedicated to this private VEER instance.
+7. Add route tests for anonymous denial, valid owner session, expired/revoked session, forged owner ID, and owner A/B isolation.
+8. Add database integration tests covering save, dedupe, search, review, update, quality report, and source comparison.
+9. Only after the above passes, switch normal chat retrieval and opt-in learning from admin bearer authorization to authenticated owner context.
 
 ## Acceptance rules
 
@@ -54,3 +55,9 @@ Branch: phase-11/owner-auth-architecture
 ## Verification status
 
 The preparatory SQL migration is committed as `52606d3`. It has not been applied to a live database and is not yet used by application queries. This is a source audit, not a runtime test. No database migration has been applied and no live database integration test has been run. CI for the current branch head has not yet been verified.
+
+## Step 10 implementation refinement (2026-11-29)
+
+A fresh source-level call-site check confirmed that `index.ts` invokes all seven data-layer operations directly: `searchKnowledge`, `saveKnowledgeItem`, `getKnowledgeSourceComparison`, `getKnowledgeQualityReport`, `listKnowledgeForReview`, `manageKnowledge`, and `updateKnowledgeVerification`. All current Knowledge HTTP routes still authorize with `validKnowledgeToken`; the chat path uses that same admin token as its gate. None resolves the `veer_session` cookie to an owner identity.
+
+The current `saveKnowledgeItem` also sets `id = hash.slice(0, 32)`. Therefore an owner-scoped unique constraint alone is insufficient: identical content saved by two different owners would still collide on the table's global `id` primary key. The implementation must change both row-ID generation and the content-hash uniqueness strategy before cross-owner storage is enabled. This is a source inspection finding, not a database runtime test.
