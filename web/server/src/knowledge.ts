@@ -834,9 +834,6 @@ export function verifyKnowledgeRestoreAuditRecord(audit: Record<string, any>, ch
   if (!Number.isSafeInteger(audit.item_batch_count) || !Number.isSafeInteger(audit.link_batch_count)) {
     return { status: "legacy_unverified" as const, reason: "This older audit does not contain expected batch counts." };
   }
-  if (!Number.isSafeInteger(audit.item_batch_count) || !Number.isSafeInteger(audit.link_batch_count)) {
-    return { status: "legacy_unverified" as const, reason: "This older audit does not contain expected batch counts." };
-  }
   const valid = validateKnowledgeRestoreAuditCheckpoints({
     itemBatchCount: audit.item_batch_count, linkBatchCount: audit.link_batch_count,
     inserted: audit.inserted, skipped: audit.skipped, invalid: audit.invalid,
