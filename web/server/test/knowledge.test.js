@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, knowledgeContentSimilarity, findKnowledgeDuplicateCandidates, validateKnowledgeBackupItem, normalizeKnowledgeContent, knowledgeContentHash, previewKnowledgeBackupItems, verifyKnowledgeBackupChecksum, isValidKnowledgeDuplicateLink, isValidKnowledgeUnlink, isSafeKnowledgeDuplicateTransition, validateKnowledgeRestoreAuditInput, validateKnowledgeRestoreBatchInput, summarizeKnowledgeRestoreProgress, prepareKnowledgeBackupRestore } from "../dist/knowledge.js";
+import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, knowledgeContentSimilarity, findKnowledgeDuplicateCandidates, validateKnowledgeBackupItem, normalizeKnowledgeContent, knowledgeContentHash, previewKnowledgeBackupItems, verifyKnowledgeBackupChecksum, isValidKnowledgeDuplicateLink, isValidKnowledgeUnlink, isSafeKnowledgeDuplicateTransition, validateKnowledgeRestoreAuditInput, validateKnowledgeRestoreAuditCheckpoints, validateKnowledgeRestoreBatchInput, summarizeKnowledgeRestoreProgress, prepareKnowledgeBackupRestore } from "../dist/knowledge.js";
 
 test("backup checksum verification accepts intact payloads and reports record validity", () => {
   const items = [{
@@ -518,6 +518,19 @@ test("restore progress summary counts only unique in-range valid checkpoints", (
     completedLinkBatches:1,totalLinkBatches:1,remainingLinkBatches:0,
     totals:{inserted:4,skipped:2,invalid:0,linked:2}
   });
+});
+
+test("restore audit must reconcile every batch checkpoint and its counters", () => {
+  const digest = "d".repeat(64);
+  const checkpoints = [
+    {batch_kind:"items",batch_index:0,batch_checksum:digest,inserted:3,skipped:1,invalid:0,linked:0},
+    {batch_kind:"links",batch_index:0,batch_checksum:digest,inserted:0,skipped:2,invalid:0,linked:4}
+  ];
+  const audit = {itemBatchCount:1,linkBatchCount:1,inserted:3,skipped:1,invalid:0,linksRestored:4,linksSkipped:2};
+  assert.equal(validateKnowledgeRestoreAuditCheckpoints(audit,checkpoints),true);
+  assert.equal(validateKnowledgeRestoreAuditCheckpoints({...audit,linksRestored:5},checkpoints),false);
+  assert.equal(validateKnowledgeRestoreAuditCheckpoints({...audit,itemBatchCount:2},checkpoints),false);
+  assert.equal(validateKnowledgeRestoreAuditCheckpoints(audit,[checkpoints[0]]),false);
 });
 
 test("restore progress summary rejects unsafe batch totals", () => {
