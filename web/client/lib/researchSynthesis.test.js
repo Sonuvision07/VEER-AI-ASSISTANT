@@ -223,3 +223,27 @@ test("research synthesis uses generic failure for mixed provider failure causes"
   }), { status: 502, message: "All configured research AI providers failed" });
   assert.equal(calls, 2);
 });
+
+
+test("provider request timeout also covers a stalled response body", async () => {
+  const started = Date.now();
+  await assert.rejects(synthesizeResearch({ query: "q", sources: [source] }, {
+    env: { GEMINI_API_KEY: "gemini-secret" },
+    fetchImpl: async (_url, options) => ({
+      ok: true,
+      body: {
+        getReader: () => ({
+          read: () => new Promise((_, reject) => {
+            options.signal.addEventListener("abort", () => {
+              const error = new Error("body read aborted");
+              error.name = "AbortError";
+              reject(error);
+            }, { once: true });
+          }),
+          releaseLock: () => {},
+        }),
+      },
+    }),
+  }), { status: 504, message: "All configured research AI providers timed out" });
+  assert.ok(Date.now() - started >= 9_000);
+});
