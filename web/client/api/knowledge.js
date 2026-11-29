@@ -1,4 +1,4 @@
-import { getDatabase, sendJson, setCors } from "../lib/cloudTaskStore.js";
+import { getDatabase, sendJson } from "../lib/cloudTaskStore.js";
 import { authenticateKnowledgeReview, parseKnowledgeId, parseKnowledgeLimit, parseKnowledgeStatus } from "../lib/knowledgeReview.js";
 
 export const config = { api: { bodyParser: { sizeLimit: "8kb" } } };
@@ -7,7 +7,9 @@ function parseBody(body) {
   return body && typeof body === "object" && !Array.isArray(body) ? body : null;
 }
 export default async function handler(req, res) {
-  setCors(req, res);
+  const origin = req.headers?.origin;
+  if (process.env.CLIENT_ORIGIN && origin === process.env.CLIENT_ORIGIN) res.setHeader("Access-Control-Allow-Origin", process.env.CLIENT_ORIGIN);
+  res.setHeader("Vary", "Origin");
   res.setHeader("Access-Control-Allow-Methods", "GET, PATCH, DELETE, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
   if (req.method === "OPTIONS") { res.statusCode = 204; return res.end(); }
