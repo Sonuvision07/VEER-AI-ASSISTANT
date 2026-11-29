@@ -93,6 +93,49 @@ export function selectedProvider(available: ProviderConfig[] = configuredProvide
   return available.find(p => p.id === requested) || available[0];
 }
 
+/** Requested/default provider first, then remaining configured providers in stable order. */
+export function providerFallbackOrder(available: ProviderConfig[], preferred?: ProviderId): ProviderConfig[] {
+  const first = preferred
+    ? available.find(provider => provider.id === preferred)
+    : selectedProvider(available);
+  if (!first) return [];
+  return [first, ...available.filter(provider => provider.id !== first.id)];
+}
+
+export async function streamGeminiProvider(
+  provider: ProviderConfig,
+  systemInstruction: string,
+  contents: Array<{ role: "user" | "model"; parts: Array<Record<string, unknown>> }>,
+  maxTokens: number,
+  signal: AbortSignal,
+  onText: (text: string) => void
+): Promise<void> {
+  const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" +
+    encodeURIComponent(provider.model) + ":streamGenerateContent?alt=sse&key=" + encodeURIComponent(provider.key), {
+    method: "POST", headers: { "Content-Type": "application/json" }, signal,
+    body: JSON.stringify({ system_instruction: { parts: [{ text: systemInstruction }] },
+      contents, generationConfig: { temperature: .7, maxOutputTokens: maxTokens } })
+  });
+  if (!response.ok || !response.body) throw new Error("Provider request failed (" + response.status + ").");
+  const reader = response.body.getReader(), decoder = new TextDecoder();
+  let pending = "";
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      pending += decoder.decode(value, { stream: true });
+      const events = pending.split("\n\n"); pending = events.pop() || "";
+      for (const event of events) for (const line of event.split("\n")) if (line.startsWith("data:")) {
+        try {
+          const packet = JSON.parse(line.slice(5).trim()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+          const text = packet.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("") || "";
+          if (text) onText(text);
+        } catch { /* Ignore malformed provider events. */ }
+      }
+    }
+  } finally { reader.releaseLock(); }
+}
+
 export async function streamCompatibleProvider(
   provider: ProviderConfig,
   systemInstruction: string,
@@ -118,8 +161,7 @@ export async function streamCompatibleProvider(
     })
   });
   if (!response.ok || !response.body) {
-    const detail = (await response.text().catch(()=> "")).slice(0,500);
-    throw new Error("Provider request failed ("+response.status+"): "+detail);
+    throw new Error("Provider request failed (" + response.status + ").");
   }
   const reader=response.body.getReader(), decoder=new TextDecoder();
   let pending="";
