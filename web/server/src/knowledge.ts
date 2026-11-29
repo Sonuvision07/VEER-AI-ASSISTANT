@@ -303,7 +303,7 @@ export function normalizeSourceDomain(value: string): string {
   try {
     const url = new URL(value);
     if (url.protocol !== "https:" && url.protocol !== "http:") return "";
-    return url.hostname.toLowerCase().replace(/^www\\./, "");
+    return url.hostname.toLowerCase().replace(/^www\./, "");
   } catch { return ""; }
 }
 
