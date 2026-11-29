@@ -187,6 +187,18 @@ export function buildRetrievedContext(
 export function normalizeKnowledgeTitle(title: string): string {
   return title.toLowerCase().replace(/[^a-z0-9]+/g, "");
 }
+
+export function normalizeSourceDomain(value: string): string {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return "";
+    return url.hostname.toLowerCase().replace(/^www\\./, "");
+  } catch { return ""; }
+}
+
+export function countDistinctSourceDomains(urls: string[]): number {
+  return new Set(urls.map(normalizeSourceDomain).filter(Boolean)).size;
+}
 export function isKnowledgeStale(createdAt: string | Date, now = Date.now()): boolean {
   const timestamp = new Date(createdAt).getTime();
   return Number.isFinite(timestamp) && now - timestamp > 180 * 24 * 60 * 60 * 1000;
@@ -309,7 +321,7 @@ export async function getKnowledgeQualityReport() {
       lower(regexp_replace(title, '[^a-zA-Z0-9]+', '', 'g')) AS normalized_title,
       MIN(title) AS display_title,
       COUNT(*)::int AS record_count,
-      COUNT(DISTINCT source_url)::int AS distinct_source_count,
+      COUNT(DISTINCT lower(regexp_replace(split_part(split_part(source_url, '://', 2), '/', 1), '^www\\.', '', 'i')))::int AS distinct_source_count,
       COUNT(DISTINCT content_hash)::int AS distinct_content_count,
       json_agg(json_build_object('id',id,'title',title,'source_url',source_url,'source_name',source_name,
         'verification_status',verification_status,'created_at',created_at) ORDER BY created_at DESC) AS sources
@@ -320,13 +332,13 @@ export async function getKnowledgeQualityReport() {
     ORDER BY COUNT(DISTINCT source_url) DESC, COUNT(DISTINCT content_hash) DESC
     LIMIT 30`;
   const reviewQueue = await sql`SELECT item.id,item.title,item.source_url,item.source_name,item.verification_status,item.created_at,
-      (SELECT COUNT(DISTINCT related.source_url)::int FROM veer_knowledge_items related
+      (SELECT COUNT(DISTINCT lower(regexp_replace(split_part(split_part(related.source_url, '://', 2), '/', 1), '^www\\.', '', 'i')))::int FROM veer_knowledge_items related
         WHERE lower(regexp_replace(related.title, '[^a-zA-Z0-9]+', '', 'g')) =
           lower(regexp_replace(item.title, '[^a-zA-Z0-9]+', '', 'g'))) AS distinct_source_count,
       CASE
         WHEN item.verification_status = 'unverified' AND item.created_at < NOW() - INTERVAL '180 days' THEN 'high'
         WHEN item.verification_status = 'unverified' AND
-          (SELECT COUNT(DISTINCT related.source_url) FROM veer_knowledge_items related
+          (SELECT COUNT(DISTINCT lower(regexp_replace(split_part(split_part(related.source_url, '://', 2), '/', 1), '^www\\.', '', 'i'))) FROM veer_knowledge_items related
             WHERE lower(regexp_replace(related.title, '[^a-zA-Z0-9]+', '', 'g')) =
               lower(regexp_replace(item.title, '[^a-zA-Z0-9]+', '', 'g'))) >= 3 THEN 'high'
         WHEN item.created_at < NOW() - INTERVAL '180 days' THEN 'normal'
