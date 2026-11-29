@@ -5,6 +5,7 @@ import { createPasswordVerifier, verifyPassword, createSessionToken, readCookie,
 import { storeOwnerSession, revokeOwnerSession, sessionExpiry, OWNER_SESSION_MAX_AGE_SECONDS } from "./sessionStore.js";
 import { resolveOwnerContext, isOwnerMutationOriginAllowed } from "./ownerContext.js";
 import { ownerKnowledgeWritesAllowed } from "./knowledgeAccess.js";
+import { resolveKnowledgeRouteAccess } from "./knowledgeRouteAuth.js";
 import { configuredProvidersWithVault, providerVaultHealth, selectedProvider, providerFallbackOrder, streamCompatibleProvider, streamGeminiProvider } from "./providers.js";
 import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, listKnowledgeForReview, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, getKnowledgeQualityReport, getKnowledgeSourceComparison, saveOwnerKnowledgeItem, searchOwnerKnowledge, listOwnerKnowledgeForReview, manageOwnerKnowledge, updateOwnerKnowledgeVerification, getOwnerKnowledgeQualityReport, getOwnerKnowledgeSourceComparison } from "./knowledge.js";
 
@@ -120,12 +121,13 @@ const server = createServer(async (req, res) => {
   }
   if (req.method === "GET" && url.pathname === "/api/knowledge/search") {
     try {
-      const owner = await resolveOwnerContext(req.headers.cookie).catch(() => null);
+      const access = await resolveKnowledgeRouteAccess(req.headers.cookie, req.headers.authorization, undefined, validKnowledgeToken);
+      const owner = access?.scope === "owner" ? access.owner : null;
       if (owner) {
         const items = await searchOwnerKnowledge(owner.ownerId, url.searchParams.get("q") || "");
         json(res, 200, { items, scope: "owner" }); return;
       }
-      if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "Owner login or administrator bearer token is required." }); return; }
+      if (access?.scope !== "legacy-admin") { json(res, 401, { error: "Owner login or administrator bearer token is required." }); return; }
       const items = await searchKnowledge(url.searchParams.get("q") || "");
       json(res, 200, { items, scope: "legacy-admin" }); return;
     } catch (error) {
@@ -134,7 +136,8 @@ const server = createServer(async (req, res) => {
   }
   if (req.method === "GET" && url.pathname === "/api/knowledge/manage") {
     try {
-      const owner = await resolveOwnerContext(req.headers.cookie).catch(() => null);
+      const access = await resolveKnowledgeRouteAccess(req.headers.cookie, req.headers.authorization, undefined, validKnowledgeToken);
+      const owner = access?.scope === "owner" ? access.owner : null;
       const status = url.searchParams.get("status") || "all";
       if (!["all", "unverified", "verified", "rejected"].includes(status)) { json(res, 400, { error: "Invalid status filter." }); return; }
       const filters = { query: url.searchParams.get("q") || "", status: status as "all"|"unverified"|"verified"|"rejected", limit: 40 };
@@ -142,15 +145,16 @@ const server = createServer(async (req, res) => {
         const items = await manageOwnerKnowledge(owner.ownerId, filters);
         json(res, 200, { items, status, scope: "owner" }); return;
       }
-      if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "Owner login or administrator bearer token is required." }); return; }
+      if (access?.scope !== "legacy-admin") { json(res, 401, { error: "Owner login or administrator bearer token is required." }); return; }
       const items = await manageKnowledge(filters);
       json(res, 200, { items, status, scope: "legacy-admin" }); return;
     } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : "Knowledge management search failed." }); return; }
   }
   if (req.method === "GET" && url.pathname === "/api/knowledge/compare") {
     try {
-      const owner = await resolveOwnerContext(req.headers.cookie).catch(() => null);
-      if (!owner && !validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "Owner login or administrator bearer token is required." }); return; }
+      const access = await resolveKnowledgeRouteAccess(req.headers.cookie, req.headers.authorization, undefined, validKnowledgeToken);
+      const owner = access?.scope === "owner" ? access.owner : null;
+      if (!owner && access?.scope !== "legacy-admin") { json(res, 401, { error: "Owner login or administrator bearer token is required." }); return; }
       const comparisons = owner ? await getOwnerKnowledgeSourceComparison(owner.ownerId) : await getKnowledgeSourceComparison();
       json(res, 200, { comparisons, scope: owner ? "owner" : "legacy-admin", note: "Source count is a comparison aid, not proof of accuracy." }); return;
     } catch (error) {
@@ -159,8 +163,9 @@ const server = createServer(async (req, res) => {
   }
   if (req.method === "GET" && url.pathname === "/api/knowledge/quality") {
     try {
-      const owner = await resolveOwnerContext(req.headers.cookie).catch(() => null);
-      if (!owner && !validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "Owner login or administrator bearer token is required." }); return; }
+      const access = await resolveKnowledgeRouteAccess(req.headers.cookie, req.headers.authorization, undefined, validKnowledgeToken);
+      const owner = access?.scope === "owner" ? access.owner : null;
+      if (!owner && access?.scope !== "legacy-admin") { json(res, 401, { error: "Owner login or administrator bearer token is required." }); return; }
       const report = owner ? await getOwnerKnowledgeQualityReport(owner.ownerId) : await getKnowledgeQualityReport();
       json(res, 200, { ...report, scope: owner ? "owner" : "legacy-admin" }); return;
     } catch (error) {
@@ -169,21 +174,23 @@ const server = createServer(async (req, res) => {
   }
   if (req.method === "GET" && url.pathname === "/api/knowledge/review") {
     try {
-      const owner = await resolveOwnerContext(req.headers.cookie).catch(() => null);
+      const access = await resolveKnowledgeRouteAccess(req.headers.cookie, req.headers.authorization, undefined, validKnowledgeToken);
+      const owner = access?.scope === "owner" ? access.owner : null;
       if (owner) {
         const items = await listOwnerKnowledgeForReview(owner.ownerId);
         json(res, 200, { items, scope: "owner" }); return;
       }
-      if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "Owner login or administrator bearer token is required." }); return; }
+      if (access?.scope !== "legacy-admin") { json(res, 401, { error: "Owner login or administrator bearer token is required." }); return; }
       const items = await listKnowledgeForReview();
       json(res, 200, { items, scope: "legacy-admin" }); return;
     } catch (error) { json(res, 503, { error: error instanceof Error ? error.message : "Knowledge review failed." }); return; }
   }
   if (req.method === "POST" && url.pathname === "/api/knowledge/review") {
     try {
-      const owner = await resolveOwnerContext(req.headers.cookie).catch(() => null);
+      const access = await resolveKnowledgeRouteAccess(req.headers.cookie, req.headers.authorization, undefined, validKnowledgeToken);
+      const owner = access?.scope === "owner" ? access.owner : null;
       if (!isOwnerMutationOriginAllowed(owner, req.headers.origin, origin, isAllowedOrigin)) { json(res, 403, { error: "Request origin is not allowed." }); return; }
-      if (!owner && !validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "Owner login or administrator bearer token is required." }); return; }
+      if (!owner && access?.scope !== "legacy-admin") { json(res, 401, { error: "Owner login or administrator bearer token is required." }); return; }
       if (owner && !ownerKnowledgeWritesAllowed(owner.ownerId, ownerKnowledgeWritesEnabled)) {
         json(res, 503, { error: "Owner Knowledge writes are disabled until the owner-scoped database migration is applied and verified." }); return;
       }
@@ -200,9 +207,10 @@ const server = createServer(async (req, res) => {
   }
   if (req.method === "POST" && url.pathname === "/api/knowledge/learn") {
     try {
-      const owner = await resolveOwnerContext(req.headers.cookie).catch(() => null);
+      const access = await resolveKnowledgeRouteAccess(req.headers.cookie, req.headers.authorization, undefined, validKnowledgeToken);
+      const owner = access?.scope === "owner" ? access.owner : null;
       if (!isOwnerMutationOriginAllowed(owner, req.headers.origin, origin, isAllowedOrigin)) { json(res, 403, { error: "Request origin is not allowed." }); return; }
-      if (!owner && !validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "Owner login or administrator bearer token is required to save knowledge." }); return; }
+      if (!owner && access?.scope !== "legacy-admin") { json(res, 401, { error: "Owner login or administrator bearer token is required to save knowledge." }); return; }
       if (owner && !ownerKnowledgeWritesEnabled) { json(res, 503, { error: "Owner Knowledge writes are disabled until the owner-scoped database migration is applied and verified." }); return; }
       const input = await body(req);
       if (!input.title || !input.content || !input.sourceUrl || !input.sourceName) {
