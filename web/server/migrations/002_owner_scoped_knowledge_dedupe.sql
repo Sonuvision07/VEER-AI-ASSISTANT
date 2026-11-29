@@ -33,6 +33,12 @@ BEGIN
   END LOOP;
 END $$;
 
+-- Keep the legacy administrator namespace deduplicated separately. The
+-- application must use the matching partial-index predicate in its upsert.
+CREATE UNIQUE INDEX IF NOT EXISTS veer_knowledge_legacy_content_hash_uidx
+  ON veer_knowledge_items (content_hash)
+  WHERE owner_id IS NULL;
+
 CREATE UNIQUE INDEX IF NOT EXISTS veer_knowledge_owner_content_hash_uidx
   ON veer_knowledge_items (owner_id, content_hash)
   WHERE owner_id IS NOT NULL;
