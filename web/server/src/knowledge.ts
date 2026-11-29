@@ -434,6 +434,83 @@ export async function getKnowledgeQualityReport() {
   };
 }
 
+export async function getOwnerKnowledgeQualityReport(ownerId: string) {
+  const owner = requireOwnerId(ownerId);
+  const sql = await ensureKnowledgeTable();
+  const possibleConflicts = await sql`WITH owned AS (SELECT * FROM veer_knowledge_items WHERE owner_id = ${owner}) SELECT a.id AS first_id, a.title AS first_title, a.content AS first_content,
+      a.source_url AS first_source_url, a.source_name AS first_source_name, a.verification_status AS first_status,
+      b.id AS second_id, b.title AS second_title, b.content AS second_content,
+      b.source_url AS second_source_url, b.source_name AS second_source_name, b.verification_status AS second_status
+    FROM owned a
+    JOIN owned b
+      ON lower(regexp_replace(a.title, '[^a-zA-Z0-9]+', '', 'g')) = lower(regexp_replace(b.title, '[^a-zA-Z0-9]+', '', 'g'))
+      AND a.id < b.id
+      AND a.content_hash <> b.content_hash
+    WHERE length(regexp_replace(a.title, '[^a-zA-Z0-9]+', '', 'g')) >= 8
+    ORDER BY GREATEST(a.created_at, b.created_at) DESC LIMIT 20`;
+  const staleItems = await sql`WITH owned AS (SELECT * FROM veer_knowledge_items WHERE owner_id = ${owner}) SELECT id,title,source_url,source_name,verification_status,created_at
+    FROM owned
+    WHERE created_at < NOW() - INTERVAL '180 days'
+    ORDER BY created_at ASC LIMIT 30`;
+  // Group records with equivalent normalized titles to compare independent source URLs.
+  // Source count is a review signal only; it does not establish truth or source reliability.
+  const sourceComparisons = await sql`WITH owned AS (SELECT * FROM veer_knowledge_items WHERE owner_id = ${owner}) SELECT
+      lower(regexp_replace(title, '[^a-zA-Z0-9]+', '', 'g')) AS normalized_title,
+      MIN(title) AS display_title,
+      COUNT(*)::int AS record_count,
+      COUNT(DISTINCT source_url)::int AS distinct_source_count,
+      COUNT(DISTINCT content_hash)::int AS distinct_content_count,
+      json_agg(json_build_object('id',id,'title',title,'source_url',source_url,'source_name',source_name,
+        'verification_status',verification_status,'created_at',created_at) ORDER BY created_at DESC) AS sources
+    FROM owned
+    WHERE length(regexp_replace(title, '[^a-zA-Z0-9]+', '', 'g')) >= 8
+    GROUP BY lower(regexp_replace(title, '[^a-zA-Z0-9]+', '', 'g'))
+    HAVING COUNT(DISTINCT source_url) >= 2
+    ORDER BY COUNT(DISTINCT source_url) DESC, COUNT(DISTINCT content_hash) DESC
+    LIMIT 30`;
+  const reviewQueue = await sql`WITH owned AS (SELECT * FROM veer_knowledge_items WHERE owner_id = ${owner}) SELECT item.id,item.title,item.source_url,item.source_name,item.verification_status,item.created_at,
+      (SELECT COUNT(DISTINCT related.source_url)::int FROM owned related
+        WHERE lower(regexp_replace(related.title, '[^a-zA-Z0-9]+', '', 'g')) =
+          lower(regexp_replace(item.title, '[^a-zA-Z0-9]+', '', 'g'))) AS distinct_source_count,
+      CASE
+        WHEN item.verification_status = 'unverified' AND item.created_at < NOW() - INTERVAL '180 days' THEN 'high'
+        WHEN item.verification_status = 'unverified' AND
+          (SELECT COUNT(DISTINCT related.source_url) FROM owned related
+            WHERE lower(regexp_replace(related.title, '[^a-zA-Z0-9]+', '', 'g')) =
+              lower(regexp_replace(item.title, '[^a-zA-Z0-9]+', '', 'g'))) >= 3 THEN 'high'
+        WHEN item.created_at < NOW() - INTERVAL '180 days' THEN 'normal'
+        WHEN item.verification_status = 'unverified' THEN 'normal'
+        ELSE 'low'
+      END AS review_priority
+    FROM owned item
+    WHERE item.verification_status = 'unverified' OR item.created_at < NOW() - INTERVAL '180 days'
+    ORDER BY CASE
+      WHEN item.verification_status = 'unverified' AND item.created_at < NOW() - INTERVAL '180 days' THEN 0
+      WHEN item.verification_status = 'unverified' AND
+        (SELECT COUNT(DISTINCT related.source_url) FROM owned related
+          WHERE lower(regexp_replace(related.title, '[^a-zA-Z0-9]+', '', 'g')) =
+            lower(regexp_replace(item.title, '[^a-zA-Z0-9]+', '', 'g'))) >= 3 THEN 1
+      ELSE 2 END, item.created_at ASC
+    LIMIT 40`;
+  const reliabilityRows = await sql`WITH owned AS (SELECT * FROM veer_knowledge_items WHERE owner_id = ${owner}) SELECT item.id,item.title,item.source_url,item.source_name,item.content,
+      item.verification_status,item.created_at,
+      (SELECT COUNT(DISTINCT related.source_url)::int FROM owned related
+        WHERE lower(regexp_replace(related.title, '[^a-zA-Z0-9]+', '', 'g')) =
+          lower(regexp_replace(item.title, '[^a-zA-Z0-9]+', '', 'g'))) AS source_count
+    FROM owned item ORDER BY item.created_at DESC LIMIT 40`;
+  const reliabilityItems = reliabilityRows.map((item: any) => ({
+    id: item.id, title: item.title, source_url: item.source_url, source_name: item.source_name,
+    verification_status: item.verification_status, created_at: item.created_at,
+    ...calculateKnowledgeReliability({ sourceCount: Number(item.source_count), verificationStatus: item.verification_status,
+      createdAt: item.created_at, contentLength: String(item.content || "").length })
+  }));
+  return {
+    possibleConflicts, staleItems, sourceComparisons, reviewQueue, reliabilityItems,
+    policy: "Source counts and review priority are triage hints only. Multiple URLs do not prove independence or correctness; matching titles with different content are not necessarily contradictions. Stale means older than 180 days."
+  };
+}
+
+
 export async function listKnowledgeForReview(limit = 20) {
   const sql = await ensureKnowledgeTable();
   const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
