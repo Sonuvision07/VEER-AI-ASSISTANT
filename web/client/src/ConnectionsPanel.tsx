@@ -232,6 +232,13 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
       if (items.length !== total || first.hasMore !== (items.length < total)) {
         throw new Error("Backup export is incomplete or changed during pagination; no file was created. Retry the export.");
       }
+      const exportedIds = new Set<string>();
+      for (const item of items as any[]) {
+        if (!item || typeof item.id !== "string" || !/^[a-f0-9]{32,64}$/i.test(item.id) || exportedIds.has(item.id.toLowerCase())) {
+          throw new Error("Backup contains a missing or repeated record ID; no file was created.");
+        }
+        exportedIds.add(item.id.toLowerCase());
+      }
       const checksumBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(items)));
       const checksum = Array.from(new Uint8Array(checksumBytes)).map(byte=>byte.toString(16).padStart(2,"0")).join("");
       const duplicateLinkCount = items.filter((item:any)=>item && typeof item==="object" && item.duplicate_of != null).length;
