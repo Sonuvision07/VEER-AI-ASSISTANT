@@ -25,7 +25,7 @@ async function body(req: IncomingMessage) {
     prompt?: string; messages?: Array<{ role: string; content: string }>;
     attachments?: Array<{ mimeType: string; data: string }>;
     preferences?: { style?: string; length?: string; language?: string; beginnerMode?: boolean }; provider?: "gemini"|"groq"|"openrouter"|"openai"|"xai";
-    title?: string; content?: string; sourceUrl?: string; sourceName?: string; webSearch?: boolean;
+    title?: string; content?: string; sourceUrl?: string; sourceName?: string; webSearch?: boolean; knowledgeId?: string; verificationStatus?: "verified"|"rejected";
   };
 }
 const server = createServer(async (req, res) => {
@@ -152,6 +152,10 @@ const server = createServer(async (req, res) => {
     }
     let emittedText = false;
     let completed = false;
+    if (sourceRefs.length) {
+      res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive" });
+      res.write("data: " + JSON.stringify({ sources: sourceRefs }) + "\n\n");
+    }
     for (const candidate of providerOrder) {
       if ((input.attachments || []).length && candidate.id !== "gemini") continue;
       try {
