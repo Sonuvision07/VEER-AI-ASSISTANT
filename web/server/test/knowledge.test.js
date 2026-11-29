@@ -104,3 +104,17 @@ test("knowledge age warning starts after 180 days and ignores invalid dates", ()
   assert.equal(isKnowledgeStale("2026-11-01T00:00:00Z", now), false);
   assert.equal(isKnowledgeStale("not-a-date", now), false);
 });
+
+
+test("shared knowledge access requires the administrator bearer token", () => {
+  const previous = process.env.VEER_CLOUD_API_TOKEN;
+  try {
+    process.env.VEER_CLOUD_API_TOKEN = "test-secret-token";
+    assert.equal(validKnowledgeToken("Bearer test-secret-token"), true);
+    assert.equal(validKnowledgeToken(undefined), false);
+    assert.equal(validKnowledgeToken("Bearer wrong-token"), false);
+  } finally {
+    if (previous === undefined) delete process.env.VEER_CLOUD_API_TOKEN;
+    else process.env.VEER_CLOUD_API_TOKEN = previous;
+  }
+});
