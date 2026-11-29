@@ -46,6 +46,7 @@ test("review endpoint validates record ID, review status and rejects owner overr
     const headers = { authorization: "Bearer " + token };
     for (const body of [
       { knowledge_id: "not-a-uuid", review_status: "verified" },
+      { knowledge_id: "------------------------------------", review_status: "verified" },
       { knowledge_id: "123e4567-e89b-12d3-a456-426614174000", review_status: "approved" },
       { knowledge_id: "123e4567-e89b-12d3-a456-426614174000", review_status: "verified", owner: "attacker" },
     ]) {
