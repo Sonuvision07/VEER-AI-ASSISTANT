@@ -187,3 +187,24 @@ export async function synthesizeResearch(body, { env = process.env, fetchImpl = 
     lastFailure?.status === 429 ? 429 : 502,
   );
 }
+
+
+export async function checkResearchProvider({ env = process.env, fetchImpl = fetch } = {}) {
+  const providers = providerOrder(env);
+  if (!providers.length) throw new ResearchSearchError("No research AI provider is configured", 503);
+  const prompt = "Reply with exactly: VEER_PROVIDER_OK";
+  const failures = [];
+  for (const provider of providers) {
+    try {
+      const response = await requestProvider(provider, prompt, { fetchImpl, env });
+      return { ok: true, provider: provider.name, fallback_used: failures.length > 0 };
+    } catch (error) {
+      failures.push({ provider: provider.name, status: error?.status || 502 });
+    }
+  }
+  const last = failures[failures.length - 1];
+  throw new ResearchSearchError(
+    last?.status === 429 ? "All configured research AI providers are rate limited" : "All configured research AI providers failed connectivity checks",
+    last?.status === 429 ? 429 : 502,
+  );
+}
