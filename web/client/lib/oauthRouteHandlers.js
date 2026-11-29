@@ -132,6 +132,7 @@ export async function handleOAuthCallback(req, res, provider, {
   }
 
   try {
+    sql ||= getDatabase();
     const sessionToken = getSessionToken(req);
     const session = await getUserSession({ sql, sessionToken, now });
     if (!session) return sendJson(res, 401, { ok: false, error: "Sign in again before completing this connection." });
