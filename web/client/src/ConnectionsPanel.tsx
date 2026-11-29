@@ -167,6 +167,50 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
     } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not scan duplicates."); }
     finally { setKnowledgeBusy(false); }
   }
+  async function downloadKnowledgeBackup() {
+    setKnowledgeBusy(true); setKnowledgeMessage("");
+    try {
+      if (!adminToken.trim()) throw new Error("Enter the VEER cloud access token first.");
+      const firstResponse = await fetch("/api/knowledge/backup?offset=0&limit=500", { headers:{"Authorization":"Bearer "+adminToken.trim()}, cache:"no-store" });
+      const first = await firstResponse.json().catch(()=>({}));
+      if (!firstResponse.ok) throw new Error(typeof first.error === "string" ? first.error : "Backup failed ("+firstResponse.status+").");
+      const items = Array.isArray(first.items) ? [...first.items] : [];
+      const total = Number(first.total || 0);
+      for (let offset=items.length; offset<total; offset+=500) {
+        const response = await fetch("/api/knowledge/backup?offset="+offset+"&limit=500", { headers:{"Authorization":"Bearer "+adminToken.trim()}, cache:"no-store" });
+        const page = await response.json().catch(()=>({}));
+        if (!response.ok) throw new Error(typeof page.error === "string" ? page.error : "Backup page failed ("+response.status+").");
+        if (!Array.isArray(page.items) || !page.items.length) throw new Error("Backup stopped early; no file was created.");
+        items.push(...page.items);
+      }
+      const backup = { format:"veer-knowledge-backup", version:1, exportedAt:new Date().toISOString(), total:items.length, items };
+      const blob = new Blob([JSON.stringify(backup,null,2)], {type:"application/json"});
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a"); link.href=objectUrl; link.download="veer-knowledge-backup-"+new Date().toISOString().slice(0,10)+".json";
+      document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(objectUrl);
+      setKnowledgeMessage("Backup file prepared with "+items.length+" knowledge record(s).");
+    } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not create backup."); }
+    finally { setKnowledgeBusy(false); }
+  }
+  async function restoreKnowledgeBackupFile(file:File) {
+    setKnowledgeBusy(true); setKnowledgeMessage("");
+    try {
+      if (!adminToken.trim()) throw new Error("Enter the VEER cloud access token first.");
+      if (file.size > 10*1024*1024) throw new Error("Backup file is larger than 10 MB.");
+      const backup = JSON.parse(await file.text());
+      if (backup?.format !== "veer-knowledge-backup" || backup?.version !== 1 || !Array.isArray(backup.items)) throw new Error("This is not a supported VEER knowledge backup.");
+      let inserted=0, skipped=0, invalid=0;
+      for (let offset=0; offset<backup.items.length; offset+=500) {
+        const response = await fetch("/api/knowledge/restore", { method:"POST", headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"}, body:JSON.stringify({format:backup.format,version:backup.version,items:backup.items.slice(offset,offset+500)}), cache:"no-store" });
+        const result = await response.json().catch(()=>({}));
+        if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "Restore failed ("+response.status+").");
+        inserted += Number(result.inserted||0); skipped += Number(result.skipped||0); invalid += Number(result.invalid||0);
+      }
+      setKnowledgeMessage("Restore complete: "+inserted+" added, "+skipped+" already present, "+invalid+" invalid. Existing records were not changed.");
+      await refreshKnowledge();
+    } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not restore backup."); }
+    finally { setKnowledgeBusy(false); }
+  }
   async function scanContradictions() {
     setKnowledgeBusy(true); setKnowledgeMessage("");
     try {
@@ -343,6 +387,11 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
           <b>Records older than 180 days</b>
           {qualityReport.staleItems.length ? qualityReport.staleItems.map(item=><p key={item.id}>{item.title} · {item.source_name} · saved {new Date(item.created_at).toLocaleDateString()} · last checked {item.last_checked_at ? new Date(item.last_checked_at).toLocaleDateString() : "never"} · next check {item.next_check_at ? new Date(item.next_check_at).toLocaleDateString() : "not scheduled"} <button disabled={knowledgeBusy} onClick={()=>void refreshKnowledgeItem(item.id)}>Recheck sources</button></p>) : <p>No records older than 180 days found.</p>}
         </div>}
+        <div className="knowledge-toolbar">
+          <button disabled={knowledgeBusy} onClick={()=>void downloadKnowledgeBackup()}>{knowledgeBusy?"Working…":"Download full knowledge backup"}</button>
+          <label className="connection-note">Restore from JSON backup <input type="file" accept="application/json,.json" disabled={knowledgeBusy} onChange={event=>{const file=event.target.files?.[0]; if(file) void restoreKnowledgeBackupFile(file); event.currentTarget.value="";}} /></label>
+        </div>
+        <p className="connection-note">Backup is paginated and includes review statuses. Restore is additive: duplicate records are skipped and existing records are never overwritten or deleted. Keep the downloaded JSON file private.</p>
         <div className="knowledge-controls">
           <input aria-label="Search saved knowledge" value={knowledgeQuery} onChange={event=>setKnowledgeQuery(event.target.value)} onKeyDown={event=>{if(event.key==="Enter")void refreshKnowledge();}} placeholder="Search title, content or source…" />
           <select aria-label="Knowledge status filter" value={knowledgeFilter} onChange={event=>setKnowledgeFilter(event.target.value as "all"|"unverified"|"verified"|"rejected")}>
