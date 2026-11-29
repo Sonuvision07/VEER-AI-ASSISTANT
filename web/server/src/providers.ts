@@ -116,3 +116,28 @@ export async function streamCompatibleProvider(
     }
   } finally { reader.releaseLock(); }
 }
+
+export function isRetryableProviderError(error: unknown): boolean {
+  if (!(error instanceof Error) || error.name === "AbortError") return false;
+  const match = error.message.match(/Provider request failed \((\d{3})\)/i);
+  if (match) {
+    const status = Number(match[1]);
+    return status === 408 || status === 429 || status >= 500;
+  }
+  // Fetch network failures are commonly TypeError; do not retry arbitrary application errors.
+  return error instanceof TypeError;
+}
+
+export function providerFallbackOrder(
+  available: ProviderConfig[],
+  preferredId?: ProviderId,
+  allowFallback = true
+): ProviderConfig[] {
+  const first = preferredId
+    ? available.find(item => item.id === preferredId)
+    : selectedProvider(available);
+  if (!first) return [];
+  if (!allowFallback) return [first];
+  // Gemini has a different wire protocol; fallback candidates here must use the compatible adapter.
+  return [first, ...available.filter(item => item.id !== first.id && item.id !== "gemini" && Boolean(item.baseUrl))];
+}
