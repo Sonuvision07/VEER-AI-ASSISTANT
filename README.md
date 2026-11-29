@@ -147,3 +147,8 @@ The Knowledge Manager now lets an administrator explicitly unlink a marked dupli
 ## Step 31 — Persistent restore audit and recovery history
 
 VEER now creates a persistent `veer_knowledge_restore_audits` table when the knowledge schema is initialized. After a restore completes, the client submits the verified backup SHA-256 digest and aggregate item/link outcomes to a protected audit endpoint. The server validates non-negative safe counters and requires inserted + skipped + invalid to equal the imported item count before writing an audit row. A protected history endpoint returns up to 50 recent audit records; the Knowledge Manager can display the latest 10 with timestamp, audit ID, checksum, and item/link totals. If audit persistence fails after import, the UI explicitly warns that restore completed but its audit was not saved. The audit is an operational record, not a transactional guarantee: if a network interruption occurs during multi-batch restore, some earlier batches may already have been committed.
+
+
+## Step 32 — Web CI regression fixes
+
+Fixed the hostname normalizer so the `www.` prefix is removed using a literal-dot match, matching the source-diversity test. Also added the existing duplicate-unlink validator to the server test imports so the unlink regression test can execute instead of failing with an undefined identifier. This step addresses the two failures found in the Web CI test log; rerun status is tracked separately and is not assumed to pass.
