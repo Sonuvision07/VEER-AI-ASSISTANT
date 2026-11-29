@@ -13,7 +13,8 @@ type QualityConflict = { first_id:string; first_title:string; first_content:stri
 type QualitySource = { id:string; title:string; source_url:string; source_name:string; verification_status:string; created_at:string };
 type SourceComparison = { normalized_title:string; display_title:string; record_count:number; distinct_source_count:number; distinct_content_count:number; sources:QualitySource[] };
 type ReviewQueueItem = KnowledgeItem & { review_priority:"high"|"normal"|"low"; distinct_source_count?:number };
-type QualityReport = { possibleConflicts:QualityConflict[]; staleItems:KnowledgeItem[]; sourceComparisons:SourceComparison[]; reviewQueue:ReviewQueueItem[]; policy:string };
+type ReliabilityItem = { id:string; title:string; source_url:string; source_name:string; verification_status:string; created_at:string; score:number; label:string; factors:string[] };
+type QualityReport = { possibleConflicts:QualityConflict[]; staleItems:KnowledgeItem[]; sourceComparisons:SourceComparison[]; reviewQueue:ReviewQueueItem[]; reliabilityItems:ReliabilityItem[]; policy:string };
 const providers: {id:ProviderId;name:string;detail:string;docs:string}[] = [
   { id:"gemini", name:"Google Gemini", detail:"Google AI models and multimodal APIs.", docs:"https://aistudio.google.com/app/apikey" },
   { id:"groq", name:"Groq", detail:"Fast inference for supported open models.", docs:"https://console.groq.com/keys" },
@@ -211,6 +212,13 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
             <small>{group.distinct_source_count} distinct URLs · {group.distinct_content_count} content versions</small>
             {group.sources.map(source=><p key={source.id}>{source.source_name} · {source.verification_status} · <a href={source.source_url} target="_blank" rel="noopener noreferrer">Open source ↗</a></p>)}
           </article>) : <p>No titles with multiple source URLs found.</p>}
+          <b>Knowledge reliability signals (not a truth score)</b>
+          {qualityReport.reliabilityItems?.length ? qualityReport.reliabilityItems.map(item=><article className="knowledge-item" key={item.id}>
+            <div className="knowledge-item-head"><b>{item.title}</b><span>{item.score}/100 · {item.label}</span></div>
+            <small>{item.source_name} · {item.verification_status}</small>
+            <p>{item.factors.join(" · ")}</p>
+            <small>Heuristic metadata only; does not validate factual accuracy or source independence.</small>
+          </article>) : <p>No reliability data available.</p>}
           <b>Prioritized review queue</b>
           {qualityReport.reviewQueue?.length ? qualityReport.reviewQueue.map(item=><p key={item.id}><span className={"knowledge-status status-"+item.review_priority}>{item.review_priority.toUpperCase()} priority</span> {item.title} · {item.source_name} · {item.distinct_source_count ?? 1} source URL(s)</p>) : <p>No items currently need review.</p>}
           <b>Records older than 180 days</b>
