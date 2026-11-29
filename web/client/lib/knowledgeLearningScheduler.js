@@ -1,0 +1,130 @@
+import { randomUUID } from "node:crypto";
+import { getDatabase } from "./cloudTaskStore.js";
+import { ensureKnowledgeSchema } from "./knowledgeStore.js";
+import { verifyKnowledgeClaim } from "./knowledgeVerification.js";
+
+const MAX_BATCH = 50;
+const DEFAULT_BATCH = 10;
+const DEFAULT_REVIEW_DAYS = 30;
+const MAX_REVIEW_DAYS = 365;
+const LEASE_MINUTES = 10;
+
+export class KnowledgeLearningSchedulerError extends Error {
+  constructor(message, status = 400) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function validateOwner(owner) {
+  if (typeof owner !== "string" || !owner.trim() || owner.length > 200) {
+    throw new KnowledgeLearningSchedulerError("Knowledge owner is invalid", 401);
+  }
+}
+
+function boundedInteger(value, fallback, min, max, label) {
+  const selected = value === undefined ? fallback : value;
+  if (!Number.isInteger(selected) || selected < min || selected > max) {
+    throw new KnowledgeLearningSchedulerError(label + " must be from " + min + " to " + max);
+  }
+  return selected;
+}
+
+export async function ensureKnowledgeSchedulerSchema(sql) {
+  await sql`CREATE TABLE IF NOT EXISTS veer_knowledge_review_leases (
+    owner TEXT PRIMARY KEY,
+    lease_token UUID NOT NULL,
+    lease_until TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`;
+}
+
+/**
+ * Reviews only due records for one explicitly supplied owner.
+ * The lease prevents overlapping scheduler invocations for that owner.
+ * Successful reviews are audited by verifyKnowledgeClaim before the next
+ * review_after date is advanced. Saved topic/summary content is never changed.
+ */
+export async function runKnowledgeLearningCycle({
+  owner,
+  evaluateEvidence,
+  search,
+  sql = getDatabase(),
+  limit = DEFAULT_BATCH,
+  reviewDays = DEFAULT_REVIEW_DAYS,
+  now = () => new Date(),
+  verify = verifyKnowledgeClaim,
+} = {}) {
+  validateOwner(owner);
+  const batchSize = boundedInteger(limit, DEFAULT_BATCH, 1, MAX_BATCH, "Review batch limit");
+  const intervalDays = boundedInteger(reviewDays, DEFAULT_REVIEW_DAYS, 1, MAX_REVIEW_DAYS, "Review interval");
+  if (typeof evaluateEvidence !== "function") {
+    return { status: "skipped_missing_evaluator", owner, selected: 0, reviewed: 0, failed: 0, results: [] };
+  }
+
+  await ensureKnowledgeSchema(sql);
+  await ensureKnowledgeSchedulerSchema(sql);
+  const token = randomUUID();
+  const leaseRows = await sql`
+    INSERT INTO veer_knowledge_review_leases (owner, lease_token, lease_until, created_at)
+    VALUES (${owner}, ${token}, NOW() + INTERVAL '10 minutes', NOW())
+    ON CONFLICT (owner) DO UPDATE SET
+      lease_token = EXCLUDED.lease_token,
+      lease_until = EXCLUDED.lease_until,
+      created_at = NOW()
+    WHERE veer_knowledge_review_leases.lease_until <= NOW()
+    RETURNING lease_token
+  `;
+  if (!leaseRows.length) {
+    return { status: "already_running", owner, selected: 0, reviewed: 0, failed: 0, results: [] };
+  }
+
+  const results = [];
+  try {
+    const due = await sql`
+      SELECT knowledge_id, topic, review_after
+      FROM veer_knowledge
+      WHERE owner = ${owner} AND review_after <= ${now().toISOString()}
+      ORDER BY review_after ASC, knowledge_id ASC
+      LIMIT ${batchSize}
+    `;
+    for (const record of due) {
+      try {
+        if (!record?.knowledge_id) throw new Error("Due knowledge record has no ID");
+        const verification = await verify({
+          owner,
+          knowledgeId: record.knowledge_id,
+          evaluateEvidence,
+          ...(typeof search === "function" ? { search } : {}),
+          sql,
+          now,
+        });
+        if (!verification?.verification_id && !verification?.verdict) {
+          throw new Error("Verification did not return a saved audit record");
+        }
+        await sql`
+          UPDATE veer_knowledge
+          SET last_verified_at = ${now().toISOString()},
+              review_after = ${new Date(now().getTime() + intervalDays * 86400000).toISOString()}
+          WHERE owner = ${owner} AND knowledge_id = ${record.knowledge_id}
+        `;
+        results.push({ knowledge_id: record.knowledge_id, status: "reviewed", verdict: verification.verdict });
+      } catch {
+        results.push({ knowledge_id: record?.knowledge_id ?? null, status: "failed" });
+      }
+    }
+    const reviewed = results.filter(item => item.status === "reviewed").length;
+    const failed = results.length - reviewed;
+    return {
+      status: failed ? "completed_with_errors" : "completed",
+      owner,
+      selected: due.length,
+      reviewed,
+      failed,
+      results,
+    };
+  } finally {
+    await sql`DELETE FROM veer_knowledge_review_leases
+      WHERE owner = ${owner} AND lease_token = ${token}`;
+  }
+}
