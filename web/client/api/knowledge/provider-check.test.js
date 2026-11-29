@@ -128,3 +128,42 @@ test("provider check returns sanitized live provider status after authentication
     globalThis.fetch = previous.fetch;
   }
 });
+
+
+test("provider check returns a generic failure without exposing provider credentials or upstream details", async () => {
+  const previous = {
+    token: process.env.VEER_CLOUD_API_TOKEN,
+    gemini: process.env.GEMINI_API_KEY,
+    groq: process.env.GROQ_API_KEY,
+    openrouter: process.env.OPENROUTER_API_KEY,
+    fetch: globalThis.fetch,
+  };
+  process.env.VEER_CLOUD_API_TOKEN = "v".repeat(40);
+  process.env.GEMINI_API_KEY = "gemini-private-test-key";
+  delete process.env.GROQ_API_KEY;
+  delete process.env.OPENROUTER_API_KEY;
+  globalThis.fetch = async () => ({ ok: false, status: 401 });
+  const res = createResponse();
+  try {
+    await handler({
+      method: "POST",
+      headers: { authorization: "Bearer " + "v".repeat(40) },
+    }, res);
+    assert.equal(res.statusCode, 502);
+    const payload = JSON.parse(res.body);
+    assert.equal(payload.ok, false);
+    assert.match(payload.error, /no configured ai provider passed/i);
+    assert.equal(JSON.stringify(payload).includes("gemini-private"), false);
+    assert.equal(JSON.stringify(payload).includes("401"), false);
+  } finally {
+    if (previous.token === undefined) delete process.env.VEER_CLOUD_API_TOKEN;
+    else process.env.VEER_CLOUD_API_TOKEN = previous.token;
+    if (previous.gemini === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = previous.gemini;
+    if (previous.groq === undefined) delete process.env.GROQ_API_KEY;
+    else process.env.GROQ_API_KEY = previous.groq;
+    if (previous.openrouter === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = previous.openrouter;
+    globalThis.fetch = previous.fetch;
+  }
+});
