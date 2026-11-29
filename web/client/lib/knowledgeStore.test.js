@@ -30,8 +30,7 @@ test("rejects uncited, unsafe, oversized and invalid records", () => {
   assert.throws(() => validateKnowledgeRecord({ topic: "topic", summary: "summary", sources: [source], extra: true }), /unsupported fields/);
 });
 
-
-test("retrieval uses OR matching and relevance ranking while keeping owner scoping", async () => {
+test("retrieval ranks human-verified knowledge before items needing review", async () => {
   let statement = "";
   let values = [];
   const sql = async (strings, ...params) => {
@@ -44,7 +43,8 @@ test("retrieval uses OR matching and relevance ranking while keeping owner scopi
   assert.equal(rows.length, 1);
   assert.match(statement, /websearch_to_tsquery/);
   assert.match(statement, /ts_rank_cd/);
-  assert.match(statement, /ORDER BY stale ASC, relevance DESC/);
+  assert.match(statement, /review_status/);
+  assert.match(statement, /ORDER BY CASE WHEN review_status = 'verified' THEN 0 ELSE 1 END ASC,\s*stale ASC, relevance DESC/);
   assert.deepEqual(values, ["AI OR learning", "owner-1", "AI OR learning", 3]);
 });
 
@@ -56,6 +56,41 @@ test("retrieval rejects empty, oversized queries and invalid limits", async () =
   await assert.rejects(retrieveKnowledge("owner-1", "valid", { sql, limit: 6 }), /1 to 5/);
 });
 
+test("schema migration marks legacy records for review and allows null verification time", async () => {
+  const statements = [];
+  const sql = async (strings) => {
+    statements.push(strings.join(" "));
+    return [];
+  };
+  const { ensureKnowledgeSchema } = await import("./knowledgeStore.js");
+  await ensureKnowledgeSchema(sql);
+  assert.ok(statements.some(s => /ADD COLUMN IF NOT EXISTS review_status TEXT NOT NULL DEFAULT 'needs_review'/.test(s)));
+  assert.ok(statements.some(s => /ALTER COLUMN last_verified_at DROP NOT NULL/.test(s)));
+  assert.ok(statements.some(s => /SET last_verified_at = NULL WHERE review_status = 'needs_review'/.test(s)));
+});
+
+test("newly saved AI knowledge is marked needs_review and never stamped verified", async () => {
+  const statements = [];
+  const sql = async (strings, ...params) => {
+    const statement = strings.join("?");
+    statements.push({ statement, params });
+    if (/INSERT INTO veer_knowledge/.test(statement)) {
+      return [{ knowledge_id: "saved-1", review_status: "needs_review", last_verified_at: null }];
+    }
+    return [];
+  };
+  const { saveKnowledge } = await import("./knowledgeStore.js");
+  const result = await saveKnowledge("owner-1", { topic: "AI", summary: "Cited summary", sources: [source] }, {
+    sql, now: () => new Date("2026-11-29T00:00:00.000Z"),
+  });
+  const insert = statements.find(call => /INSERT INTO veer_knowledge/.test(call.statement));
+  assert.ok(insert);
+  assert.match(insert.statement, /last_verified_at, review_after, review_status/);
+  assert.match(insert.statement, /NULL, \?, 'needs_review'/);
+  assert.match(insert.statement, /last_verified_at = NULL/);
+  assert.equal(result.review_status, "needs_review");
+  assert.equal(result.last_verified_at, null);
+});
 
 test("list and delete operations always scope SQL by authenticated owner", async () => {
   const calls = [];
