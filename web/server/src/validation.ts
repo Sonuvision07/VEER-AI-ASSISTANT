@@ -14,5 +14,5 @@ export function validateInput(input: unknown): input is ChatInput {
   return true;
 }
 export function allowedImage(mimeType: string, data: string): boolean {
-  return data.length < 12_000_000 && /^image\/(png|jpeg|webp|gif)$/.test(mimeType);
+  return data.length > 0 && data.length < 12_000_000 && /^image\/(png|jpeg|webp|gif)$/.test(mimeType) && /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(data);
 }
