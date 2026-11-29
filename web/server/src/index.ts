@@ -115,7 +115,7 @@ const server = createServer(async (req, res) => {
       if (input.format !== "veer-knowledge-backup" || ![1,2].includes(input.version) || !Array.isArray(input.items)) {
         json(res, 400, { error: "Unsupported backup format. Provide a VEER knowledge backup (version 1 or 2)." }); return;
       }
-      const result = verifyKnowledgeBackupChecksum(input.items, input.checksum);
+      const result = verifyKnowledgeBackupChecksum(input.items, input.checksum, input.manifest);
       json(res, 200, result); return;
     } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : "Backup integrity verification failed." }); return; }
   }
