@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate } from "../dist/knowledge.js";
+import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, refreshRetryDelayMinutes } from "../dist/knowledge.js";
 
 test("knowledge saving rejects unsafe source protocols before database access", async () => {
   await assert.rejects(
@@ -228,4 +228,13 @@ test("duplicate detector never deletes or mutates input records", () => {
   const before = JSON.stringify(items);
   findKnowledgeDuplicateCandidates(items);
   assert.equal(JSON.stringify(items), before);
+});
+
+
+test("knowledge source monitoring retry delay uses bounded exponential backoff", () => {
+  assert.equal(refreshRetryDelayMinutes(1), 15);
+  assert.equal(refreshRetryDelayMinutes(2), 30);
+  assert.equal(refreshRetryDelayMinutes(4), 120);
+  assert.equal(refreshRetryDelayMinutes(99), 1440);
+  assert.equal(refreshRetryDelayMinutes(0), 15);
 });
