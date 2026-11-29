@@ -165,7 +165,7 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
         <ul>{credentials.map(item=><li key={item.provider}>{providers.find(p=>p.id===item.provider)?.name || item.provider} · saved {new Date(item.updatedAt).toLocaleString()}</li>)}</ul>
         <button onClick={()=>{setAdminToken("");setApiKey("");setCredentials([]);setVaultReady(false);setVaultMessage("Vault locked. Token cleared from page memory.");}}>Lock vault</button>
       </>}
-      {vaultReady && <>
+      {adminToken.trim() && <>
         <div className="connection-group-title">KNOWLEDGE MANAGER</div>
         <p className="connection-note">Review source-backed notes before VEER treats them as human-reviewed. Approval is not a guarantee that a claim is true.</p>
         <div className="knowledge-toolbar">
