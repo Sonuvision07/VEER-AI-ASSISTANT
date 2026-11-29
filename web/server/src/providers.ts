@@ -210,7 +210,7 @@ export async function runWithProviderTimeout<T>(
 }
 
 
-type CircuitRecord = { failures: number; openedAt: number | null; lastFailureAt: number | null; lastSuccessAt: number | null };
+type CircuitRecord = { failures: number; openedAt: number | null; lastFailureAt: number | null; lastSuccessAt: number | null; halfOpenInFlight: boolean };
 const providerCircuits = new Map<ProviderId, CircuitRecord>();
 const CIRCUIT_FAILURE_THRESHOLD = 3;
 const CIRCUIT_COOLDOWN_MS = 30_000;
@@ -218,7 +218,7 @@ const CIRCUIT_COOLDOWN_MS = 30_000;
 function circuitRecord(id: ProviderId): CircuitRecord {
   let record = providerCircuits.get(id);
   if (!record) {
-    record = { failures: 0, openedAt: null, lastFailureAt: null, lastSuccessAt: null };
+    record = { failures: 0, openedAt: null, lastFailureAt: null, lastSuccessAt: null, halfOpenInFlight: false };
     providerCircuits.set(id, record);
   }
   return record;
@@ -231,7 +231,7 @@ export function providerCircuitStatus(id: ProviderId, now = Date.now()) {
   const remainingMs = open ? Math.max(0, CIRCUIT_COOLDOWN_MS - (now - record.openedAt!)) : 0;
   return {
     provider: id,
-    state: open ? "open" as const : record.failures >= CIRCUIT_FAILURE_THRESHOLD ? "half_open" as const : "closed" as const,
+    state: open ? "open" as const : record.failures >= CIRCUIT_FAILURE_THRESHOLD ? "half_open" as const : "closed" as const,\n    halfOpenInFlight: record.halfOpenInFlight,
     consecutiveFailures: record.failures,
     remainingMs,
     lastFailureAt: record.lastFailureAt,
