@@ -1,53 +1,21 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { authenticate, getDatabase, sendJson, setCors, CloudTaskError } from "../../lib/cloudTaskStore.js";
-
 const PROVIDERS = new Set(["gemini","groq","openrouter","openai","xai"]);
-function vaultKey() {
-  const raw = process.env.VEER_CREDENTIAL_ENCRYPTION_KEY || "";
-  if (!/^[a-fA-F0-9]{64}$/.test(raw)) throw new CloudTaskError("Credential vault encryption key must be 32 bytes encoded as 64 hex characters",503);
-  return Buffer.from(raw,"hex");
-}
-function encrypt(value) {
-  const iv=randomBytes(12), cipher=createCipheriv("aes-256-gcm",vaultKey(),iv);
-  const encrypted=Buffer.concat([cipher.update(value,"utf8"),cipher.final()]);
-  return {iv:iv.toString("hex"),tag:cipher.getAuthTag().toString("hex"),data:encrypted.toString("hex")};
-}
-function decrypt(row) {
-  const decipher=createDecipheriv("aes-256-gcm",vaultKey(),Buffer.from(row.iv,"hex"));
-  decipher.setAuthTag(Buffer.from(row.tag,"hex"));
-  return Buffer.concat([decipher.update(Buffer.from(row.data,"hex")),decipher.final()]).toString("utf8");
-}
-async function schema(sql) {
-  await sql`CREATE TABLE IF NOT EXISTS veer_provider_credentials (
-    owner TEXT NOT NULL, provider TEXT NOT NULL, encrypted_data TEXT NOT NULL,
-    iv TEXT NOT NULL, auth_tag TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    PRIMARY KEY(owner,provider)
-  )`;
-}
-export default async function handler(req,res) {
-  setCors(req,res); res.setHeader("Access-Control-Allow-Methods","GET,POST,DELETE,OPTIONS");
-  res.setHeader("Cache-Control","no-store");
-  if(req.method==="OPTIONS"){res.statusCode=204;return res.end();}
-  try {
-    const owner=authenticate(req),sql=getDatabase(); await schema(sql);
-    if(req.method==="GET") {
-      const rows=await sql`SELECT provider,updated_at FROM veer_provider_credentials WHERE owner=${owner} ORDER BY provider`;
-      return sendJson(res,200,{ok:true,credentials:rows.map(r=>({provider:r.provider,updatedAt:new Date(r.updated_at).toISOString()}))});
-    }
-    if(req.method==="POST" || req.method==="DELETE") {
-      let body=req.body;if(typeof body==="string"){try{body=JSON.parse(body)}catch{return sendJson(res,400,{error:"Invalid JSON"})}}
-      if(!body||typeof body!=="object"||!PROVIDERS.has(body.provider))return sendJson(res,400,{error:"Invalid provider"});
-      if(req.method==="DELETE") {
-        await sql`DELETE FROM veer_provider_credentials WHERE owner=${owner} AND provider=${body.provider}`;
-        return sendJson(res,200,{ok:true,deleted:true});
-      }
-      if(typeof body.apiKey!=="string"||body.apiKey.trim().length<8||body.apiKey.length>4096)return sendJson(res,400,{error:"API key length is invalid"});
-      const enc=encrypt(body.apiKey.trim());
-      await sql`INSERT INTO veer_provider_credentials(owner,provider,encrypted_data,iv,auth_tag,updated_at)
-        VALUES(${owner},${body.provider},${enc.data},${enc.iv},${enc.tag},NOW())
-        ON CONFLICT(owner,provider) DO UPDATE SET encrypted_data=EXCLUDED.encrypted_data,iv=EXCLUDED.iv,auth_tag=EXCLUDED.auth_tag,updated_at=NOW()`;
-      return sendJson(res,200,{ok:true,saved:true,provider:body.provider});
-    }
-    res.setHeader("Allow","GET,POST,DELETE,OPTIONS");return sendJson(res,405,{error:"Method not allowed"});
-  }catch(e){const status=Number.isInteger(e?.status)?e.status:500;return sendJson(res,status,{error:status===500?"Credential vault request failed":e.message});}
+const URLS={groq:"https://api.groq.com/openai/v1/models",openrouter:"https://openrouter.ai/api/v1/models",openai:"https://api.openai.com/v1/models",xai:"https://api.x.ai/v1/models"};
+function vaultKey(){const raw=process.env.VEER_CREDENTIAL_ENCRYPTION_KEY||"";if(!/^[a-fA-F0-9]{64}$/.test(raw))throw new CloudTaskError("Vault encryption key must be 64 hex characters",503);return Buffer.from(raw,"hex");}
+function encrypt(value){const iv=randomBytes(12),cipher=createCipheriv("aes-256-gcm",vaultKey(),iv);const data=Buffer.concat([cipher.update(value,"utf8"),cipher.final()]);return{iv:iv.toString("hex"),tag:cipher.getAuthTag().toString("hex"),data:data.toString("hex")};}
+function decrypt(row){const d=createDecipheriv("aes-256-gcm",vaultKey(),Buffer.from(row.iv,"hex"));d.setAuthTag(Buffer.from(row.auth_tag,"hex"));return Buffer.concat([d.update(Buffer.from(row.encrypted_data,"hex")),d.final()]).toString("utf8");}
+async function schema(sql){await sql`CREATE TABLE IF NOT EXISTS veer_provider_credentials(owner TEXT NOT NULL,provider TEXT NOT NULL,encrypted_data TEXT NOT NULL,iv TEXT NOT NULL,auth_tag TEXT NOT NULL,updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),PRIMARY KEY(owner,provider))`;}
+async function testKey(provider,key){let url,headers={"Authorization":"Bearer "+key};if(provider==="gemini"){url="https://generativelanguage.googleapis.com/v1beta/models?key="+encodeURIComponent(key);headers={};}else url=URLS[provider];const response=await fetch(url,{headers,signal:AbortSignal.timeout(12000)});if(!response.ok)return{ok:false,status:response.status,message:response.status===401||response.status===403?"Authentication rejected. Check the key and account permissions.":response.status===429?"Provider rate limit or quota reached.":"Provider returned HTTP "+response.status};return{ok:true,message:"Provider API key accepted (models endpoint)."};}
+export default async function handler(req,res){
+ setCors(req,res);res.setHeader("Access-Control-Allow-Methods","GET,POST,DELETE,OPTIONS");res.setHeader("Cache-Control","no-store");
+ if(req.method==="OPTIONS"){res.statusCode=204;return res.end();}
+ try{const owner=authenticate(req),sql=getDatabase();await schema(sql);
+ if(req.method==="GET"){const rows=await sql`SELECT provider,updated_at FROM veer_provider_credentials WHERE owner=${owner} ORDER BY provider`;return sendJson(res,200,{ok:true,credentials:rows.map(r=>({provider:r.provider,updatedAt:new Date(r.updated_at).toISOString()}))});}
+ if(req.method==="POST"||req.method==="DELETE"){let b=req.body;if(typeof b==="string"){try{b=JSON.parse(b)}catch{return sendJson(res,400,{error:"Invalid JSON"})}}if(!b||typeof b!=="object"||!PROVIDERS.has(b.provider))return sendJson(res,400,{error:"Invalid provider"});
+ if(req.method==="DELETE"){await sql`DELETE FROM veer_provider_credentials WHERE owner=${owner} AND provider=${b.provider}`;return sendJson(res,200,{ok:true,deleted:true});}
+ if(b.action==="test"){const rows=await sql`SELECT encrypted_data,iv,auth_tag FROM veer_provider_credentials WHERE owner=${owner} AND provider=${b.provider} LIMIT 1`;if(!rows.length)return sendJson(res,404,{ok:false,error:"No saved key for this provider"});try{return sendJson(res,200,{ok:true,provider:b.provider,test:await testKey(b.provider,decrypt(rows[0]))});}catch(e){return sendJson(res,502,{ok:false,error:e instanceof Error?e.message:"Provider test failed"});}}
+ if(typeof b.apiKey!=="string"||b.apiKey.trim().length<8||b.apiKey.length>4096)return sendJson(res,400,{error:"API key length invalid"});const enc=encrypt(b.apiKey.trim());await sql`INSERT INTO veer_provider_credentials(owner,provider,encrypted_data,iv,auth_tag,updated_at) VALUES(${owner},${b.provider},${enc.data},${enc.iv},${enc.tag},NOW()) ON CONFLICT(owner,provider) DO UPDATE SET encrypted_data=EXCLUDED.encrypted_data,iv=EXCLUDED.iv,auth_tag=EXCLUDED.auth_tag,updated_at=NOW()`;return sendJson(res,200,{ok:true,saved:true,provider:b.provider});}
+ res.setHeader("Allow","GET,POST,DELETE,OPTIONS");return sendJson(res,405,{error:"Method not allowed"});
+ }catch(e){const status=Number.isInteger(e?.status)?e.status:500;return sendJson(res,status,{error:status===500?"Vault request failed":e.message});}
 }
