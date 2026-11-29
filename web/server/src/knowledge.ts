@@ -68,7 +68,7 @@ export async function searchKnowledge(query: string, options: { includeUnverifie
       tags, status, created_at AS "createdAt", updated_at AS "updatedAt"
     FROM veer_knowledge
     WHERE owner_id = ${ownerId()}
-      AND (${includeUnverified} OR status = 'verified')
+      AND (status = 'verified' OR (${includeUnverified} AND status = 'unverified'))
       AND (to_tsvector('simple', title || ' ' || content || ' ' || array_to_string(tags, ' '))
            @@ plainto_tsquery('simple', ${term})
         OR title ILIKE ${'%' + term + '%'}
