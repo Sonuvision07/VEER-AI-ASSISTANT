@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, validateKnowledgeBackupItem, normalizeKnowledgeContent, knowledgeContentHash, previewKnowledgeBackupItems, verifyKnowledgeBackupChecksum, isValidKnowledgeDuplicateLink } from "../dist/knowledge.js";
+import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, validateKnowledgeBackupItem, normalizeKnowledgeContent, knowledgeContentHash, previewKnowledgeBackupItems, verifyKnowledgeBackupChecksum, isValidKnowledgeDuplicateLink, prepareKnowledgeBackupRestore } from "../dist/knowledge.js";
 
 test("backup checksum verification accepts intact payloads and reports record validity", () => {
   const items = [{
@@ -390,4 +390,22 @@ test("server rejects altered backups and malformed checksum metadata", () => {
   assert.throws(() => verifyKnowledgeBackupChecksum(items, {algorithm:"SHA-256",value:"xyz"}), /Unsupported/);
   assert.throws(() => verifyKnowledgeBackupChecksum("not-an-array", {algorithm:"SHA-256",value:checksum}), /at most 10,000/);
   assert.throws(() => verifyKnowledgeBackupChecksum(Array(10001).fill({}), {algorithm:"SHA-256",value:checksum}), /at most 10,000/);
+});
+
+
+test("backup restore preparation removes repeated content hashes before database writes", () => {
+  const valid = { title:"A useful source", content:"This is a sufficiently long source record for safe backup and restoration.", source_url:"https://example.com/article", source_name:"Example", verification_status:"verified", created_at:"2026-11-01T10:00:00.000Z" };
+  const sameContentDifferentFormatting = { ...valid, title:" A useful source ", content:" This is a sufficiently long source record for safe backup and restoration. " };
+  const prepared = prepareKnowledgeBackupRestore([valid, sameContentDifferentFormatting, { ...valid, source_url:"javascript:alert(1)" }]);
+  assert.equal(prepared.validItems.length, 1);
+  assert.equal(prepared.duplicateInFile, 1);
+  assert.equal(prepared.invalid, 1);
+  assert.throws(() => prepareKnowledgeBackupRestore(Array(501).fill(valid)), /at most 500/);
+});
+
+test("backup restore preparation treats different source URLs as distinct records", () => {
+  const base = { title:"A useful source", content:"This is a sufficiently long source record for safe backup and restoration.", source_name:"Example", verification_status:"verified", created_at:"2026-11-01T10:00:00.000Z" };
+  const prepared = prepareKnowledgeBackupRestore([{...base,source_url:"https://example.com/a"},{...base,source_url:"https://example.com/b"}]);
+  assert.equal(prepared.validItems.length, 2);
+  assert.equal(prepared.duplicateInFile, 0);
 });
