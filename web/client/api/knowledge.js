@@ -1,0 +1,49 @@
+import { getDatabase, sendJson, setCors } from "../lib/cloudTaskStore.js";
+import { authenticateKnowledgeReview, parseKnowledgeId, parseKnowledgeLimit, parseKnowledgeStatus } from "../lib/knowledgeReview.js";
+
+export const config = { api: { bodyParser: { sizeLimit: "8kb" } } };
+function parseBody(body) {
+  if (typeof body === "string") { try { body = JSON.parse(body); } catch { return null; } }
+  return body && typeof body === "object" && !Array.isArray(body) ? body : null;
+}
+export default async function handler(req, res) {
+  setCors(req, res);
+  res.setHeader("Access-Control-Allow-Methods", "GET, PATCH, DELETE, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  if (req.method === "OPTIONS") { res.statusCode = 204; return res.end(); }
+  if (!["GET", "PATCH", "DELETE"].includes(req.method)) {
+    res.setHeader("Allow", "GET, PATCH, DELETE, OPTIONS");
+    return sendJson(res, 405, { ok: false, error: "Method not allowed" });
+  }
+  if (!authenticateKnowledgeReview(req.headers?.authorization, process.env.VEER_KNOWLEDGE_REVIEW_TOKEN)) {
+    return sendJson(res, 401, { ok: false, error: "Knowledge review access token is missing or invalid." });
+  }
+  try {
+    const sql = getDatabase(), owner = process.env.VEER_CLOUD_OWNER_ID || "primary";
+    if (req.method === "GET") {
+      const status = req.query?.status === undefined ? null : parseKnowledgeStatus(req.query.status);
+      if (req.query?.status !== undefined && !status) return sendJson(res, 400, { ok: false, error: "Invalid knowledge status." });
+      const limit = parseKnowledgeLimit(req.query?.limit);
+      if (!limit) return sendJson(res, 400, { ok: false, error: "Limit must be between 1 and 100." });
+      const rows = status
+        ? await sql`SELECT id::text, title, content, source_type, source_ref, tags, status, created_at, updated_at FROM veer_knowledge WHERE owner_id=${owner} AND status=${status} ORDER BY updated_at DESC LIMIT ${limit}`
+        : await sql`SELECT id::text, title, content, source_type, source_ref, tags, status, created_at, updated_at FROM veer_knowledge WHERE owner_id=${owner} ORDER BY updated_at DESC LIMIT ${limit}`;
+      return sendJson(res, 200, { ok: true, items: rows });
+    }
+    const body = parseBody(req.body);
+    const id = parseKnowledgeId(String(body?.id ?? req.query?.id ?? ""));
+    if (!id) return sendJson(res, 400, { ok: false, error: "A valid knowledge item ID is required." });
+    if (req.method === "PATCH") {
+      const status = parseKnowledgeStatus(body?.status);
+      if (!status) return sendJson(res, 400, { ok: false, error: "Status must be unverified, verified, or rejected." });
+      const rows = await sql`UPDATE veer_knowledge SET status=${status}, updated_at=NOW() WHERE id=${id}::bigint AND owner_id=${owner} RETURNING id::text, title, status, updated_at`;
+      if (!rows.length) return sendJson(res, 404, { ok: false, error: "Knowledge item not found." });
+      return sendJson(res, 200, { ok: true, item: rows[0] });
+    }
+    const rows = await sql`DELETE FROM veer_knowledge WHERE id=${id}::bigint AND owner_id=${owner} RETURNING id::text`;
+    if (!rows.length) return sendJson(res, 404, { ok: false, error: "Knowledge item not found." });
+    return sendJson(res, 200, { ok: true, deleted: id });
+  } catch {
+    return sendJson(res, 500, { ok: false, error: "Knowledge review service is temporarily unavailable." });
+  }
+}
