@@ -6,7 +6,7 @@ export function validateInput(input: unknown): input is ChatInput {
   if (x.messages.some(m => !m || typeof m.content !== "string" || !(m.role === "user" || m.role === "assistant"))) return false;
   if (x.provider !== undefined && !["gemini","groq","openrouter","openai","xai"].includes(x.provider)) return false;
   if (x.webSearch !== undefined && typeof x.webSearch !== "boolean") return false;
-  if (x.attachments !== undefined && (!Array.isArray(x.attachments) || x.attachments.some(a => !a || typeof a.data !== "string" || typeof a.mimeType !== "string"))) return false;
+  if (x.attachments !== undefined && (!Array.isArray(x.attachments) || x.attachments.length > 4 || x.attachments.some(a => !a || typeof a.data !== "string" || typeof a.mimeType !== "string" || !allowedImage(a.mimeType, a.data)))) return false;
   if (x.preferences !== undefined) {
     const p = x.preferences;
     if (!p || typeof p !== "object" || (p.style !== undefined && !["normal", "friendly", "professional"].includes(p.style)) || (p.length !== undefined && !["short", "balanced", "detailed"].includes(p.length)) || (p.language !== undefined && !["auto", "hindi", "hinglish", "english"].includes(p.language)) || (p.beginnerMode !== undefined && typeof p.beginnerMode !== "boolean")) return false;
