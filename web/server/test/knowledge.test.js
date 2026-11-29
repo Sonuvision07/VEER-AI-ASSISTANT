@@ -561,9 +561,11 @@ test("restore progress summary ignores checkpoints without valid batch digests o
 test("restore audit history distinguishes verified, mismatched, and legacy records", () => {
   const digest = "e".repeat(64);
   const audit = {
+    id:"audit-step47", checksum:"d".repeat(64), item_count:4,
     item_batch_count: 1, link_batch_count: 1, inserted: 2, skipped: 2, invalid: 0,
-    links_restored: 3, links_skipped: 1
+    links_restored: 3, links_skipped: 1, links_invalid: 0
   };
+  audit.audit_digest = buildKnowledgeRestoreAuditDigest(audit);
   const checkpoints = [
     {batch_kind:"items",batch_index:0,batch_checksum:digest,inserted:2,skipped:2,invalid:0,linked:0},
     {batch_kind:"links",batch_index:0,batch_checksum:digest,inserted:0,skipped:1,invalid:0,linked:3}
