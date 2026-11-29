@@ -27,7 +27,11 @@ export async function completeOAuthConnection({
     return { ok: false, error: "invalid_callback_parameters" };
   }
 
-  let redirectUri;\n  try { redirectUri = getOAuthRedirectUri(provider, env); }\n  catch { return { ok: false, error: "oauth_redirect_not_configured" }; }\n\n  const transaction = await consumeOAuthTransaction({
+  let redirectUri;
+  try { redirectUri = getOAuthRedirectUri(provider, env); }
+  catch { return { ok: false, error: "oauth_redirect_not_configured" }; }
+
+  const transaction = await consumeOAuthTransaction({
     sql,
     state,
     ownerId: authenticatedOwnerId,
@@ -44,7 +48,7 @@ export async function completeOAuthConnection({
     const tokens = await adapter.exchangeCode({ code, redirectUri, codeVerifier: transaction.codeVerifier });
     const identity = await adapter.fetchVerifiedIdentity({ accessToken: tokens.accessToken });
     if (identity.provider !== provider || typeof identity.subject !== "string" ||
-        typeof identity.ownerId !== "string") {
+        identity.ownerId !== provider + ":" + identity.subject) {
       return { ok: false, error: "oauth_provider_identity_invalid" };
     }
     const connection = await saveOAuthConnection({
