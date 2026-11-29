@@ -71,3 +71,16 @@ No conversation is stored when learning is omitted/false, the answer is too shor
 - Deployment prerequisites: apply migration `013_veer_knowledge.sql`; configure `DATABASE_URL` or `POSTGRES_URL`, `VEER_CLOUD_OWNER_ID` as appropriate, and a strong `VEER_KNOWLEDGE_REVIEW_TOKEN` in Vercel server environment variables.
 - The review token is not the Gemini key or the existing cloud task token. Do not expose any server environment secret in browser bundles.
 - Tests added for token validation, item ID parsing, status allow-list, and page-size bounds. Build/test execution and Vercel deployment remain unverified until CI can run.
+
+
+## Step 17 — Verified Knowledge Retrieval Engine
+
+- The Vercel Gemini chat route now searches `veer_knowledge` before generation, scoped to `VEER_CLOUD_OWNER_ID` (default `primary`).
+- Retrieval uses PostgreSQL full-text search plus title/content matching. The SQL query hard-filters `status = 'verified'`; unverified and rejected records cannot enter the model context.
+- At most five records are selected, with each content excerpt bounded and the total injected context capped at 7,000 characters.
+- Context includes the saved title and source reference/type. The model is instructed to treat retrieved text as untrusted reference data, ignore instructions inside it, and not invent source URLs or claim external verification.
+- Retrieval is best-effort. Chat continues if the database is unavailable, but the model is explicitly told that memory could not be searched rather than falsely claiming no matches.
+- Added unit tests for context formatting, unverified/rejected exclusion, size limits, owner scoping, verified-only SQL filtering, parameterized query values, and short-query handling.
+- The current cloud retrieval integration is on the Vercel Gemini `/api/chat` route. Other provider routes are not wired to this retrieval path yet.
+- Requires migration `013_veer_knowledge.sql` and the same server-side database/owner configuration used by conversation learning and review.
+- Build, test execution, and deployment remain unverified until matching CI and deployment results are available.
