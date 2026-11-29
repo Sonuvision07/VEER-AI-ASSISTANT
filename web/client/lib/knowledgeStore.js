@@ -75,10 +75,16 @@ export async function ensureKnowledgeSchema(sql) {
     content_hash CHAR(64) NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    last_verified_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_verified_at TIMESTAMPTZ,
     review_after TIMESTAMPTZ NOT NULL,
+    review_status TEXT NOT NULL DEFAULT 'needs_review',
     UNIQUE(owner, content_hash)
   )`;
+  // Migrate existing installations safely. Search snippets and AI synthesis are
+  // evidence, not human verification; old records therefore require review too.
+  await sql`ALTER TABLE veer_knowledge ADD COLUMN IF NOT EXISTS review_status TEXT NOT NULL DEFAULT 'needs_review'`;
+  await sql`ALTER TABLE veer_knowledge ALTER COLUMN last_verified_at DROP NOT NULL`;
+  await sql`UPDATE veer_knowledge SET last_verified_at = NULL WHERE review_status = 'needs_review'`;
   await sql`CREATE INDEX IF NOT EXISTS veer_knowledge_owner_updated_idx ON veer_knowledge(owner, updated_at DESC)`;
   await sql`CREATE INDEX IF NOT EXISTS veer_knowledge_search_idx ON veer_knowledge USING GIN (to_tsvector('simple', topic || ' ' || summary))`;
 }
@@ -92,15 +98,16 @@ export async function saveKnowledge(owner, body, { sql = getDatabase(), now = ()
   const reviewAfter = new Date(now().getTime() + record.reviewDays * 24 * 60 * 60 * 1000).toISOString();
   const rows = await sql`
     INSERT INTO veer_knowledge
-      (owner, topic, summary, sources, confidence, content_hash, created_at, updated_at, last_verified_at, review_after)
+      (owner, topic, summary, sources, confidence, content_hash, created_at, updated_at, last_verified_at, review_after, review_status)
     VALUES
       (${owner}, ${record.topic}, ${record.summary}, ${JSON.stringify(record.sources)}::jsonb,
-       ${record.confidence}, ${record.contentHash}, NOW(), NOW(), NOW(), ${reviewAfter})
+       ${record.confidence}, ${record.contentHash}, NOW(), NOW(), NULL, ${reviewAfter}, 'needs_review')
     ON CONFLICT (owner, content_hash) DO UPDATE SET
       topic = EXCLUDED.topic, summary = EXCLUDED.summary, sources = EXCLUDED.sources,
-      confidence = EXCLUDED.confidence, updated_at = NOW(), last_verified_at = NOW(),
-      review_after = EXCLUDED.review_after
-    RETURNING knowledge_id, topic, summary, sources, confidence, created_at, updated_at, last_verified_at, review_after
+      confidence = EXCLUDED.confidence, updated_at = NOW(), last_verified_at = NULL,
+      review_after = EXCLUDED.review_after, review_status = 'needs_review'
+    RETURNING knowledge_id, topic, summary, sources, confidence, created_at, updated_at,
+              last_verified_at, review_after, review_status
   `;
   return rows[0] || null;
 }
@@ -119,7 +126,7 @@ export async function retrieveKnowledge(owner, query, { sql = getDatabase(), lim
   const searchQuery = query.trim().replace(/\s+/g, " OR ");
   const rows = await sql`
     SELECT knowledge_id, topic, summary, sources, confidence, created_at, updated_at,
-           last_verified_at, review_after, (review_after <= NOW()) AS stale,
+           last_verified_at, review_after, review_status, (review_after <= NOW()) AS stale,
            ts_rank_cd(
              to_tsvector('simple', topic || ' ' || summary),
              websearch_to_tsquery('simple', ${searchQuery})
@@ -128,7 +135,8 @@ export async function retrieveKnowledge(owner, query, { sql = getDatabase(), lim
     WHERE owner = ${owner}
       AND to_tsvector('simple', topic || ' ' || summary)
           @@ websearch_to_tsquery('simple', ${searchQuery})
-    ORDER BY stale ASC, relevance DESC, confidence DESC, updated_at DESC
+    ORDER BY CASE WHEN review_status = 'verified' THEN 0 ELSE 1 END ASC,
+             stale ASC, relevance DESC, confidence DESC, updated_at DESC
     LIMIT ${limit}
   `;
   return rows;
@@ -151,6 +159,6 @@ export async function listKnowledge(owner, { sql = getDatabase(), limit = 20 } =
   if (!Number.isInteger(limit) || limit < 1 || limit > 20) throw new KnowledgeStoreError("Knowledge list limit must be from 1 to 20");
   await ensureKnowledgeSchema(sql);
   return sql`SELECT knowledge_id, topic, summary, sources, confidence, created_at, updated_at,
-      last_verified_at, review_after, (review_after <= NOW()) AS stale
+      last_verified_at, review_after, review_status, (review_after <= NOW()) AS stale
     FROM veer_knowledge WHERE owner=${owner} ORDER BY updated_at DESC LIMIT ${limit}`;
 }
