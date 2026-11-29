@@ -1,0 +1,99 @@
+import { createHash } from "node:crypto";
+import { neon } from "@neondatabase/serverless";
+
+export type WebSearchResult = { title: string; url: string; snippet: string; source: "DuckDuckGo" };
+
+function decodeHtml(value: string): string {
+  return value.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'")
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ")
+    .replace(/&#(\d+);/g, (_match, code: string) => String.fromCodePoint(Number(code)))
+    .replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+}
+
+export async function searchWeb(query: string, signal?: AbortSignal): Promise<WebSearchResult[]> {
+  const normalized = query.trim().slice(0, 300);
+  if (normalized.length < 2) throw new Error("Search query must contain at least 2 characters.");
+  const response = await fetch("https://html.duckduckgo.com/html/?q=" + encodeURIComponent(normalized), {
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; VEER-Assistant/1.0)" },
+    signal: signal || AbortSignal.timeout(12000)
+  });
+  if (!response.ok) throw new Error("Web search is temporarily unavailable (" + response.status + ").");
+  const html = await response.text();
+  const results: WebSearchResult[] = [];
+  const blocks = html.match(/<div class="result[^"]*"[\s\S]*?<\/div>\s*<\/div>/g) || [];
+  for (const block of blocks) {
+    const link = block.match(/<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
+    const snippet = block.match(/<a[^>]*class="result__snippet"[^>]*>([\s\S]*?)<\/a>|<div[^>]*class="result__snippet"[^>]*>([\s\S]*?)<\/div>/i);
+    if (!link) continue;
+    let url = link[1].replace(/&amp;/g, "&");
+    try {
+      const parsed = new URL(url, "https://duckduckgo.com");
+      const redirected = parsed.searchParams.get("uddg");
+      url = redirected ? decodeURIComponent(redirected) : parsed.toString();
+      const safe = new URL(url);
+      if (safe.protocol !== "https:" && safe.protocol !== "http:") continue;
+    } catch { continue; }
+    const title = decodeHtml(link[2]);
+    const summary = decodeHtml(snippet?.[1] || snippet?.[2] || "");
+    if (title && url && !results.some(item => item.url === url)) {
+      results.push({ title, url, snippet: summary, source: "DuckDuckGo" });
+    }
+    if (results.length >= 8) break;
+  }
+  return results;
+}
+
+function database() {
+  const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  if (!url) throw new Error("Knowledge storage is not configured. Set DATABASE_URL on the server.");
+  return neon(url);
+}
+
+async function ensureKnowledgeTable() {
+  const sql = database();
+  await sql`CREATE TABLE IF NOT EXISTS veer_knowledge_items (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    content TEXT NOT NULL,
+    source_url TEXT NOT NULL,
+    source_name TEXT NOT NULL,
+    content_hash TEXT NOT NULL UNIQUE,
+    verification_status TEXT NOT NULL DEFAULT 'unverified',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`;
+  return sql;
+}
+
+export async function saveKnowledgeItem(input: { title: string; content: string; sourceUrl: string; sourceName: string }) {
+  const title = input.title.trim().slice(0, 300);
+  const content = input.content.trim().slice(0, 12000);
+  const sourceName = input.sourceName.trim().slice(0, 120);
+  const source = new URL(input.sourceUrl);
+  if (!["https:", "http:"].includes(source.protocol)) throw new Error("Only HTTP(S) source URLs are accepted.");
+  if (title.length < 2 || content.length < 20 || !sourceName) throw new Error("A title, source name, and at least 20 characters of source content are required.");
+  const hash = createHash("sha256").update([title, content, source.toString()].join("\n")).digest("hex");
+  const id = hash.slice(0, 32);
+  const sql = await ensureKnowledgeTable();
+  const rows = await sql`INSERT INTO veer_knowledge_items (id,title,content,source_url,source_name,content_hash,verification_status)
+    VALUES (${id},${title},${content},${source.toString()},${sourceName},${hash},'unverified')
+    ON CONFLICT (content_hash) DO UPDATE SET title=EXCLUDED.title, content=EXCLUDED.content, source_url=EXCLUDED.source_url
+    RETURNING id,title,source_url,source_name,verification_status,created_at`;
+  return rows[0];
+}
+
+export async function searchKnowledge(query: string) {
+  const q = query.trim().slice(0, 200);
+  if (q.length < 2) throw new Error("Knowledge query must contain at least 2 characters.");
+  const sql = await ensureKnowledgeTable();
+  return sql`SELECT id,title,content,source_url,source_name,verification_status,created_at
+    FROM veer_knowledge_items
+    WHERE title ILIKE ${"%" + q + "%"} OR content ILIKE ${"%" + q + "%"}
+    ORDER BY created_at DESC LIMIT 10`;
+}
+
+export function validKnowledgeToken(header: string | undefined): boolean {
+  const expected = process.env.VEER_CLOUD_API_TOKEN;
+  if (!expected || !header?.startsWith("Bearer ")) return false;
+  const actual = header.slice(7);
+  return actual.length === expected.length && createHash("sha256").update(actual).digest("hex") === createHash("sha256").update(expected).digest("hex");
+}
