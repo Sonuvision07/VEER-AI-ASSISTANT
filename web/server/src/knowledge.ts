@@ -87,8 +87,9 @@ export async function searchKnowledge(query: string) {
   const sql = await ensureKnowledgeTable();
   return sql`SELECT id,title,content,source_url,source_name,verification_status,created_at
     FROM veer_knowledge_items
-    WHERE title ILIKE ${"%" + q + "%"} OR content ILIKE ${"%" + q + "%"}
-    ORDER BY created_at DESC LIMIT 10`;
+    WHERE to_tsvector('simple', title || ' ' || content) @@ plainto_tsquery('simple', ${q})
+       OR title ILIKE ${"%" + q + "%"}
+    ORDER BY created_at DESC LIMIT 8`;
 }
 
 export function validKnowledgeToken(header: string | undefined): boolean {
