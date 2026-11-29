@@ -14,3 +14,18 @@ The browser never receives the Gemini API key. Do not commit .env. Production mu
 A protected server endpoint is available at `/api/providers/keys` for provider credential metadata and storing/removing API keys. It requires the existing VEER cloud bearer token and a configured Neon/Postgres database. Keys are encrypted server-side using AES-256-GCM; configure `VEER_CREDENTIAL_ENCRYPTION_KEY` as 64 hexadecimal characters (32 bytes) in the server environment. Generate one with `openssl rand -hex 32`. Keep this encryption key separate from database backups and never commit it.
 
 The endpoint currently provides a backend foundation only; provider connection testing via a saved-key test action is implemented, but the browser UI, user accounts, password recovery, and use of vault keys by chat are not yet implemented. The existing cloud token is a single-owner service credential, not multi-user login. Configure HTTPS and restrict CORS before production use.
+
+## Web search and source-backed knowledge (Step 12)
+
+The server exposes a lightweight web search endpoint:
+
+- `GET /api/search?q=your%20question` — returns up to 8 DuckDuckGo search results with title, URL, and snippet. Search availability depends on the upstream search service and its HTML response; it is not a guaranteed Google Search API.
+
+The persistent knowledge store uses the configured Neon/Postgres database:
+
+- `GET /api/knowledge/search?q=topic` — searches saved source material.
+- `POST /api/knowledge/learn` — saves a source record. Requires `Authorization: Bearer <VEER_CLOUD_API_TOKEN>` and JSON fields `title`, `content`, `sourceUrl`, and `sourceName`.
+
+Knowledge items are deduplicated by SHA-256 content hash and are always stored with `verification_status=unverified`. Saving a search snippet does not make it a fact. Cross-check important claims against independent, reliable sources before marking or using them as verified. The current phase provides server APIs and storage; automatic chat retrieval, citation UI, and a review/verification workflow are still future work.
+
+For persistent storage, configure `DATABASE_URL` (or `POSTGRES_URL`) and `VEER_CLOUD_API_TOKEN` on the server. Never expose the cloud token in browser code or commit it to Git.
