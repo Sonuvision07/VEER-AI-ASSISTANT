@@ -151,6 +151,14 @@ export function buildRetrievedContext(
 
 
 
+export function normalizeKnowledgeTitle(title: string): string {
+  return title.toLowerCase().replace(/[^a-z0-9]+/g, "");
+}
+export function isKnowledgeStale(createdAt: string | Date, now = Date.now()): boolean {
+  const timestamp = new Date(createdAt).getTime();
+  return Number.isFinite(timestamp) && now - timestamp > 180 * 24 * 60 * 60 * 1000;
+}
+
 export async function getKnowledgeQualityReport() {
   const sql = await ensureKnowledgeTable();
   const possibleConflicts = await sql`SELECT a.id AS first_id, a.title AS first_title, a.content AS first_content,
