@@ -120,3 +120,45 @@ test("review endpoint hides unexpected database errors from clients", async () =
   assert.equal(JSON.parse(res.body).error, "Knowledge review is temporarily unavailable");
   assert.doesNotMatch(res.body, /sensitive database details/);
 });
+
+test("review endpoint accepts valid raw JSON and rejects malformed or non-object JSON", async () => {
+  let updateCalls = 0;
+  const reviewHandler = createKnowledgeReviewHandler({
+    authenticateRequest: () => "owner-authenticated",
+    updateReviewRecord: async (owner, id, status) => {
+      updateCalls += 1;
+      return { knowledge_id: id, review_status: status };
+    },
+  });
+
+  const valid = mockResponse();
+  await reviewHandler({ method: "POST", headers: {}, body: JSON.stringify(validReviewBody) }, valid);
+  assert.equal(valid.statusCode, 200);
+  assert.equal(updateCalls, 1);
+
+  for (const body of ["{", "[]", "null", '"verified"']) {
+    const res = mockResponse();
+    await reviewHandler({ method: "POST", headers: {}, body }, res);
+    assert.equal(res.statusCode, 400);
+  }
+  assert.equal(updateCalls, 1);
+});
+
+test("review endpoint enforces the body limit for parsed object payloads", async () => {
+  let updateCalled = false;
+  const reviewHandler = createKnowledgeReviewHandler({
+    authenticateRequest: () => "owner-authenticated",
+    updateReviewRecord: async () => { updateCalled = true; return null; },
+  });
+  const res = mockResponse();
+  await reviewHandler({
+    method: "POST",
+    headers: {},
+    body: {
+      ...validReviewBody,
+      extra: "x".repeat(2 * 1024),
+    },
+  }, res);
+  assert.equal(res.statusCode, 400);
+  assert.equal(updateCalled, false);
+});
