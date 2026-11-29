@@ -598,7 +598,7 @@ export async function restoreKnowledgeBackupItems(values: unknown[]) {
     const item = value;
     const title = item.title.trim(), content = item.content.trim(), sourceUrl = new URL(item.source_url).toString();
     const sourceName = item.source_name.trim();
-    const hash = createHash("sha256").update([title, content, sourceUrl].join("\\n")).digest("hex");
+    const hash = knowledgeContentHash(title, content, sourceUrl);
     const id = hash.slice(0, 32);
     const rows = await sql`INSERT INTO veer_knowledge_items
       (id,title,content,source_url,source_name,content_hash,verification_status,created_at)
