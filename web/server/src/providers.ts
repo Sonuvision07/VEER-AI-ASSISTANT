@@ -141,3 +141,42 @@ export function providerFallbackOrder(
   // Gemini has a different wire protocol; fallback candidates here must use the compatible adapter.
   return [first, ...available.filter(item => item.id !== first.id && item.id !== "gemini" && Boolean(item.baseUrl))];
 }
+
+export async function streamGeminiProvider(
+  provider: ProviderConfig,
+  systemInstruction: string,
+  contents: Array<{role:"user"|"model";parts:Array<Record<string,unknown>>}>,
+  maxTokens: number,
+  signal: AbortSignal,
+  onText: (text:string)=>void
+): Promise<void> {
+  if (provider.id !== "gemini") throw new Error("Gemini adapter received a different provider.");
+  const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" +
+    encodeURIComponent(provider.model) + ":streamGenerateContent?alt=sse&key=" + encodeURIComponent(provider.key), {
+    method:"POST", headers:{"Content-Type":"application/json"}, signal,
+    body:JSON.stringify({system_instruction:{parts:[{text:systemInstruction}]},contents,generationConfig:{temperature:.7,maxOutputTokens:maxTokens}})
+  });
+  if (!response.ok || !response.body) {
+    const status=response.status;
+    await response.body?.cancel().catch(()=>undefined);
+    throw new Error("Provider request failed ("+status+"): Gemini upstream rejected the request.");
+  }
+  const reader=response.body.getReader(), decoder=new TextDecoder();
+  let pending="";
+  try {
+    while(true) {
+      const {value,done}=await reader.read();
+      if(done) break;
+      pending+=decoder.decode(value,{stream:true});
+      const events=pending.split("\n\n"); pending=events.pop() || "";
+      for(const event of events) for(const line of event.split("\n")) if(line.startsWith("data:")) {
+        const raw=line.slice(5).trim();
+        if(!raw || raw==="[DONE]") continue;
+        const packet=JSON.parse(raw) as {candidates?:Array<{content?:{parts?:Array<{text?:string}>}}>;error?:{message?:string;code?:number}};
+        if(packet.error) throw new Error("Provider request failed ("+(packet.error.code || 502)+"): "+(packet.error.message || "Gemini stream error"));
+        const text=packet.candidates?.[0]?.content?.parts?.map(part=>part.text || "").join("") || "";
+        if(text) onText(text);
+      }
+    }
+  } finally { reader.releaseLock(); }
+}
