@@ -126,3 +126,21 @@ test("review priority escalates stale pending and multi-source pending knowledge
   assert.equal(calculateReviewPriority({ sourceCount: 1, recordCount: 1, hasUnverified: false, isStale: false }), "low");
   assert.equal(calculateReviewPriority({ sourceCount: 2, recordCount: 2, hasUnverified: true, isStale: true }), "high");
 });
+
+
+test("knowledge reliability score exposes transparent metadata factors and bounded score", () => {
+  const now = Date.parse("2026-11-29T00:00:00Z");
+  const stronger = calculateKnowledgeReliability({
+    sourceCount: 3, verificationStatus: "verified",
+    createdAt: "2026-11-20T00:00:00Z", contentLength: 500
+  }, now);
+  assert.equal(stronger.score, 100);
+  assert.equal(stronger.label, "stronger signals");
+  assert.ok(stronger.factors.some(item => item.includes("Human-reviewed")));
+  const limited = calculateKnowledgeReliability({
+    sourceCount: 0, verificationStatus: "rejected",
+    createdAt: "2025-01-01T00:00:00Z", contentLength: 10
+  }, now);
+  assert.ok(limited.score >= 0 && limited.score <= 100);
+  assert.equal(limited.label, "limited signals");
+});
