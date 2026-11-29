@@ -129,6 +129,15 @@ export async function runKnowledgeLearningCycle({
     `;
     for (const record of due) {
       try {
+        // Renew immediately before each record so a long batch does not let
+        // its original lease expire and admit a concurrent scheduler run.
+        const renewedLease = await sql`UPDATE veer_knowledge_review_leases
+          SET lease_until = NOW() + INTERVAL '10 minutes'
+          WHERE owner = ${owner} AND lease_token = ${token} AND lease_until > NOW()
+          RETURNING lease_token`;
+        if (!renewedLease.length) {
+          throw new KnowledgeLearningSchedulerError("Knowledge review lease was lost", 409);
+        }
         if (!record?.knowledge_id) throw new Error("Due knowledge record has no ID");
         const verification = await verify({
           owner,
