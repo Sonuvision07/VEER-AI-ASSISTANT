@@ -22,7 +22,7 @@ internal class VeerClaudeHttpTransport(
             conn.outputStream.use{it.write(body.toByteArray(Charsets.UTF_8))}
             val code=conn.responseCode;val stream=if(code in 200..299)conn.inputStream else conn.errorStream
             val response=stream?.use{VeerBoundedHttpBody.readUtf8(it)}?: ""
-            if(code !in 200..299)throw AgentProviderException("Anthropic request failed (HTTP $code).",code==408||code==429||code in 500..599)
+            if(code !in 200..299)throw AgentProviderException(VeerProviderErrors.describe("Anthropic", code),code==408||code==429||code in 500..599)
             if(response.isBlank())throw IllegalStateException("Anthropic returned empty response.")
             return response
         }catch(e:IOException){throw AgentProviderException("Anthropic network request failed.",true)}

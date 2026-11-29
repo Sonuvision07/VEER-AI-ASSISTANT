@@ -6,7 +6,7 @@ import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, sho
 
 const port = Number(process.env.PORT || 8787);
 const origin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
-const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
 const limit = 12 * 1024 * 1024;
 const rate = new Map<string, { start: number; count: number }>();
 

@@ -9,7 +9,7 @@ import org.json.JSONObject
  * mutate the request after validation.
  */
 internal object VeerGeminiContinuationRequest {
-    const val MAX_OUTPUT_TOKENS = 900
+    const val MAX_OUTPUT_TOKENS = 2_048
 
     fun build(
         model: String,
@@ -40,7 +40,8 @@ internal object VeerGeminiContinuationRequest {
         }
 
         val generation = JSONObject().put("maxOutputTokens", MAX_OUTPUT_TOKENS)
-        if (model == "gemini-3.8-flash") {
+        // Thinking tokens count against maxOutputTokens, so keep thinking low.
+        if (model == VeerModels.GEMINI) {
             generation.put("thinkingConfig", JSONObject().put("thinkingLevel", "LOW"))
         }
 

@@ -48,7 +48,7 @@ internal class VeerMuseHttpTransport(
             val response = stream?.use { VeerBoundedHttpBody.readUtf8(it) } ?: ""
             if (code !in 200..299) {
                 throw AgentProviderException(
-                    "Meta Muse request failed (HTTP $code).",
+                    VeerProviderErrors.describe("Meta Muse", code),
                     retryable = code == 408 || code == 429 || code in 500..599
                 )
             }

@@ -9,7 +9,7 @@ import java.net.URL
 object ClaudeApiClient {
     private const val ENDPOINT = "https://api.anthropic.com/v1/messages"
     private const val API_VERSION = "2023-06-01"
-    private const val DEFAULT_MODEL = "claude-sonnet-4-5-20250929"
+    private const val DEFAULT_MODEL = VeerModels.CLAUDE
 
     fun generateReply(apiKey: String, prompt: String, model: String = DEFAULT_MODEL): String {
         val cleanKey = apiKey.trim()
@@ -17,7 +17,9 @@ object ClaudeApiClient {
         require(!cleanKey.any { it.isWhitespace() }) { "Claude API key mein extra spaces ya line break hain. Key dobara paste karein." }
         val body = JSONObject()
             .put("model", model)
-            .put("max_tokens", 1200)
+            .put("max_tokens", VeerClaudeAgentRequest.MAX_TOKENS)
+            .put("thinking", JSONObject().put("type", "between_tools"))
+            .put("output_config", JSONObject().put("effort", "low"))
             .put("messages", JSONArray().put(JSONObject()
                 .put("role", "user")
                 .put("content", prompt)))

@@ -44,7 +44,7 @@ class VeerCompatibleChatAgentTest {
         )
         val result = runtime.brain.run(AgentTurn("hello", emptyList(), emptyList()))
         assertEquals("https://api.groq.com/openai/v1/chat/completions", endpoint)
-        assertEquals("llama-3.3-70b-versatile", model)
+        assertEquals(VeerModels.GROQ, model)
         assertEquals("llama-test-key", key)
         assertTrue(JSONObject(request).getJSONArray("tools").length() > 0)
         assertEquals(AiProvider.LLAMA, result.provider)
@@ -67,7 +67,7 @@ class VeerCompatibleChatAgentTest {
         )
         val result = runtime.brain.run(AgentTurn("Open YouTube", emptyList(), emptyList()))
         assertEquals("https://api.x.ai/v1/chat/completions", endpoint)
-        assertEquals("grok-3-mini", model)
+        assertEquals(VeerModels.GROK, model)
         assertEquals(AiProvider.GROK, result.provider)
         assertTrue(result.stoppedForApproval)
         assertNotNull(result.pendingApproval)
@@ -109,7 +109,7 @@ class VeerCompatibleChatAgentTest {
 
     @Test fun grokRejectsToolCallsWithoutToolCallsFinishReason() {
         val adapter = VeerCompatibleChatAgent(
-            AiProvider.GROK, "https://api.x.ai/v1/chat/completions", "grok-3-mini",
+            AiProvider.GROK, "https://api.x.ai/v1/chat/completions", VeerModels.GROK,
             { "test-key" }, VeerCompatibleChatAgentTransport { _, _, _, _ -> "" }
         )
         val result = adapter.parseResponse(toolCallResponse("call_bad", "stop"))
@@ -121,7 +121,7 @@ class VeerCompatibleChatAgentTest {
         var request = ""
         val adapter = VeerCompatibleChatAgent(
             AiProvider.LLAMA, "https://api.groq.com/openai/v1/chat/completions",
-            "llama-3.3-70b-versatile", { "test-key" },
+            VeerModels.GROQ, { "test-key" },
             VeerCompatibleChatAgentTransport { _, _, _, body ->
                 request = body
                 """{"choices":[{"message":{"role":"assistant","content":"continued"}}]}"""
@@ -145,7 +145,7 @@ class VeerCompatibleChatAgentTest {
     }
 
     @Test fun nullTextContentIsNotReturnedAsLiteralNull() {
-        val adapter = VeerCompatibleChatAgent(AiProvider.GROK, "https://api.x.ai/v1/chat/completions", "grok-3-mini", { "key" }, VeerCompatibleChatAgentTransport { _, _, _, _ -> "" })
+        val adapter = VeerCompatibleChatAgent(AiProvider.GROK, "https://api.x.ai/v1/chat/completions", VeerModels.GROK, { "key" }, VeerCompatibleChatAgentTransport { _, _, _, _ -> "" })
         val result = adapter.parseResponse("""{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":null}}]}""")
         assertEquals(null, result)
     }

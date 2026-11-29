@@ -42,6 +42,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -673,6 +674,10 @@ fun VeerApp() {
     var pendingGeminiToolSteps by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(false) }
     var voiceMode by remember { mutableStateOf(false) }
+    var showVoiceFace by remember { mutableStateOf(false) }
+    var activeRequestText by remember { mutableStateOf<String?>(null) }
+    var offlineJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var confirmRemoveKeys by remember { mutableStateOf(false) }
     var backgroundVoiceActive by remember { mutableStateOf(prefs.getBoolean("background_voice_enabled", false)) }
     var pendingBackgroundVoicePermission by remember { mutableStateOf(false) }
     var attachedImageBase64 by remember { mutableStateOf<String?>(null) }
@@ -778,7 +783,7 @@ fun VeerApp() {
                     pendingTtsMessage = null
                     if (prefs.getBoolean("background_voice_enabled", false)) {
                         try {
-                            ContextCompat.startForegroundService(context, Intent(context, VeerVoiceService::class.java).setAction(VeerVoiceService.ACTION_RESUME))
+                            context.startService(Intent(context, VeerVoiceService::class.java).setAction(VeerVoiceService.ACTION_RESUME))
                         } catch (_: Exception) {
                             backgroundVoiceActive = false
                         }
@@ -809,7 +814,9 @@ fun VeerApp() {
         }
         if (!backgroundVoiceActive) return
         try {
-            ContextCompat.startForegroundService(context, Intent(context, VeerVoiceService::class.java).setAction(VeerVoiceService.ACTION_RESUME))
+            // The service is already in the foreground; Android may refuse a new
+            // microphone foreground start while the screen is off.
+            context.startService(Intent(context, VeerVoiceService::class.java).setAction(VeerVoiceService.ACTION_RESUME))
         } catch (error: Exception) {
             backgroundVoiceActive = false
             status = "BACKGROUND VOICE STOPPED"
@@ -896,7 +903,7 @@ fun VeerApp() {
                     }
                 }
             })
-            val result = engine.speak(message, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+            val result = engine.speak(message.take(TextToSpeech.getMaxSpeechInputLength() - 1), TextToSpeech.QUEUE_FLUSH, null, utteranceId)
             if (result == TextToSpeech.ERROR) {
                 ttsSpeaking = false
                 ttsMouthOpenTarget = 0f
@@ -972,7 +979,7 @@ fun VeerApp() {
                 }
                 "browser" -> context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com")))
                 "calculator" -> context.startActivity(Intent(Intent.ACTION_MAIN).addCategory("android.intent.category.APP_CALCULATOR"))
-                "camera" -> context.startActivity(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE))
+                "camera" -> context.startActivity(Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
                 "maps" -> context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=nearby places")))
                 "dialer" -> context.startActivity(Intent(Intent.ACTION_DIAL))
                 "instagram" -> launchSocialApp("com.instagram.android", "https://www.instagram.com")
@@ -1236,6 +1243,27 @@ fun VeerApp() {
 
     var providerFallback: ((String, String, String?) -> Boolean)? = null
 
+    fun askOffline(question: String, notice: String = "") {
+        loading = true
+        status = "OFFLINE AI SOCH RAHA HAI..."
+        val history = messages.dropLast(1).takeLast(4)
+            .joinToString("\n") { it.first + ": " + it.second.take(300) }
+        val prompt = if (history.isBlank()) question.take(2_000)
+            else "Pichhli baatein:\n" + history.takeLast(1_000) + "\n\nAbhi ka sawaal: " + question.take(900)
+        offlineJob = localAiScope.launch {
+            val answer = try {
+                withContext(Dispatchers.Default) { localAiEngine.generateReply(prompt) }
+                    .ifBlank { "Offline AI se khaali jawab mila. Dobara try karein." }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                "Offline AI jawab nahi de paaya: " + (error.message?.take(160) ?: "unknown error")
+            }
+            loading = false
+            addReply(notice + answer)
+        }
+    }
+
     fun askAgentBrain(question: String) {
         // Fail early with an actionable setup message instead of sending an empty
         // provider set into the agent and showing the misleading generic connection error.
@@ -1243,6 +1271,7 @@ fun VeerApp() {
             apiKey, openAiApiKey, claudeApiKey, llamaApiKey, grokApiKey, museApiKey
         ).any { it.isNotBlank() }
         if (!hasAnyAiProviderKey) {
+            if (localAiReady) { askOffline(question); return }
             loading = false
             status = "AI PROVIDER SETUP REQUIRED"
             addReply(
@@ -1267,7 +1296,14 @@ fun VeerApp() {
                     val request = agentApprovalSession.request(result.pendingApproval)
                     if (request == null) { activeBrainCancellationToken = null; pendingBrainContinuation = null; addReply("Boss, agent approval request register nahi hui. Koi action execute nahi hua.") }
                     else { pendingBrainContinuation = result.continuation; pendingAgentApproval = request; pendingAction = request.action; approvalGeneration += 1L; showApproval = true; addReply(result.message.ifBlank { "Is action ke liye approval chahiye." }) }
-                } else { pendingBrainContinuation = null; activeBrainCancellationToken = null; addReply(result.message) }
+                } else {
+                    pendingBrainContinuation = null
+                    activeBrainCancellationToken = null
+                    // No cloud provider answered: use the downloaded model and say why.
+                    if (result.provider == null && result.taskStatus == AgentTaskStatus.FAILED && localAiReady) {
+                        askOffline(question, "(Cloud AI nahi chala: " + result.message.take(220) + ")\n\nOffline jawab:\n")
+                    } else addReply(result.message)
+                }
             }
         }.start()
     }
@@ -1290,7 +1326,11 @@ fun VeerApp() {
                 val content = org.json.JSONArray()
                 if (!imageBase64.isNullOrBlank()) {
                     val dataUrl = "data:" + attachedMimeType + ";base64," + imageBase64
-                    content.put(JSONObject().put("type", "input_image").put("image_url", dataUrl))
+                    content.put(
+                        if (attachedMimeType == "application/pdf")
+                            JSONObject().put("type", "input_file").put("filename", "attachment.pdf").put("file_data", dataUrl)
+                        else JSONObject().put("type", "input_image").put("image_url", dataUrl)
+                    )
                 }
                 content.put(JSONObject().put("type", "input_text").put("text", prompt))
                 val input = org.json.JSONArray()
@@ -1361,8 +1401,8 @@ fun VeerApp() {
     }
 
 
-    fun askMetaLlama(question: String) { if (attachedText.isNullOrBlank()) { askAgentBrain(question); return }; val key=llamaApiKey.trim(); if(key.isEmpty()){addReply("Meta Llama API key Settings mein add karein.");showSettings=true;return}; loading=true;status="CONNECTING TO LLAMA...";val prompt=messages.dropLast(1).takeLast(8).joinToString("\n"){it.first+": "+it.second}+"\n"+(attachedText?.takeIf{it.isNotBlank()}?.let{"Attached document text:\n"+it+"\n\n"}?:"")+question;Thread{var answer="";try{answer=VeerExtraAiClient.chat("https://api.groq.com/openai/v1/chat/completions",key,"llama-3.3-70b-versatile",prompt)}catch(e:Exception){answer="Meta Llama error: "+(e.message?: "connection failed")};Handler(Looper.getMainLooper()).post{val moved=answer.startsWith("Meta Llama error:")&&providerFallback?.invoke("LLAMA",question,null)==true;if(!moved){loading=false;addReply(answer)}}}.start() }
-    fun askGrok(question: String) { if (attachedText.isNullOrBlank()) { askAgentBrain(question); return }; val key=grokApiKey.trim(); if(key.isEmpty()){addReply("Grok (xAI) API key Settings mein add karein.");showSettings=true;return};loading=true;status="CONNECTING TO GROK...";val prompt=messages.dropLast(1).takeLast(8).joinToString("\n"){it.first+": "+it.second}+"\n"+(attachedText?.takeIf{it.isNotBlank()}?.let{"Attached document text:\n"+it+"\n\n"}?:"")+question;Thread{var answer="";try{answer=VeerExtraAiClient.chat("https://api.x.ai/v1/chat/completions",key,"grok-3-mini",prompt)}catch(e:Exception){answer="Grok error: "+(e.message?: "connection failed")};Handler(Looper.getMainLooper()).post{val moved=answer.startsWith("Grok error:")&&providerFallback?.invoke("GROK",question,null)==true;if(!moved){loading=false;addReply(answer)}}}.start() }
+    fun askMetaLlama(question: String) { if (attachedText.isNullOrBlank()) { askAgentBrain(question); return }; val key=llamaApiKey.trim(); if(key.isEmpty()){addReply("Meta Llama API key Settings mein add karein.");showSettings=true;return}; loading=true;status="CONNECTING TO LLAMA...";val prompt=messages.dropLast(1).takeLast(8).joinToString("\n"){it.first+": "+it.second}+"\n"+(attachedText?.takeIf{it.isNotBlank()}?.let{"Attached document text:\n"+it+"\n\n"}?:"")+question;Thread{var answer="";try{answer=VeerExtraAiClient.chat("https://api.groq.com/openai/v1/chat/completions",key,VeerModels.GROQ,prompt)}catch(e:Exception){answer="Meta Llama error: "+(e.message?: "connection failed")};Handler(Looper.getMainLooper()).post{val moved=answer.startsWith("Meta Llama error:")&&providerFallback?.invoke("LLAMA",question,null)==true;if(!moved){loading=false;addReply(answer)}}}.start() }
+    fun askGrok(question: String) { if (attachedText.isNullOrBlank()) { askAgentBrain(question); return }; val key=grokApiKey.trim(); if(key.isEmpty()){addReply("Grok (xAI) API key Settings mein add karein.");showSettings=true;return};loading=true;status="CONNECTING TO GROK...";val prompt=messages.dropLast(1).takeLast(8).joinToString("\n"){it.first+": "+it.second}+"\n"+(attachedText?.takeIf{it.isNotBlank()}?.let{"Attached document text:\n"+it+"\n\n"}?:"")+question;Thread{var answer="";try{answer=VeerExtraAiClient.chat("https://api.x.ai/v1/chat/completions",key,VeerModels.GROK,prompt)}catch(e:Exception){answer="Grok error: "+(e.message?: "connection failed")};Handler(Looper.getMainLooper()).post{val moved=answer.startsWith("Grok error:")&&providerFallback?.invoke("GROK",question,null)==true;if(!moved){loading=false;addReply(answer)}}}.start() }
 
     fun askMuse(question: String) {
         if (attachedText.isNullOrBlank()) { askAgentBrain(question); return }
@@ -1411,11 +1451,12 @@ fun VeerApp() {
             var answer = ""
             // Keep direct chat aligned with the supported Gemini agent adapter.
             // Older model IDs here caused direct requests to fail before a reply.
-            val models = listOf("gemini-2.5-flash")
+            val models = VeerModels.geminiChain
             for ((index, model) in models.withIndex()) {
                 try {
                     val endpoint = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
-                    val generation = JSONObject().put("maxOutputTokens", 900)
+                    val generation = JSONObject().put("maxOutputTokens", VeerGeminiContinuationRequest.MAX_OUTPUT_TOKENS)
+                    if (model == VeerModels.GEMINI) generation.put("thinkingConfig", JSONObject().put("thinkingLevel", "LOW"))
                     val systemText = "You are VEER, a fast, accurate personal AI assistant. Reply in natural Hindi/Hinglish matching the user. Be concise by default and answer simple questions directly. For complex tasks, give a clear short plan and practical steps. Use relevant saved preferences and recent context. Never invent facts or claim actions you did not perform. The Android app can only open Settings, YouTube, browser, Calculator, Camera, Maps and phone dialer after user approval. Protect privacy. Address the user as Boss naturally, not in every sentence."
                     val requestParts = org.json.JSONArray()
                     if (!imageBase64.isNullOrBlank()) requestParts.put(JSONObject().put("inlineData", JSONObject().put("mimeType", attachedMimeType).put("data", imageBase64)))
@@ -1491,13 +1532,13 @@ fun VeerApp() {
                         break
                     }
                     val detail = try { JSONObject(raw).optJSONObject("error")?.optString("message") } catch (_: Exception) { null }
+                    if (index < models.lastIndex && code in VeerModels.geminiFallbackCodes) {
+                        status = "SWITCHING AI ENGINE..."
+                        continue
+                    }
                     if (code == 400 || code == 401 || code == 403 || code == 404) {
                         answer = "AI service error ($code). " + (detail ?: "API key ya model access check karein.")
                         break
-                    }
-                    if (index < models.lastIndex && code in listOf(429, 500, 502, 503, 504)) {
-                        status = "SWITCHING AI ENGINE..."
-                        continue
                     }
                     answer = if (code in listOf(429, 500, 502, 503, 504))
                         "Boss, Google AI servers abhi busy hain. VEER ne backup engines bhi try kiye, lekin abhi response nahi mila. Thodi der baad try karein."
@@ -1545,6 +1586,9 @@ fun VeerApp() {
         if (next == null) false else {
             fallbackAttempted.add(next)
             status = "FALLING BACK TO $next..."
+            // The composer is already cleared, so give the next provider the same document.
+            val composerText = attachedText
+            attachedText = activeRequestText
             when (next) {
                 "OPENAI" -> askOpenAI(question, image)
                 "GEMINI" -> askGemini(question, image)
@@ -1553,6 +1597,7 @@ fun VeerApp() {
                 "GROK" -> askGrok(question)
                 "MUSE" -> askMuse(question)
             }
+            attachedText = composerText
             true
         }
     }
@@ -1569,6 +1614,7 @@ fun VeerApp() {
         val messageWithAttachment = if (!fileNameForRequest.isNullOrBlank()) "$clean\nAttachment: $fileNameForRequest" else clean
         messages.add("BOSS" to messageWithAttachment)
         fallbackAttempted.clear()
+        activeRequestText = textForRequest
 
         // Explicit opt-in research commands keep ordinary chat and the established UI unchanged.
         val researchMode = when {
@@ -1653,6 +1699,58 @@ fun VeerApp() {
             return
         }
 
+        // Simple requests are handled on the phone, without any API key.
+        if (imageForRequest == null && textForRequest.isNullOrBlank()) {
+            val memoryCommand = parseMemoryCommand(clean)
+            if (memoryCommand is VeerMemoryCommand.Save) {
+                if (!memoriesStorageReadable) addReply("Boss, saved memory abhi read nahi ho rahi, isliye naya note save nahi kiya.")
+                else {
+                    if (findMemoryIndex(memories, memoryCommand.note) < 0) {
+                        memories.add(memoryCommand.note)
+                        while (memories.size > 100) memories.removeAt(0)
+                        val saved = org.json.JSONArray()
+                        memories.forEach { saved.put(it) }
+                        writePrivateStore(prefs, "veer_memories", VEER_MEMORY_ALIAS, saved.toString())
+                    }
+                    addReply("Theek hai Boss, yaad rakhunga: " + memoryCommand.note)
+                }
+                return
+            }
+            if (memoryCommand is VeerMemoryCommand.Forget) {
+                val index = findMemoryIndex(memories, memoryCommand.note)
+                if (index >= 0 && memoriesStorageReadable) {
+                    memories.removeAt(index)
+                    val saved = org.json.JSONArray()
+                    memories.forEach { saved.put(it) }
+                    writePrivateStore(prefs, "veer_memories", VEER_MEMORY_ALIAS, saved.toString())
+                    addReply("Theek hai Boss, ye note hata diya.")
+                    return
+                }
+            }
+            val route = VeerCommandRouter.route(clean)
+            if (route != null) {
+                if (showApproval) addReply("Boss, pehle pending permission ko approve ya cancel karein.")
+                else {
+                    pendingBrainContinuation = null
+                    pendingAgentApproval = null
+                    pendingMusicUrl = null
+                    pendingAction = route.action
+                    approvalGeneration += 1L
+                    showApproval = true
+                    addReply("Boss, " + (VeerAgentApprovalPresentation.actionLabel(route.action) ?: "ye action") + " ke liye app mein APPROVE dabaiye.")
+                }
+                return
+            }
+            VeerLocalBrain.reply(clean, memories)?.let { addReply(it); return }
+        }
+
+        val noCloudKey = listOf(apiKey, openAiApiKey, claudeApiKey, llamaApiKey, grokApiKey, museApiKey).all { it.isBlank() }
+        if (noCloudKey && localAiReady && imageForRequest == null && textForRequest.isNullOrBlank()) {
+            attachedFileName = null
+            askOffline(clean)
+            return
+        }
+
         // Route the message to the selected real provider/agent. Keep the existing UI unchanged.
         when {
             imageForRequest != null && selectedProvider !in listOf("OPENAI", "GEMINI") -> {
@@ -1704,6 +1802,11 @@ fun VeerApp() {
             addReply("Boss, is phone par speech recognition service available nahi hai.")
             return
         }
+        // Do not let the assistant's own voice be picked up by the microphone.
+        activeTtsUtteranceId = null
+        ttsSpeaking = false
+        ttsMouthOpenTarget = 0f
+        tts?.stop()
         // Invalidate the old listener before teardown so late callbacks cannot be accepted
         // while a replacement recognizer is being created.
         val previousRecognizer = recognizer
@@ -1735,7 +1838,7 @@ fun VeerApp() {
             override fun onError(error: Int) {
                 if (recognizer !== speech) return
                 status = "VOICE INPUT ERROR"
-                if (error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE &&
+                if (VeerRecognitionLanguage.isLanguageError(error) &&
                     VeerRecognitionLanguage.hasNext(languageAttempt)) {
                     status = "SWITCHING SPEECH LANGUAGE..."
                     Handler(Looper.getMainLooper()).postDelayed({
@@ -1865,8 +1968,7 @@ fun VeerApp() {
                         if (cursor.moveToFirst()) name = cursor.getString(0) ?: name
                     }
                     context.contentResolver.openInputStream(uri)?.use { input ->
-                        val bytes = input.readBytes()
-                        if (bytes.size > 18 * 1024 * 1024) throw IllegalArgumentException("File is larger than 18 MB")
+                        val bytes = readAtMost(input, 18 * 1024 * 1024)
                         if (mime == "text/plain" || name.endsWith(".txt", true) || name.endsWith(".md", true) || name.endsWith(".csv", true)) {
                             extractedText = String(bytes, Charsets.UTF_8).take(120000)
                         } else if (mime == "application/pdf" || mime.startsWith("image/")) {
@@ -1882,27 +1984,50 @@ fun VeerApp() {
                         attachedText = extractedText
                         attachedFileName = name
                         status = "FILE READY"
-                    } else addReply("Boss, file read nahi ho paayi. PDF, image, TXT, MD ya CSV select karein. " + (if (name.isNotBlank()) name else ""))
+                    } else addReply("Boss, file read nahi ho paayi. 18 MB tak ki PDF, image, TXT, MD ya CSV select karein. " + (if (name.isNotBlank()) name else ""))
                 }
             }.start()
+        }
+    }
+
+    val voiceNotificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    fun startBackgroundVoice() {
+        val activeRecognizer = recognizer
+        recognizer = null
+        safelyReleaseSpeechRecognizer(activeRecognizer)
+        try {
+            prefs.edit().putBoolean("background_voice_enabled", true).apply()
+            ContextCompat.startForegroundService(context, Intent(context, VeerVoiceService::class.java))
+            backgroundVoiceActive = true
+            status = "BACKGROUND VOICE STARTING"
+            if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                voiceNotificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        } catch (error: Exception) {
+            prefs.edit().putBoolean("background_voice_enabled", false).apply()
+            backgroundVoiceActive = false
+            status = "BACKGROUND VOICE COULD NOT START"
+            messages.add("VEER" to "Background voice start nahi ho paayi. App ko dobara kholkar try karein.")
+            Log.w("VEER", "Background voice start failed", error)
+        }
+    }
+
+    fun stopBackgroundVoice() {
+        prefs.edit().putBoolean("background_voice_enabled", false).apply()
+        backgroundVoiceActive = false
+        status = "BACKGROUND VOICE STOPPED"
+        try {
+            context.startService(Intent(context, VeerVoiceService::class.java).setAction(VeerVoiceService.ACTION_STOP))
+        } catch (error: Exception) {
+            context.stopService(Intent(context, VeerVoiceService::class.java))
         }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted && pendingBackgroundVoicePermission) {
             pendingBackgroundVoicePermission = false
-            try {
-                prefs.edit().putBoolean("background_voice_enabled", true).apply()
-                ContextCompat.startForegroundService(context, Intent(context, VeerVoiceService::class.java))
-                backgroundVoiceActive = true
-                status = "BACKGROUND VOICE STARTING"
-            } catch (error: Exception) {
-                prefs.edit().putBoolean("background_voice_enabled", false).apply()
-                backgroundVoiceActive = false
-                status = "BACKGROUND VOICE COULD NOT START"
-                messages.add("VEER" to "Background voice start nahi ho paayi. App ko dobara kholkar try karein.")
-                Log.w("VEER", "Background voice start failed after microphone permission", error)
-            }
+            startBackgroundVoice()
         } else if (granted) {
             pendingBackgroundVoicePermission = false
             listen()
@@ -1928,8 +2053,9 @@ fun VeerApp() {
                     VeerVoiceService.ACTION_TRANSCRIPT -> {
                         val phrase = intent.getStringExtra("text").orEmpty()
                         if (phrase.isNotBlank()) {
-                            voiceMode = false
-                            processCommand(phrase)
+                            voiceMode = true
+                            if (loading) speak("Boss, pichhla kaam abhi chal raha hai. Thodi der baad boliye.")
+                            else processCommand(phrase)
                         }
                     }
                     VeerVoiceService.ACTION_STATUS -> {
@@ -1953,10 +2079,11 @@ fun VeerApp() {
         val question = typedCommand.trim()
         if (loading || (question.isBlank() && attachedImageBase64 == null && attachedText.isNullOrBlank())) return
         typedCommand = ""
+        voiceMode = false
         processCommand(question.ifBlank { "Please analyse the attached file." })
     }
 
-    val isListening = status.contains("LISTENING") || status.contains("HEARING")
+    val isListening = status.contains("LISTENING", ignoreCase = true) || status.contains("HEARING", ignoreCase = true)
     val uiBackground = Color(0xFF101214)
     val uiSurface = Color(0xFF1A1D21)
     val uiBorder = Color(0xFF2C3137)
@@ -1964,6 +2091,11 @@ fun VeerApp() {
     val uiMuted = Color(0xFFA6ABB3)
     val uiAccent = Color(0xFF3DD6C4)
     val uiAccentInk = Color(0xFF062B27)
+
+    val chatListState = rememberLazyListState()
+    LaunchedEffect(messages.size, loading) {
+        if (messages.isNotEmpty()) chatListState.scrollToItem(if (loading) messages.size else messages.lastIndex)
+    }
 
     MaterialTheme(colorScheme = darkColorScheme(
         primary = uiAccent,
@@ -2004,23 +2136,7 @@ fun VeerApp() {
                     }
                 }
                 IconButton(
-                    onClick = {
-                        activeBrainCancellationToken?.cancel()
-                        activeBrainCancellationToken = null
-                        pendingBrainContinuation = null
-                        pendingAgentApproval?.let { agentApprovalSession.cancel(it.id) }
-                        pendingAgentApproval = null
-                        pendingAction = ""
-                        showApproval = false
-                        loading = false
-                        typedCommand = ""
-                        attachedImageBase64 = null
-                        attachedText = null
-                        attachedFileName = null
-                        attachedMimeType = "image/jpeg"
-                        messages.clear()
-                        status = "ONLINE"
-                    },
+                    onClick = { if (messages.isNotEmpty()) showClearChatConfirm = true },
                     modifier = Modifier.size(44.dp)
                 ) { VeerOutlineIcon("plus", Modifier.size(19.dp), uiText) }
             }
@@ -2086,7 +2202,8 @@ fun VeerApp() {
                 }
             } else {
                 LazyColumn(
-                    Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp),
+                    state = chatListState,
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp),
                     contentPadding = PaddingValues(top = 14.dp, bottom = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -2216,8 +2333,11 @@ fun VeerApp() {
                         Spacer(Modifier.weight(1f))
                         IconButton(
                             onClick = {
-                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen()
-                                else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                voiceMode = true
+                                showVoiceFace = true
+                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                    permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                } else if (!backgroundVoiceActive) listen()
                             },
                             modifier = Modifier.size(44.dp)
                         ) {
@@ -2287,6 +2407,78 @@ fun VeerApp() {
         }
     }
 
+    if (showVoiceFace) {
+        val closeFace = {
+            showVoiceFace = false
+            voiceMode = false
+            val activeRecognizer = recognizer
+            recognizer = null
+            safelyReleaseSpeechRecognizer(activeRecognizer)
+            activeTtsUtteranceId = null
+            ttsSpeaking = false
+            ttsMouthOpenTarget = 0f
+            tts?.stop()
+            status = "ONLINE"
+            resumeBackgroundVoiceIfEnabled()
+        }
+        val expression = when {
+            ttsSpeaking -> VeerFaceExpression.SPEAKING
+            loading -> VeerFaceExpression.THINKING
+            isListening -> VeerFaceExpression.LISTENING
+            else -> VeerFaceExpression.IDLE
+        }
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = closeFace,
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Column(
+                Modifier.fillMaxSize().background(Color(0xFF05080B)).padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    // The face is drawn on a 360 x 390 grid; keep that shape on every screen.
+                    HologramFace(
+                        modifier = Modifier.aspectRatio(360f / 390f),
+                        active = isListening || ttsSpeaking,
+                        expression = expression,
+                        speaking = ttsSpeaking,
+                        mouthOpenTarget = ttsMouthOpenTarget
+                    )
+                }
+                Text(status, color = uiAccent, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    messages.lastOrNull()?.second.orEmpty(),
+                    color = uiText,
+                    fontSize = 14.sp,
+                    maxLines = 5,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+                Spacer(Modifier.height(16.dp))
+                Button(
+                    onClick = {
+                        voiceMode = true
+                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        } else listen()
+                    },
+                    enabled = !loading && !backgroundVoiceActive
+                ) { Text(if (backgroundVoiceActive) "\"Hey Veer\" boliye" else "Boliye") }
+                TextButton(onClick = {
+                    if (backgroundVoiceActive) stopBackgroundVoice()
+                    else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startBackgroundVoice()
+                    else {
+                        pendingBackgroundVoicePermission = true
+                        permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                }) { Text(if (backgroundVoiceActive) "Hands-free band karein" else "Hands-free \"Hey Veer\" chalu karein", color = uiAccent) }
+                TextButton(onClick = closeFace) { Text("Band karein", color = uiMuted) }
+            }
+        }
+    }
+
     if (showClearChatConfirm) {
         AlertDialog(
             onDismissRequest = { showClearChatConfirm = false },
@@ -2295,8 +2487,23 @@ fun VeerApp() {
             confirmButton = {
                 TextButton(onClick = {
                     showClearChatConfirm = false
+                    activeBrainCancellationToken?.cancel()
+                    activeBrainCancellationToken = null
+                    offlineJob?.cancel()
+                    offlineJob = null
+                    pendingBrainContinuation = null
+                    pendingAgentApproval?.let { agentApprovalSession.cancel(it.id) }
+                    pendingAgentApproval = null
+                    pendingAction = ""
+                    showApproval = false
+                    loading = false
+                    typedCommand = ""
+                    attachedImageBase64 = null
+                    attachedText = null
+                    attachedFileName = null
+                    attachedMimeType = "image/jpeg"
                     messages.clear()
-                    messages.add("VEER" to "Namaste. Main VEER hoon. Aaj kis cheez mein madad karun?")
+                    status = "ONLINE"
                 }) { Text("CLEAR CHAT") }
             },
             dismissButton = {
@@ -2406,6 +2613,19 @@ fun VeerApp() {
                 }) { Text("CANCEL") }
             }
         )
+    }
+
+    // Each time Settings opens, show the saved values rather than stale unsaved text.
+    LaunchedEffect(showSettings) {
+        if (showSettings) {
+            keyDraft = apiKey
+            openAiKeyDraft = openAiApiKey
+            claudeKeyDraft = claudeApiKey
+            llamaKeyDraft = llamaApiKey
+            grokKeyDraft = grokApiKey
+            museKeyDraft = museApiKey
+            confirmRemoveKeys = false
+        }
     }
 
     if (showSettings) {
@@ -3790,17 +4010,17 @@ fun VeerApp() {
                     Text("Neeche API keys add karke AI providers connect karein. Keys Android Keystore encryption ke saath isi phone par save hoti hain. ChatGPT subscription aur OpenAI API billing alag hain.", fontSize = 11.sp, color = Color.Gray)
                     Text("AI provider", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Box {
-                        TextButton(onClick = { showProviderMenu = true }) { Text("Selected: " + when (selectedProvider) { "GEMINI" -> "Gemini"; "OPENAI" -> "OpenAI"; "CLAUDE" -> "Claude"; "LLAMA" -> "Meta Llama"; "GROK" -> "Grok"; "MUSE" -> "Meta Muse Spark"; else -> "AUTO (fallback order)" }) }
+                        TextButton(onClick = { showProviderMenu = true }) { Text("Selected: " + when (selectedProvider) { "GEMINI" -> "Gemini"; "OPENAI" -> "OpenAI"; "CLAUDE" -> "Claude"; "LLAMA" -> "Groq"; "GROK" -> "Grok"; "MUSE" -> "Meta Muse Spark"; else -> "AUTO (fallback order)" }) }
                         DropdownMenu(expanded = showProviderMenu, onDismissRequest = { showProviderMenu = false }) {
                             listOf("AUTO", "GEMINI", "OPENAI", "CLAUDE", "MUSE", "LLAMA", "GROK").forEach { provider ->
-                                DropdownMenuItem(text = { Text(when (provider) { "AUTO" -> "AUTO (available keys)"; "MUSE" -> "Meta Muse Spark"; "LLAMA" -> "Meta Llama (Groq)"; "GROK" -> "Grok (xAI)"; else -> provider }) }, onClick = { selectedProvider = provider; showProviderMenu = false })
+                                DropdownMenuItem(text = { Text(when (provider) { "AUTO" -> "AUTO (available keys)"; "MUSE" -> "Meta Muse Spark"; "LLAMA" -> "Groq"; "GROK" -> "Grok (xAI)"; else -> provider }) }, onClick = { selectedProvider = provider; showProviderMenu = false })
                             }
                         }
                     }
                     OutlinedTextField(value = openAiKeyDraft, onValueChange = { openAiKeyDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("OpenAI API key (optional)") }, visualTransformation = PasswordVisualTransformation())
                     Text("OpenAI API billing ChatGPT subscription se alag hoti hai. API usage paid ho sakti hai.", color = Color.Gray, fontSize = 11.sp)
                     OutlinedTextField(value = claudeKeyDraft, onValueChange = { claudeKeyDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Claude API key (optional)") }, visualTransformation = PasswordVisualTransformation())
-                    OutlinedTextField(value = llamaKeyDraft, onValueChange = { llamaKeyDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Meta Llama (via Groq) API key (optional)") }, visualTransformation = PasswordVisualTransformation())
+                    OutlinedTextField(value = llamaKeyDraft, onValueChange = { llamaKeyDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Groq API key (optional)") }, visualTransformation = PasswordVisualTransformation())
                     OutlinedTextField(value = grokKeyDraft, onValueChange = { grokKeyDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Grok / xAI API key (optional)") }, visualTransformation = PasswordVisualTransformation())
                     OutlinedTextField(value = museKeyDraft, onValueChange = { museKeyDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Meta Muse Spark API key (optional)") }, visualTransformation = PasswordVisualTransformation())
                     Text("Meta Model API pay-as-you-go hai; usage charge ho sakta hai. Key phone par encrypted save hoti hai.", color = Color.Gray, fontSize = 11.sp)
@@ -3854,7 +4074,13 @@ fun VeerApp() {
                 }) { Text("SAVE") }
             },
             dismissButton = {
-                TextButton(onClick = { keyDraft = ""; apiKey = ""; openAiKeyDraft = ""; openAiApiKey = ""; claudeKeyDraft = ""; claudeApiKey = ""; llamaKeyDraft = ""; llamaApiKey = ""; grokKeyDraft = ""; grokApiKey = ""; museKeyDraft = ""; museApiKey = ""; prefs.edit().remove("gemini_api_key").remove("openai_api_key").remove("claude_api_key").remove("llama_api_key").remove("grok_api_key").remove("muse_api_key").apply(); showSettings = false }) { Text("REMOVE KEYS") }
+                Row {
+                    TextButton(onClick = { showSettings = false }) { Text("CLOSE") }
+                    TextButton(onClick = {
+                        if (!confirmRemoveKeys) confirmRemoveKeys = true
+                        else { keyDraft = ""; apiKey = ""; openAiKeyDraft = ""; openAiApiKey = ""; claudeKeyDraft = ""; claudeApiKey = ""; llamaKeyDraft = ""; llamaApiKey = ""; grokKeyDraft = ""; grokApiKey = ""; museKeyDraft = ""; museApiKey = ""; prefs.edit().remove("gemini_api_key").remove("openai_api_key").remove("claude_api_key").remove("llama_api_key").remove("grok_api_key").remove("muse_api_key").apply(); showSettings = false }
+                    }) { Text(if (confirmRemoveKeys) "CONFIRM REMOVE" else "REMOVE KEYS", color = Color(0xFFFF8A80)) }
+                }
             }
         )
     }

@@ -34,12 +34,12 @@ internal class VeerAndroidAgentRuntime(
                 AiProvider.ANTHROPIC to VeerClaudeModelGateway(claudeApiKeyProvider, claudeTransport),
                 AiProvider.LLAMA to VeerCompatibleChatAgent(
                     AiProvider.LLAMA, "https://api.groq.com/openai/v1/chat/completions",
-                    "llama-3.3-70b-versatile", llamaApiKeyProvider, llamaTransport
+                    VeerModels.GROQ, llamaApiKeyProvider, llamaTransport
                 ),
                 AiProvider.MUSE to VeerMuseModelGateway(museApiKeyProvider, museTransport),
                 AiProvider.GROK to VeerCompatibleChatAgent(
                     AiProvider.GROK, "https://api.x.ai/v1/chat/completions",
-                    "grok-3-mini", grokApiKeyProvider, grokTransport
+                    VeerModels.GROK, grokApiKeyProvider, grokTransport
                 )
             )
         ),

@@ -8,7 +8,8 @@ class VeerClaudeAgentRequestTest {
     @Test fun requestUsesAnthropicToolSchemaAndHeadersContract(){
         val request=VeerClaudeAgentRequest.build(AgentTurn("open youtube",emptyList(),emptyList()))
         assertEquals(VeerClaudeAgentRequest.DEFAULT_MODEL,request.getString("model"))
-        assertEquals(1200,request.getInt("max_tokens"))
+        assertEquals(VeerClaudeAgentRequest.MAX_TOKENS,request.getInt("max_tokens"))
+        assertEquals("low",request.getJSONObject("output_config").getString("effort"))
         val tools=request.getJSONArray("tools")
         assertEquals(1,tools.length())
         assertTrue(tools.getJSONObject(0).has("input_schema"))

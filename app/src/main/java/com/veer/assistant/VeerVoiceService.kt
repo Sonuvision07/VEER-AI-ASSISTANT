@@ -23,6 +23,7 @@ class VeerVoiceService : Service() {
     private var recognizer: SpeechRecognizer? = null
     private val handler = Handler(Looper.getMainLooper())
     private var stopping = false
+    private var inForeground = false
     private val replyGate = VeerVoiceReplyGate()
     private var consecutiveErrors = 0
     private val retryGate = VeerVoiceRetryGate()
@@ -44,6 +45,7 @@ class VeerVoiceService : Service() {
             stopRecognition()
             sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName).putExtra("status", "Background voice stopped"))
             stopForeground(STOP_FOREGROUND_REMOVE)
+            inForeground = false
             stopSelf()
             return START_NOT_STICKY
         }
@@ -66,7 +68,7 @@ class VeerVoiceService : Service() {
             stopAfterStartupFailure()
             return START_NOT_STICKY
         }
-        if (!startVoiceForeground()) {
+        if (!inForeground && !startVoiceForeground()) {
             voicePrefs.edit().putBoolean("background_voice_enabled", false).apply()
             sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName).putExtra("status", "Background voice could not start"))
             stopAfterStartupFailure()
@@ -115,6 +117,7 @@ class VeerVoiceService : Service() {
         wakeCommandWindow.clear()
         stopRecognition()
         stopForeground(STOP_FOREGROUND_REMOVE)
+        inForeground = false
         stopSelf()
     }
 
@@ -139,6 +142,7 @@ class VeerVoiceService : Service() {
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
+            inForeground = true
             true
         } catch (e: Exception) {
             Log.e("VEER", "Unable to enter foreground voice mode", e)
@@ -188,7 +192,7 @@ class VeerVoiceService : Service() {
             override fun onError(error: Int) {
                 if (recognizer !== speech || !replyGate.canStartRecognition(stopping)) return
                 Log.w("VEER", "Background speech recognition failed with error code $error")
-                if (error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE &&
+                if (VeerRecognitionLanguage.isLanguageError(error) &&
                     VeerRecognitionLanguage.hasNext(recognitionLanguageAttempt)) {
                     recognitionLanguageAttempt = VeerRecognitionLanguage.nextAttempt(recognitionLanguageAttempt)
                     sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName).putExtra("status", "Speech language unavailable; switching language..."))
@@ -332,6 +336,13 @@ class VeerVoiceService : Service() {
         } catch (error: Exception) {
             Log.w("VEER", "Failed to destroy speech recognizer during stop", error)
         }
+    }
+
+    /** Commands are handled by the app screen, so stop listening once the app is swiped away. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        getSharedPreferences("veer_settings", MODE_PRIVATE).edit().putBoolean("background_voice_enabled", false).apply()
+        stopAfterStartupFailure()
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {

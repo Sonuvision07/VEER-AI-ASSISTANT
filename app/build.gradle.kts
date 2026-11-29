@@ -4,6 +4,12 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// A fixed signing key (kept in GitHub Actions secrets, never in the repository)
+// lets a new APK install over the old one without erasing app data.
+val veerKeystore = System.getenv("VEER_KEYSTORE_FILE")
+    ?.takeIf { it.isNotBlank() }
+    ?.let { file(it) }
+
 android {
     namespace = "com.veer.assistant"
     compileSdk = 35
@@ -14,6 +20,17 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
+    }
+
+    if (veerKeystore != null) {
+        signingConfigs {
+            getByName("debug") {
+                storeFile = veerKeystore
+                storePassword = System.getenv("VEER_KEYSTORE_PASSWORD")
+                keyAlias = "veer"
+                keyPassword = System.getenv("VEER_KEYSTORE_PASSWORD")
+            }
+        }
     }
 
     buildFeatures {

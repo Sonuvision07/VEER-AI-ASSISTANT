@@ -1,6 +1,6 @@
 const corsOrigin = process.env.CLIENT_ORIGIN || "*";
 const MAX_BODY_BYTES = 12 * 1024 * 1024;
-const MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
 
 function json(res, status, payload) {
   res.statusCode = status;

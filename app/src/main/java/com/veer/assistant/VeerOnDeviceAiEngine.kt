@@ -41,13 +41,7 @@ class VeerOnDeviceAiEngine private constructor(
         var loadedConversation: Conversation? = null
         try {
             loadedEngine.initialize()
-            loadedConversation = loadedEngine.createConversation(
-                ConversationConfig(
-                    systemInstruction = Contents.of(
-                        "You are VEER, a helpful personal assistant. Reply naturally in Hindi or Hinglish matching the user. Be accurate, practical and concise. Never claim you performed an action unless the app confirms it."
-                    )
-                )
-            )
+            loadedConversation = loadedEngine.createConversation(conversationConfig())
             // Publish the engine only after both initialization stages succeed.
             engine = loadedEngine
             conversation = loadedConversation
@@ -62,15 +56,26 @@ class VeerOnDeviceAiEngine private constructor(
 
     suspend fun generateReply(prompt: String): String = generationMutex.withLock {
         require(prompt.isNotBlank()) { "Message khaali nahi ho sakta." }
-        val activeConversation = checkNotNull(conversation) {
+        val activeEngine = checkNotNull(engine) {
             "VEER offline AI model initialize nahi hua."
         }
+        // The model has a small context window, so every request starts a new conversation.
+        runCatching { conversation?.close() }
+        conversation = null
+        val activeConversation = activeEngine.createConversation(conversationConfig())
+        conversation = activeConversation
         val answer = StringBuilder()
         activeConversation.sendMessageAsync(prompt).collect { message ->
             answer.append(message.contents.contents.filterIsInstance<com.google.ai.edge.litertlm.Content.Text>().joinToString("") { it.text })
         }
         answer.toString().trim()
     }
+
+    private fun conversationConfig() = ConversationConfig(
+        systemInstruction = Contents.of(
+            "You are VEER, a helpful personal assistant. Reply naturally in Hindi or Hinglish matching the user. Be accurate, practical and concise. Never claim you performed an action unless the app confirms it."
+        )
+    )
 
     override fun close() {
         // Clear references first so a cleanup exception cannot leave a closed
