@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { authenticateKnowledgeReview, parseKnowledgeId, parseKnowledgeLimit, parseKnowledgeStatus } from "./knowledgeReview.js";
+import { authenticateKnowledgeReview, parseKnowledgeId, parseKnowledgeLimit, parseKnowledgeStatus, resolveKnowledgeEditStatus } from "./knowledgeReview.js";
 
 const token = "x".repeat(40);
 test("review authentication requires a strong configured token and exact bearer match", () => {
@@ -19,4 +19,21 @@ test("review status and page size are allow-listed", () => {
   assert.equal(parseKnowledgeStatus("other"), null);
   assert.equal(parseKnowledgeLimit("100"), 100);
   assert.equal(parseKnowledgeLimit("101"), null);
+});
+
+test("knowledge content edits always require a fresh human review", () => {
+  for (const priorStatus of ["verified", "unverified", "rejected"]) {
+    assert.deepEqual(resolveKnowledgeEditStatus({ isEdit: true, hasStatus: false, requestedStatus: null }), { ok: true, status: "unverified" }, priorStatus);
+  }
+});
+test("knowledge edits cannot smuggle a verified status transition", () => {
+  assert.deepEqual(resolveKnowledgeEditStatus({ isEdit: true, hasStatus: true, requestedStatus: "verified" }), {
+    ok: false,
+    error: "Edit content and change review status in separate requests."
+  });
+});
+test("status-only review transitions remain allow-listed", () => {
+  assert.deepEqual(resolveKnowledgeEditStatus({ isEdit: false, hasStatus: true, requestedStatus: "verified" }), { ok: true, status: "verified" });
+  assert.equal(resolveKnowledgeEditStatus({ isEdit: false, hasStatus: true, requestedStatus: "unknown" }).ok, false);
+  assert.equal(resolveKnowledgeEditStatus({ isEdit: false, hasStatus: false, requestedStatus: null }).ok, false);
 });
