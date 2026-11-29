@@ -1,6 +1,5 @@
 import { retrieveKnowledge } from "./knowledgeStore.js";
 import { searchWeb } from "./researchSearch.js";
-import { fetchResearchSource } from "./researchSources.js";
 import { synthesizeResearch } from "./researchSynthesis.js";
 
 /**
@@ -13,7 +12,6 @@ export async function answerWithKnowledge(owner, query, dependencies = {}) {
   }
   const retrieve = dependencies.retrieveKnowledge || retrieveKnowledge;
   const runSearch = dependencies.searchWeb || searchWeb;
-  const fetchSource = dependencies.fetchResearchSource || fetchResearchSource;
   const runSynthesis = dependencies.synthesizeResearch || synthesizeResearch;
   const local = await retrieve(owner, query.trim(), { limit: 3 });
   const sources = [];
@@ -31,15 +29,14 @@ export async function answerWithKnowledge(owner, query, dependencies = {}) {
   if (dependencies.liveSearch !== false) {
     try {
       web = await runSearch({ query: query.trim(), max_results: 3 });
-      const fetched = await Promise.all((web.results || []).slice(0, 3).map(async result => {
-        try {
-          const page = await fetchSource(result.url);
-          return { title: page.title || result.title, url: page.url || result.url, snippet: (page.content || result.snippet || "").slice(0, 1800) };
-        } catch {
-          return { title: result.title, url: result.url, snippet: (result.snippet || "").slice(0, 1800) };
-        }
+      // Search snippets are treated as untrusted text. Do not fetch arbitrary result URLs
+      // from this answer path: doing so creates an SSRF/DNS-rebinding surface.
+      const snippets = (web.results || []).slice(0, 3).map(result => ({
+        title: typeof result.title === "string" ? result.title.slice(0, 300) : "Web source",
+        url: result.url,
+        snippet: typeof result.snippet === "string" ? result.snippet.slice(0, 1800) : "",
       }));
-      sources.push(...fetched.filter(s => s.snippet?.trim()));
+      sources.push(...snippets.filter(source => source.snippet.trim()));
     } catch (error) {
       if (!sources.length) throw error;
       web = { provider: null, error: error?.message || "web search unavailable" };
