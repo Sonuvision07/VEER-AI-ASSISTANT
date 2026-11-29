@@ -1,4 +1,5 @@
 import { retrieveKnowledge } from "./knowledgeStore.js";
+import { assessKnowledgeRecord, detectKnowledgeConflicts } from "./knowledgeAccuracy.js";
 import { searchWeb } from "./researchSearch.js";
 import { synthesizeResearch } from "./researchSynthesis.js";
 
@@ -22,6 +23,13 @@ export async function answerWithKnowledge(owner, query, dependencies = {}) {
     // Do not expose database details or credentials in the answer response.
     savedKnowledgeRetrievalFailed = true;
   }
+  const now = dependencies.now || new Date();
+  const savedKnowledgeQuality = (local || []).map(note => ({
+    knowledge_id: note.knowledge_id || null,
+    topic: note.topic || "",
+    ...assessKnowledgeRecord(note, { now }),
+  }));
+  const savedKnowledgeConflicts = detectKnowledgeConflicts(local || []);
   const sources = [];
   for (const note of local || []) {
     for (const src of (Array.isArray(note.sources) ? note.sources : []).slice(0, 2)) {
@@ -37,8 +45,7 @@ export async function answerWithKnowledge(owner, query, dependencies = {}) {
   if (dependencies.liveSearch !== false) {
     try {
       web = await runSearch({ query: query.trim(), max_results: 3 });
-      // Search snippets are treated as untrusted text. Do not fetch arbitrary result URLs
-      // from this answer path: doing so creates an SSRF/DNS-rebinding surface.
+      // Search snippets are untrusted text; this path does not fetch arbitrary result URLs.
       const snippets = (web.results || []).slice(0, 3).map(result => ({
         title: typeof result.title === "string" ? result.title.slice(0, 300) : "Web source",
         url: result.url,
@@ -61,6 +68,8 @@ export async function answerWithKnowledge(owner, query, dependencies = {}) {
     saved_knowledge_used: (local || []).length > 0,
     saved_knowledge_count: (local || []).length,
     saved_knowledge_retrieval_failed: savedKnowledgeRetrievalFailed,
+    saved_knowledge_quality: savedKnowledgeQuality,
+    saved_knowledge_conflicts: savedKnowledgeConflicts,
     web_search_used: Boolean(web?.results?.length),
     web_search_provider: web?.provider || null,
   };
