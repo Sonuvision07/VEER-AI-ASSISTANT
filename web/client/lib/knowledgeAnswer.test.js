@@ -56,3 +56,27 @@ test("does not fetch arbitrary web result URLs in the answer path", async () => 
   assert.equal(fetchAttempted, false);
   assert.equal(received[0].snippet, "Search snippet");
 });
+
+
+test("passes the authenticated owner unchanged to private knowledge retrieval", async () => {
+  let receivedOwner;
+  const result = await answerWithKnowledge("private-owner-42", "Question", {
+    retrieveKnowledge: async owner => {
+      receivedOwner = owner;
+      return [{ topic: "Private", summary: "Owner-scoped note", sources: [
+        { title: "Source", url: "https://example.com/private", snippet: "Evidence" },
+      ] }];
+    },
+    liveSearch: false,
+    synthesizeResearch: async ({ sources }) => ({
+      answer: "Private evidence [S1].",
+      citations: [sources[0]],
+      provider: "test",
+      fallback_used: false,
+    }),
+  });
+  assert.equal(receivedOwner, "private-owner-42");
+  assert.equal(result.saved_knowledge_used, true);
+  assert.equal(result.web_search_used, false);
+  assert.equal(result.citations[0].url, "https://example.com/private");
+});
