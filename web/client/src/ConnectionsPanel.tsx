@@ -14,8 +14,8 @@ type PotentialContradiction = QualityConflict & { flagged:boolean; reasons:strin
 type QualitySource = { id:string; title:string; source_url:string; source_name:string; verification_status:string; created_at:string };
 type SourceComparison = { normalized_title:string; display_title:string; record_count:number; distinct_source_count:number; distinct_content_count:number; sources:QualitySource[] };
 type ReviewQueueItem = KnowledgeItem & { review_priority:"high"|"normal"|"low"; distinct_source_count?:number };
-type ReliabilityItem = { id:string; title:string; source_url:string; source_name:string; verification_status:string; created_at:string; score:number; label:string; factors:string[] };
-type QualityReport = { possibleConflicts:QualityConflict[]; staleItems:KnowledgeItem[]; sourceComparisons:SourceComparison[]; reviewQueue:ReviewQueueItem[]; reliabilityItems:ReliabilityItem[]; policy:string };
+type StaleKnowledgeItem = KnowledgeItem & { last_checked_at?:string|null; next_check_at?:string|null; refresh_attempts?:number };\ntype ReliabilityItem = { id:string; title:string; source_url:string; source_name:string; verification_status:string; created_at:string; score:number; label:string; factors:string[] };
+type QualityReport = { possibleConflicts:QualityConflict[]; staleItems:StaleKnowledgeItem[]; sourceComparisons:SourceComparison[]; reviewQueue:ReviewQueueItem[]; reliabilityItems:ReliabilityItem[]; policy:string };
 const providers: {id:ProviderId;name:string;detail:string;docs:string}[] = [
   { id:"gemini", name:"Google Gemini", detail:"Google AI models and multimodal APIs.", docs:"https://aistudio.google.com/app/apikey" },
   { id:"groq", name:"Groq", detail:"Fast inference for supported open models.", docs:"https://console.groq.com/keys" },
@@ -111,8 +111,8 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
       });
       const data = await response.json().catch(()=>({}));
       if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "Knowledge refresh failed ("+response.status+").");
-      setKnowledgeMessage("Refresh complete: "+(data.discovered ?? 0)+" new source record(s) saved as unverified. Recheck the quality report.");
       await refreshQuality();
+      setKnowledgeMessage("Refresh complete: "+(data.discovered ?? 0)+" new source record(s) saved as unverified. Original record remains unchanged.");
     } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not refresh knowledge."); }
     finally { setKnowledgeBusy(false); }
   }
@@ -263,7 +263,7 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
           <b>Prioritized review queue</b>
           {qualityReport.reviewQueue?.length ? qualityReport.reviewQueue.map(item=><p key={item.id}><span className={"knowledge-status status-"+item.review_priority}>{item.review_priority.toUpperCase()} priority</span> {item.title} · {item.source_name} · {item.distinct_source_count ?? 1} source URL(s)</p>) : <p>No items currently need review.</p>}
           <b>Records older than 180 days</b>
-          {qualityReport.staleItems.length ? qualityReport.staleItems.map(item=><p key={item.id}>{item.title} · {item.source_name} · {new Date(item.created_at).toLocaleDateString()} <button disabled={knowledgeBusy} onClick={()=>void refreshKnowledgeItem(item.id)}>Recheck sources</button></p>) : <p>No records older than 180 days found.</p>}
+          {qualityReport.staleItems.length ? qualityReport.staleItems.map(item=><p key={item.id}>{item.title} · {item.source_name} · saved {new Date(item.created_at).toLocaleDateString()} · last checked {item.last_checked_at ? new Date(item.last_checked_at).toLocaleDateString() : "never"} · next check {item.next_check_at ? new Date(item.next_check_at).toLocaleDateString() : "not scheduled"} <button disabled={knowledgeBusy} onClick={()=>void refreshKnowledgeItem(item.id)}>Recheck sources</button></p>) : <p>No records older than 180 days found.</p>}
         </div>}
         <div className="knowledge-controls">
           <input aria-label="Search saved knowledge" value={knowledgeQuery} onChange={event=>setKnowledgeQuery(event.target.value)} onKeyDown={event=>{if(event.key==="Enter")void refreshKnowledge();}} placeholder="Search title, content or source…" />
