@@ -55,3 +55,18 @@ test("short search terms skip the database", async () => {
   assert.deepEqual(await searchVerifiedKnowledge(fakeSql, "owner-7", "a"), []);
   assert.equal(called, false);
 });
+
+test("verified records receive stable citation tokens", () => {
+  const context = buildVerifiedKnowledgeContext([{
+    id: "42", title: "Relay test", content: "A relay opens the circuit.",
+    sourceType: "manual", sourceRef: "manual:relay", status: "verified"
+  }]);
+  assert.match(context, /Citation token: \\[\\[VEER_SOURCE:42\\]\\]/);
+  assert.match(context, /Source reference: manual:relay/);
+});
+test("records without numeric IDs do not receive citation tokens", () => {
+  const context = buildVerifiedKnowledgeContext([{
+    id: "bad-id", title: "No ID", content: "Reference content.", status: "verified"
+  }]);
+  assert.doesNotMatch(context, /VEER_SOURCE/);
+});
