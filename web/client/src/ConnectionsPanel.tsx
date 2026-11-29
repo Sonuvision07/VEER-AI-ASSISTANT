@@ -38,7 +38,7 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
   const [knowledgeMessage,setKnowledgeMessage] = useState("");
   const [knowledgeFilter,setKnowledgeFilter] = useState<"all"|"unverified"|"verified"|"rejected">("unverified");
   const [knowledgeQuery,setKnowledgeQuery] = useState("");
-  const [qualityReport,setQualityReport] = useState<QualityReport|null>(null);\n  const [sourceComparisons,setSourceComparisons] = useState<SourceComparison[]>([]);
+  const [qualityReport,setQualityReport] = useState<QualityReport|null>(null);
 
   useEffect(() => {
     let live = true;
@@ -97,20 +97,6 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
       setQualityReport(data as QualityReport);
       setKnowledgeMessage("Knowledge quality report refreshed.");
     } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not load quality report."); }
-    finally { setKnowledgeBusy(false); }
-  }
-  async function refreshSourceComparisons() {
-    setKnowledgeBusy(true); setKnowledgeMessage("");
-    try {
-      if (!adminToken.trim()) throw new Error("Enter the VEER cloud access token first.");
-      const response = await fetch("/api/knowledge/compare", {
-        headers: { "Authorization": "Bearer " + adminToken.trim() }, cache:"no-store"
-      });
-      const data = await response.json().catch(()=>({}));
-      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "Source comparison failed ("+response.status+").");
-      setSourceComparisons(Array.isArray(data.comparisons) ? data.comparisons : []);
-      setKnowledgeMessage("Source comparison refreshed. More sources do not automatically mean a claim is correct.");
-    } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not compare sources."); }
     finally { setKnowledgeBusy(false); }
   }
   async function reviewKnowledge(knowledgeId:string, verificationStatus:"verified"|"rejected") {
@@ -229,20 +215,6 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
           {qualityReport.reviewQueue?.length ? qualityReport.reviewQueue.map(item=><p key={item.id}><span className={"knowledge-status status-"+item.review_priority}>{item.review_priority.toUpperCase()} priority</span> {item.title} · {item.source_name}</p>) : <p>No items currently need review.</p>}
           <b>Records older than 180 days</b>
           {qualityReport.staleItems.length ? qualityReport.staleItems.map(item=><p key={item.id}>{item.title} · {item.source_name} · {new Date(item.created_at).toLocaleDateString()}</p>) : <p>No records older than 180 days found.</p>}
-        </div>}
-        <div className="knowledge-toolbar">
-          <button disabled={knowledgeBusy} onClick={()=>void refreshSourceComparisons()}>{knowledgeBusy?"Comparing…":"Compare independent sources"}</button>
-          <span>{sourceComparisons.length} topic groups</span>
-        </div>
-        {sourceComparisons.length > 0 && <div className="knowledge-quality-report" role="status">
-          <p>Review priority is a sorting hint, not a truth score. Open each source and compare the actual evidence.</p>
-          {sourceComparisons.map(item=><article className="knowledge-item" key={item.normalized_title}>
-            <div className="knowledge-item-head"><b>{item.title}</b><small>{item.record_count} records · {item.source_count} distinct source domains</small></div>
-            <span className={"knowledge-status status-"+(item.priority==="high"?"rejected":item.priority==="medium"?"unverified":"verified")}>{item.priority.toUpperCase()} REVIEW PRIORITY</span>
-            <p>Sources: {item.source_names.join(", ") || "Not named"}{item.has_unverified?" · includes pending items":""}{item.isStale?" · contains old records":""}</p>
-            <div>{item.source_urls.slice(0,5).map(url=><p key={url}><a href={url} target="_blank" rel="noopener noreferrer">Open source ↗</a></p>)}</div>
-            <small>{item.note}</small>
-          </article>)}
         </div>}
         <div className="knowledge-controls">
           <input aria-label="Search saved knowledge" value={knowledgeQuery} onChange={event=>setKnowledgeQuery(event.target.value)} onKeyDown={event=>{if(event.key==="Enter")void refreshKnowledge();}} placeholder="Search title, content or source…" />
