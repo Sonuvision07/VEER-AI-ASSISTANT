@@ -84,7 +84,7 @@ export function createOAuthProviderAdapter(provider, {
         payload.error) {
       throw new Error("oauth_provider_token_exchange_failed");
     }
-    return { accessToken: payload.access_token, tokenType: "Bearer", scope: payload.scope || "" };
+    return { accessToken: payload.access_token, refreshToken: typeof payload.refresh_token === "string" ? payload.refresh_token : null, tokenType: "Bearer", scope: payload.scope || "", expiresIn: Number.isFinite(payload.expires_in) ? payload.expires_in : null };
   }
 
   async function fetchVerifiedIdentity({ accessToken }) {
@@ -122,6 +122,19 @@ export function createOAuthProviderAdapter(provider, {
   }
 
   return Object.freeze({ provider, exchangeCode, fetchVerifiedIdentity });
+}
+
+/** Derive the only accepted callback URL from the server's configured public origin. */
+export function getOAuthRedirectUri(provider, env = process.env) {
+  if (!PROVIDERS[provider]) throw new TypeError("Unsupported OAuth provider");
+  let base;
+  try { base = new URL(requiredString(env.VEER_PUBLIC_URL, "VEER_PUBLIC_URL")); }
+  catch { throw new TypeError("VEER_PUBLIC_URL must be a valid HTTPS origin"); }
+  if (base.protocol !== "https:" || base.username || base.password ||
+      (base.pathname !== "/" && base.pathname !== "") || base.search || base.hash) {
+    throw new TypeError("VEER_PUBLIC_URL must be a bare HTTPS origin");
+  }
+  return base.origin + "/api/auth/" + provider + "/callback";
 }
 
 export function getOAuthProviderNames() {
