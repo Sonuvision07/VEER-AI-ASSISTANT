@@ -23,7 +23,7 @@ class VeerAgentToolPolicyTest {
         assertFalse(VeerAgentToolPolicy.isValid(valid.copy(risk = AgentRisk.DEVICE_CHANGE)))
         assertFalse(VeerAgentToolPolicy.isValid(valid.copy(arguments = mapOf("query" to "x".repeat(501)))))
         assertFalse(VeerAgentToolPolicy.isValid(valid.copy(arguments = mapOf("query" to "ok", "url" to "https://evil.example"))))
-        assertFalse(VeerAgentToolPolicy.isValid(valid.copy(arguments = mapOf("query" to "bad\\nquery"))))
+        assertFalse(VeerAgentToolPolicy.isValid(valid.copy(arguments = mapOf("query" to "bad\nquery"))))
     }
 
     @Test fun acceptsOnlyKnownAppLaunchRequest() {
