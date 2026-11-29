@@ -2,7 +2,8 @@ import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
 import { createPasswordVerifier, verifyPassword, createSessionToken, readCookie, sessionCookie, clearSessionCookie, isAllowedOrigin } from "./auth.js";
-import { storeOwnerSession, findOwnerSession, revokeOwnerSession, sessionExpiry, OWNER_SESSION_MAX_AGE_SECONDS } from "./sessionStore.js";
+import { storeOwnerSession, revokeOwnerSession, sessionExpiry, OWNER_SESSION_MAX_AGE_SECONDS } from "./sessionStore.js";
+import { resolveOwnerContext } from "./ownerContext.js";
 import { configuredProvidersWithVault, providerVaultHealth, selectedProvider, providerFallbackOrder, streamCompatibleProvider, streamGeminiProvider } from "./providers.js";
 import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, listKnowledgeForReview, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, getKnowledgeQualityReport, getKnowledgeSourceComparison } from "./knowledge.js";
 
@@ -85,10 +86,8 @@ const server = createServer(async (req, res) => {
     }
   }
   if (req.method === "GET" && url.pathname === "/api/auth/session") {
-    const token = readCookie(req.headers.cookie, "veer_session");
-    if (!token) { json(res, 200, { authenticated: false }); return; }
     try {
-      const session = await findOwnerSession(token);
+      const session = await resolveOwnerContext(req.headers.cookie);
       json(res, 200, session ? { authenticated: true, expiresAt: session.expiresAt.toISOString() } : { authenticated: false });
       return;
     } catch {
