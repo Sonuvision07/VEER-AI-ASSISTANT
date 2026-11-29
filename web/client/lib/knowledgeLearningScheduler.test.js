@@ -192,3 +192,36 @@ test("stops the batch when its owner lease can no longer be renewed", async () =
   assert.equal(result.results[0].status, "failed");
   assert.ok(calls.some(call => /DELETE FROM veer_knowledge_review_leases/.test(call.statement)));
 });
+
+
+test("preserves the primary scheduler error when lease cleanup also fails", async () => {
+  const calls = [];
+  const primary = new Error("due-record query failed");
+  const cleanup = new Error("lease cleanup failed");
+  const sql = async (strings, ...values) => {
+    const statement = strings.join(" ").replace(/\\s+/g, " ").trim();
+    calls.push(statement);
+    if (/INSERT INTO veer_knowledge_review_leases/.test(statement)) return [{ lease_token: values[1] }];
+    if (/SELECT knowledge_id, topic, review_after/.test(statement)) throw primary;
+    if (/DELETE FROM veer_knowledge_review_leases/.test(statement)) throw cleanup;
+    return [];
+  };
+  await assert.rejects(runKnowledgeLearningCycle({
+    owner, sql, now, evaluateEvidence: async () => ({ verdict: "supported" }),
+  }), error => error === primary);
+  assert.ok(calls.some(statement => /DELETE FROM veer_knowledge_review_leases/.test(statement)));
+});
+
+test("surfaces lease cleanup errors after an otherwise successful cycle", async () => {
+  const sql = async (strings, ...values) => {
+    const statement = strings.join(" ").replace(/\\s+/g, " ").trim();
+    if (/INSERT INTO veer_knowledge_review_leases/.test(statement)) return [{ lease_token: values[1] }];
+    if (/UPDATE veer_knowledge_review_leases/.test(statement)) return [{ lease_token: values[1] }];
+    if (/SELECT knowledge_id, topic, review_after/.test(statement)) return [];
+    if (/DELETE FROM veer_knowledge_review_leases/.test(statement)) throw new Error("cleanup unavailable");
+    return [];
+  };
+  await assert.rejects(runKnowledgeLearningCycle({
+    owner, sql, now, evaluateEvidence: async () => ({ verdict: "supported" }),
+  }), /cleanup unavailable/);
+});
