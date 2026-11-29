@@ -155,3 +155,16 @@ Added `web/server/test/knowledge-route-auth.test.js`. The test launches the buil
 - A search request with a forged query owner ID and an invalid session cookie.
 
 This is real HTTP-level coverage for anonymous denial and client-supplied identity spoofing. It does **not** yet test valid owner sessions, expiry/revocation, wrong Origin under an authenticated owner session, or two-owner database isolation. The test has been committed but has not been executed in this session; it requires the server build first. Live database migrations remain unapplied and owner writes must remain disabled.
+
+
+## Step 18 centralized Knowledge route authorization (2026-11-29)
+
+Added `web/server/src/knowledgeRouteAuth.ts` with an injectable `resolveKnowledgeRouteAccess` policy. It resolves the owner only through the HttpOnly cookie and server-side session lookup; it returns a distinct `legacy-admin` scope only when the administrator-token validator accepts the bearer header. Client-supplied owner IDs are not part of the function signature.
+
+All seven Knowledge HTTP routes now use this shared policy rather than repeating cookie/session and administrator-token decisions:
+- Search, manage, compare, quality, review list.
+- Review status mutation and manual learn/save.
+
+Added tests to `web/server/test/knowledge-route-auth.test.js` for valid owner identity, expired session denial, revoked/missing session denial, separate administrator scope, forged owner ID resistance, and distinct owner identities from two session lookups. The existing anonymous HTTP subprocess test remains in that file.
+
+Verification limitation: these tests are committed but have not been run here. The server TypeScript build and full test suite remain unverified; no CI run is available for the latest commit. The two-owner test exercises the authorization resolver with injected session records, **not** PostgreSQL row-level isolation. Live migrations 001/002 remain unapplied, and owner writes must stay disabled until database verification.
