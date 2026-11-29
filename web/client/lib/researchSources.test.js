@@ -205,3 +205,15 @@ test("source retrieval timeout also covers a stalled buffered response body", as
   }), { status: 504, message: "Source retrieval timed out" });
   assert.ok(Date.now() - started >= 7_000);
 });
+
+
+test("source fetch rejects additional non-global IPv4 DNS ranges", async () => {
+  for (const address of ["198.51.100.10", "203.0.113.20", "192.88.99.1"]) {
+    let fetchCalled = false;
+    await assert.rejects(fetchResearchSource("https://reserved.example", {
+      lookupImpl: async () => [{ address, family: 4 }],
+      fetchImpl: async () => { fetchCalled = true; },
+    }), { status: 400 });
+    assert.equal(fetchCalled, false);
+  }
+});
