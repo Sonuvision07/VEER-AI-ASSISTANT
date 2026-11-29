@@ -19,3 +19,15 @@ export function parseKnowledgeLimit(value) {
   const n = Number(value ?? 50);
   return Number.isInteger(n) && n >= 1 && n <= 100 ? n : null;
 }
+
+/**
+ * Resolve the persisted status for a PATCH request.
+ * Content edits must always return to human review and cannot be combined
+ * with an explicit status transition in the same request.
+ */
+export function resolveKnowledgeEditStatus({ isEdit, hasStatus, requestedStatus }) {
+  if (isEdit && hasStatus) return { ok: false, error: "Edit content and change review status in separate requests." };
+  if (isEdit) return { ok: true, status: "unverified" };
+  if (!hasStatus || !REVIEW_STATUSES.has(requestedStatus)) return { ok: false, error: "A valid review status is required." };
+  return { ok: true, status: requestedStatus };
+}
