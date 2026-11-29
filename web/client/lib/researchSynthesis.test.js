@@ -305,3 +305,30 @@ test("input validation bounds source title and snippet lengths", () => {
   assert.equal(validated.sources[0].snippet.length, 1800);
   assert.equal(validated.sources[0].url, "https://example.org/");
 });
+
+
+test("rejects oversized declared provider content length before reading the body", async () => {
+  let bodyRead = false;
+  await assert.rejects(synthesizeResearch({ query: "q", sources: [source] }, {
+    env: { GEMINI_API_KEY: "gemini-secret" },
+    fetchImpl: async () => ({
+      ok: true,
+      headers: { get: (name) => name.toLowerCase() === "content-length" ? String(128 * 1024 + 1) : null },
+      text: async () => { bodyRead = true; return "{}"; },
+    }),
+  }), { status: 502, message: "All configured research AI providers failed" });
+  assert.equal(bodyRead, false);
+});
+
+test("rejects oversized non-streamed provider response bodies", async () => {
+  let bodyRead = false;
+  await assert.rejects(synthesizeResearch({ query: "q", sources: [source] }, {
+    env: { GEMINI_API_KEY: "gemini-secret" },
+    fetchImpl: async () => ({
+      ok: true,
+      headers: { get: () => null },
+      text: async () => { bodyRead = true; return "x".repeat(128 * 1024 + 1); },
+    }),
+  }), { status: 502, message: "All configured research AI providers failed" });
+  assert.equal(bodyRead, true);
+});
