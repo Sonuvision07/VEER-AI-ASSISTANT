@@ -5,20 +5,29 @@ type Props = {
   onConnectPuter: () => void;
   onDisconnectPuter: () => void;
 };
-
 type Health = { ok?: boolean; aiConfigured?: boolean; model?: string; activeProvider?: string | null; configuredProviders?: string[] };
-
-const providers = [
-  { id: "openai", name: "OpenAI / ChatGPT API", detail: "Connect with an OpenAI API key. A ChatGPT subscription alone does not include API credits.", docs: "https://platform.openai.com/api-keys", kind: "api" },
-  { id: "xai", name: "xAI Grok", detail: "Connect with an xAI API key.", docs: "https://console.x.ai/", kind: "api" },
-  { id: "groq", name: "Groq", detail: "Access supported open models through Groq.", docs: "https://console.groq.com/keys", kind: "api" },
-  { id: "openrouter", name: "OpenRouter", detail: "One API key can provide access to multiple supported models.", docs: "https://openrouter.ai/keys", kind: "api" },
+type ProviderId = "gemini" | "groq" | "openrouter" | "openai" | "xai";
+type Credential = { provider: ProviderId; updatedAt: string };
+const providers: {id:ProviderId;name:string;detail:string;docs:string}[] = [
+  { id:"gemini", name:"Google Gemini", detail:"Google AI models and multimodal APIs.", docs:"https://aistudio.google.com/app/apikey" },
+  { id:"groq", name:"Groq", detail:"Fast inference for supported open models.", docs:"https://console.groq.com/keys" },
+  { id:"openrouter", name:"OpenRouter", detail:"One API key for multiple model providers.", docs:"https://openrouter.ai/keys" },
+  { id:"openai", name:"OpenAI API", detail:"OpenAI models; API billing is separate from ChatGPT subscriptions.", docs:"https://platform.openai.com/api-keys" },
+  { id:"xai", name:"xAI Grok", detail:"Grok models through the xAI API.", docs:"https://console.x.ai/" },
 ];
 
 export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconnectPuter}:Props) {
   const [open,setOpen] = useState(false);
   const [health,setHealth] = useState<Health|null>(null);
   const [healthError,setHealthError] = useState("");
+  const [adminToken,setAdminToken] = useState("");
+  const [provider,setProvider] = useState<ProviderId>("gemini");
+  const [apiKey,setApiKey] = useState("");
+  const [credentials,setCredentials] = useState<Credential[]>([]);
+  const [vaultMessage,setVaultMessage] = useState("");
+  const [vaultBusy,setVaultBusy] = useState(false);
+  const [vaultReady,setVaultReady] = useState(false);
+
   useEffect(() => {
     let live = true;
     fetch("/api/health").then(async response => await response.json() as Health)
@@ -26,35 +35,110 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
       .catch(() => { if(live) setHealthError("Could not check server-side provider status."); });
     return () => { live = false; };
   }, []);
+
+  async function vaultRequest(method:"GET"|"POST"|"DELETE", body?:Record<string,string>) {
+    if (!adminToken.trim()) throw new Error("Enter the VEER cloud access token first.");
+    const response = await fetch("/api/providers/keys", {
+      method,
+      headers: { "Authorization": "Bearer " + adminToken.trim(), ...(body ? {"Content-Type":"application/json"} : {}) },
+      ...(body ? {body:JSON.stringify(body)} : {}),
+      cache:"no-store",
+    });
+    const data = await response.json().catch(()=>({}));
+    if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "Vault request failed ("+response.status+").");
+    return data;
+  }
+  async function refreshVault() {
+    setVaultBusy(true); setVaultMessage("");
+    try {
+      const data = await vaultRequest("GET") as {credentials?:Credential[]};
+      setCredentials(Array.isArray(data.credentials)?data.credentials:[]);
+      setVaultReady(true); setVaultMessage("Encrypted vault connected.");
+    } catch(error) { setVaultReady(false); setVaultMessage(error instanceof Error?error.message:"Could not connect to vault."); }
+    finally { setVaultBusy(false); }
+  }
+  async function saveKey() {
+    setVaultBusy(true); setVaultMessage("");
+    try {
+      await vaultRequest("POST",{provider,apiKey});
+      setApiKey("");
+      const data = await vaultRequest("GET") as {credentials?:Credential[]};
+      setCredentials(Array.isArray(data.credentials)?data.credentials:[]);
+      setVaultReady(true); setVaultMessage(providers.find(p=>p.id===provider)?.name+" key encrypted and saved.");
+    } catch(error) { setVaultMessage(error instanceof Error?error.message:"Could not save provider key."); }
+    finally { setVaultBusy(false); }
+  }
+  async function testKey() {
+    setVaultBusy(true); setVaultMessage("");
+    try {
+      const data = await vaultRequest("POST",{provider,action:"test"}) as {test?:{ok?:boolean;message?:string;status?:number}};
+      setVaultMessage(data.test?.message || "Provider test completed.");
+    } catch(error) { setVaultMessage(error instanceof Error?error.message:"Provider test failed."); }
+    finally { setVaultBusy(false); }
+  }
+  async function deleteKey() {
+    if (!window.confirm("Delete the saved "+provider+" API key from VEER's encrypted vault?")) return;
+    setVaultBusy(true); setVaultMessage("");
+    try {
+      await vaultRequest("DELETE",{provider});
+      const data = await vaultRequest("GET") as {credentials?:Credential[]};
+      setCredentials(Array.isArray(data.credentials)?data.credentials:[]);
+      setVaultMessage("Saved key deleted.");
+    } catch(error) { setVaultMessage(error instanceof Error?error.message:"Could not delete provider key."); }
+    finally { setVaultBusy(false); }
+  }
   const geminiReady = health?.configuredProviders?.includes("gemini") === true;
   const isConfigured = (id:string) => health?.configuredProviders?.includes(id) === true;
+  const selectedSaved = credentials.some(item=>item.provider===provider);
   return <section className="connections-panel">
     <button className="connections-toggle" onClick={()=>setOpen(v=>!v)} aria-expanded={open}>
       <span>⧉ VEER CONNECTIONS & PLUGINS</span>
       <small>{open ? "Hide connections" : "Manage AI providers and apps"}　⌄</small>
     </button>
     {open && <div className="connections-content">
-      <p className="connections-intro">Connect AI providers and external apps. Web API keys are stored only in the server environment, never in browser storage.</p>
+      <p className="connections-intro">Connect AI providers and external apps. API keys are encrypted on the server and are never returned to this page.</p>
       <div className="connection-group-title">AI PROVIDERS</div>
       <article className="connection-card">
         <div className="connection-card-main"><b>Puter · Claude models</b><span>Account sign-in through Puter. Model access depends on your Puter account.</span></div>
         <div className="connection-card-action"><em className={puterSignedIn?"connected":"not-connected"}>{puterSignedIn?"Connected":"Not connected"}</em>{puterSignedIn?<button onClick={onDisconnectPuter}>Disconnect</button>:<button onClick={onConnectPuter}>Connect account</button>}</div>
       </article>
       <article className="connection-card">
-        <div className="connection-card-main"><b>Google Gemini</b><span>{health?.model ? "Server model: "+health.model : "Server-side API connection"}</span></div>
-        <div className="connection-card-action"><em className={geminiReady?"connected":"not-connected"}>{healthError?"Status unknown":geminiReady?"Configured":health?.aiConfigured?"Not selected":"Needs setup"}</em><a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noreferrer">Get API key ↗</a></div>
-        <small className="connection-note">Add GEMINI_API_KEY to the server environment. Active web provider: {health?.activeProvider || "none"}. Never paste keys into chat or browser storage.</small>
+        <div className="connection-card-main"><b>Google Gemini · Server environment</b><span>{health?.model ? "Server model: "+health.model : "Environment-based API connection"}</span></div>
+        <div className="connection-card-action"><em className={geminiReady?"connected":"not-connected"}>{healthError?"Status unknown":geminiReady?"Configured":"Not configured"}</em><a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noreferrer">Get API key ↗</a></div>
       </article>
-      {providers.map(provider=><article className="connection-card" key={provider.id}>
-        <div className="connection-card-main"><b>{provider.name}</b><span>{provider.detail}</span></div>
-        <div className="connection-card-action"><em className={isConfigured(provider.id)?"connected":"not-connected"}>{isConfigured(provider.id)?"Configured on server":"Needs server key"}</em><a href={provider.docs} target="_blank" rel="noreferrer">API setup ↗</a></div>
-        <small className="connection-note">{isConfigured(provider.id)?"Available to the web chat when selected with VEER_DEFAULT_PROVIDER.":"Add the matching server environment key to enable this provider."}</small>
+      {providers.filter(p=>p.id!=="gemini").map(item=><article className="connection-card" key={item.id}>
+        <div className="connection-card-main"><b>{item.name}</b><span>{item.detail}</span></div>
+        <div className="connection-card-action"><em className={isConfigured(item.id)?"connected":"not-connected"}>{isConfigured(item.id)?"Configured on server":"No environment key"}</em><a href={item.docs} target="_blank" rel="noreferrer">API setup ↗</a></div>
       </article>)}
+
+      <div className="connection-group-title">ENCRYPTED API KEY VAULT</div>
+      <p className="connection-note">Use the VEER cloud bearer token configured by the server owner. It stays in memory only and is cleared when this panel is closed or the page is refreshed. Never share this token.</p>
+      <label className="connection-note" htmlFor="veer-vault-token">Cloud access token</label>
+      <input id="veer-vault-token" type="password" autoComplete="off" value={adminToken} onChange={event=>{setAdminToken(event.target.value);setVaultReady(false);}} placeholder="Enter VEER_CLOUD_API_TOKEN" />
+      <div className="connection-card-action"><button disabled={vaultBusy||!adminToken.trim()} onClick={()=>void refreshVault()}>{vaultBusy?"Please wait…":"Unlock encrypted vault"}</button><em className={vaultReady?"connected":"not-connected"}>{vaultReady?"Unlocked":"Locked"}</em></div>
+      {vaultReady && <>
+        <label className="connection-note" htmlFor="veer-provider-select">AI provider</label>
+        <select id="veer-provider-select" value={provider} onChange={event=>setProvider(event.target.value as ProviderId)}>
+          {providers.map(item=><option value={item.id} key={item.id}>{item.name}</option>)}
+        </select>
+        <label className="connection-note" htmlFor="veer-provider-key">API key (input clears after saving)</label>
+        <input id="veer-provider-key" type="password" autoComplete="new-password" value={apiKey} onChange={event=>setApiKey(event.target.value)} placeholder="Paste provider API key" />
+        <div className="connection-card-action">
+          <button disabled={vaultBusy||apiKey.trim().length<8} onClick={()=>void saveKey()}>Encrypt & save</button>
+          <button disabled={vaultBusy||!selectedSaved} onClick={()=>void testKey()}>Test saved key</button>
+          <button disabled={vaultBusy||!selectedSaved} onClick={()=>void deleteKey()}>Delete key</button>
+        </div>
+        <p className="connection-note">{selectedSaved?"A saved encrypted key exists for this provider.":"No saved key for this provider."}</p>
+        <ul>{credentials.map(item=><li key={item.provider}>{providers.find(p=>p.id===item.provider)?.name || item.provider} · saved {new Date(item.updatedAt).toLocaleString()}</li>)}</ul>
+        <button onClick={()=>{setAdminToken("");setApiKey("");setCredentials([]);setVaultReady(false);setVaultMessage("Vault locked. Token cleared from page memory.");}}>Lock vault</button>
+      </>}
+      {vaultMessage && <p className="connection-note" role="status">{vaultMessage}</p>}
+      <p className="connections-footnote">Vault requires DATABASE_URL (or POSTGRES_URL), VEER_CLOUD_API_TOKEN (at least 32 characters), VEER_CREDENTIAL_ENCRYPTION_KEY (64 hex characters), and HTTPS. API access may be billed separately. Saved vault keys are not yet wired into chat inference.</p>
       <div className="connection-group-title">APP CONNECTORS</div>
       <div className="connection-apps">
         {["GitHub","Google Drive","Gmail","Google Calendar"].map(name=><div className="connection-app" key={name}><b>{name}</b><span>Web connector · coming next</span></div>)}
       </div>
-      <p className="connections-footnote">API access may be billed separately by each provider. OAuth/account sign-in and API-key access are different connection methods.</p>
+      <p className="connections-footnote">OAuth/account sign-in and API-key access are different connection methods.</p>
     </div>}
   </section>;
 }
