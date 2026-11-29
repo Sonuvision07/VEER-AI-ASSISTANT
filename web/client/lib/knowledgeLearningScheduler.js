@@ -173,6 +173,16 @@ export async function runKnowledgeLearningCycle({
         if (!verification?.verification_id) {
           throw new Error("Verification did not return a saved audit record");
         }
+        // Verification can take long enough for this lease to expire and be
+        // acquired by another cycle. Re-check ownership before mutating the
+        // saved knowledge review schedule.
+        const confirmedLease = await sql`SELECT lease_token
+          FROM veer_knowledge_review_leases
+          WHERE owner = ${owner} AND lease_token = ${token} AND lease_until > NOW()`;
+        if (!confirmedLease.length) {
+          leaseLost = true;
+          throw new KnowledgeLearningSchedulerError("Knowledge review lease was lost", 409);
+        }
         await sql`
           UPDATE veer_knowledge
           SET last_verified_at = ${now().toISOString()},
