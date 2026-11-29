@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, knowledgeContentSimilarity, findKnowledgeDuplicateCandidates, validateKnowledgeBackupItem, normalizeKnowledgeContent, knowledgeContentHash, previewKnowledgeBackupItems, verifyKnowledgeBackupChecksum, isValidKnowledgeDuplicateLink, prepareKnowledgeBackupRestore } from "../dist/knowledge.js";
+import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, knowledgeContentSimilarity, findKnowledgeDuplicateCandidates, validateKnowledgeBackupItem, normalizeKnowledgeContent, knowledgeContentHash, previewKnowledgeBackupItems, verifyKnowledgeBackupChecksum, isValidKnowledgeDuplicateLink, validateKnowledgeRestoreAuditInput, prepareKnowledgeBackupRestore } from "../dist/knowledge.js";
 
 test("backup checksum verification accepts intact payloads and reports record validity", () => {
   const items = [{
@@ -414,4 +414,19 @@ test("backup restore preparation treats different source URLs as distinct record
   const prepared = prepareKnowledgeBackupRestore([{...base,source_url:"https://example.com/a"},{...base,source_url:"https://example.com/b"}]);
   assert.equal(prepared.validItems.length, 2);
   assert.equal(prepared.duplicateInFile, 0);
+});
+
+
+test("restore audit summary validation requires exact totals and safe non-negative counters", () => {
+  const valid = {checksum:"a".repeat(64),itemCount:12,inserted:8,skipped:3,invalid:1,linksRestored:2,linksSkipped:1,linksInvalid:0};
+  assert.equal(validateKnowledgeRestoreAuditInput(valid), true);
+  assert.equal(validateKnowledgeRestoreAuditInput({...valid,inserted:9}), false);
+  assert.equal(validateKnowledgeRestoreAuditInput({...valid,skipped:-1}), false);
+  assert.equal(validateKnowledgeRestoreAuditInput({...valid,checksum:"bad"}), false);
+  assert.equal(validateKnowledgeRestoreAuditInput({...valid,itemCount:10001,inserted:9997,skipped:3,invalid:1}), false);
+  assert.equal(validateKnowledgeRestoreAuditInput({...valid,linksRestored:1.5}), false);
+});
+
+test("restore audit validation permits empty but complete restore results", () => {
+  assert.equal(validateKnowledgeRestoreAuditInput({checksum:"b".repeat(64),itemCount:0,inserted:0,skipped:0,invalid:0}), true);
 });
