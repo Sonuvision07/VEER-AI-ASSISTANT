@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createCipheriv, randomBytes } from "node:crypto";
-import { configuredProviders, configuredProvidersWithVault, selectedProvider, decryptProviderCredential, isRetryableProviderError, providerFallbackOrder } from "../dist/providers.js";
+import { configuredProviders, configuredProvidersWithVault, selectedProvider, decryptProviderCredential, isRetryableProviderError, providerFallbackOrder, streamGeminiProvider } from "../dist/providers.js";
 
 const envNames = ["GEMINI_API_KEY","GROQ_API_KEY","OPENROUTER_API_KEY","OPENAI_API_KEY","XAI_API_KEY","VEER_DEFAULT_PROVIDER","DATABASE_URL","POSTGRES_URL","VEER_CREDENTIAL_ENCRYPTION_KEY"];
 function cleanEnv(run) {
@@ -68,4 +68,25 @@ test("fallback order respects explicit selection and excludes incompatible Gemin
   assert.deepEqual(providerFallbackOrder(list,"groq",true).map(p=>p.id),["groq","openai"]);
   assert.deepEqual(providerFallbackOrder(list,"groq",false).map(p=>p.id),["groq"]);
   assert.deepEqual(providerFallbackOrder(list,undefined,true).map(p=>p.id),["gemini","groq","openai"]);
+});
+
+test("Gemini adapter classifies retryable HTTP failures for fallback", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("busy", {status:429});
+  try {
+    await assert.rejects(
+      streamGeminiProvider({id:"gemini",key:"test",model:"gemini-test"},"system",[],100,new AbortController().signal,()=>{}),
+      error => isRetryableProviderError(error)
+    );
+  } finally { globalThis.fetch = originalFetch; }
+});
+test("Gemini adapter emits streamed text from SSE response", async () => {
+  const originalFetch = globalThis.fetch;
+  const event = 'data: {"candidates":[{"content":{"parts":[{"text":"hello"}]}}]}\\n\\n';
+  globalThis.fetch = async () => new Response(event, {status:200,headers:{"Content-Type":"text/event-stream"}});
+  const received = [];
+  try {
+    await streamGeminiProvider({id:"gemini",key:"test",model:"gemini-test"},"system",[],100,new AbortController().signal,text=>received.push(text));
+    assert.deepEqual(received,["hello"]);
+  } finally { globalThis.fetch = originalFetch; }
 });
