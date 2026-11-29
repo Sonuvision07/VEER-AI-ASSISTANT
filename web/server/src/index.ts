@@ -2,7 +2,7 @@ import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
 import { configuredProvidersWithVault, providerVaultHealth, selectedProvider, providerFallbackOrder, streamCompatibleProvider, streamGeminiProvider } from "./providers.js";
-import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, listKnowledgeForReview, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, getKnowledgeQualityReport, getKnowledgeSourceComparison, getKnowledgeContradictions, getKnowledgeUpdateCandidates } from "./knowledge.js";
+import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, listKnowledgeForReview, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, getKnowledgeQualityReport, getKnowledgeSourceComparison, getKnowledgeContradictions, getKnowledgeUpdateCandidates }, refreshKnowledgeItem, claimDueKnowledgeItems, recordKnowledgeRefreshFailure from "./knowledge.js";
 
 const port = Number(process.env.PORT || 8787);
 const origin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
@@ -99,6 +99,26 @@ const server = createServer(async (req, res) => {
       json(res, 200, { ...result, note: "New search snippets are saved as unverified. Refreshing does not overwrite or auto-approve the original item." }); return;
     } catch (error) {
       json(res, 502, { error: error instanceof Error ? error.message : "Knowledge refresh failed." }); return;
+    }
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/knowledge/refresh-due") {
+    if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
+    try {
+      const dueItems = await claimDueKnowledgeItems(5);
+      const results = [];
+      for (const item of dueItems) {
+        try {
+          const refreshed = await refreshKnowledgeItem(String(item.id));
+          results.push({ id: item.id, status: refreshed ? "refreshed" : "missing", discovered: refreshed?.discovered || 0 });
+        } catch (error) {
+          await recordKnowledgeRefreshFailure(String(item.id)).catch(() => null);
+          results.push({ id: item.id, status: "retry_scheduled", error: error instanceof Error ? error.message : "Refresh failed." });
+        }
+      }
+      json(res, 200, { processed: results.length, results, note: "New snippets remain unverified; rejected items are not refreshed automatically." }); return;
+    } catch (error) {
+      json(res, 503, { error: error instanceof Error ? error.message : "Due knowledge refresh failed." }); return;
     }
   }
   if (req.method === "GET" && url.pathname === "/api/knowledge/quality") {
