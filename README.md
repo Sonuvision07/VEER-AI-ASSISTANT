@@ -222,3 +222,8 @@ The protected restore progress endpoint combines the saved checkpoints with the 
 ## Step 43 — Restore checkpoints bound to exact batch content
 
 Persistent restore checkpoints now store a SHA-256 checksum for each item or duplicate-link batch, in addition to the whole-backup checksum and batch index. The resume flow recomputes each batch digest and skips a batch only when its saved digest matches the exact current payload. The server requires the digest when saving a checkpoint and rejects reuse of an existing batch identity with a different digest or counters. Older checkpoints without a batch digest are not trusted for skipping: the batch is safely reprocessed, then its legacy checkpoint is upgraded with the digest. This prevents a stale or mismatched checkpoint from being treated as proof that different batch content was restored.
+
+
+## Step 44 — Restore progress checkpoint integrity
+
+The restore progress summary now counts a saved batch only when its per-batch SHA-256 digest is present and well-formed, its counters are actual non-negative safe integers, and its counters match the batch type. Item checkpoints cannot include link counts; link checkpoints cannot include item-only counts. Invalid or legacy-incomplete rows remain visible in checkpoint storage but are excluded from the progress estimate. The restore UI independently compares each saved digest with the exact current batch before skipping it. This keeps the progress display consistent with the stricter resume decision; it does not prove that the database contains a complete snapshot.
