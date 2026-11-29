@@ -105,15 +105,14 @@ const server = createServer(async (req, res) => {
     else contents[contents.length - 1] = { role: "user", parts };
     // Retrieve saved notes on each normal chat; only call external search for current or explicitly requested topics.
     const wantsWeb = shouldSearchWeb(input.prompt || "", input.webSearch === true);
-    const retrievalTasks: Array<Promise<unknown>> = [];
     const hasDatabase = Boolean(process.env.DATABASE_URL || process.env.POSTGRES_URL);
-    retrievalTasks.push(hasDatabase
+    const savedKnowledgeTask = hasDatabase
       ? searchKnowledge((input.prompt || "").slice(0, 200)).catch(() => [])
-      : Promise.resolve([]));
-    retrievalTasks.push(wantsWeb
+      : Promise.resolve([]);
+    const webSearchTask = wantsWeb
       ? searchWeb(input.prompt || "", AbortSignal.any([controller.signal, AbortSignal.timeout(12000)])).catch(() => [])
-      : Promise.resolve([]));
-    const [savedKnowledge, webResults] = await Promise.all(retrievalTasks) as [Array<{title?:string;content?:string;source_url?:string;source_name?:string;verification_status?:string}>, Awaited<ReturnType<typeof searchWeb>>];
+      : Promise.resolve([]);
+    const [savedKnowledge, webResults] = await Promise.all([savedKnowledgeTask, webSearchTask]);
     const retrievedContext = buildRetrievedContext(savedKnowledge, webResults);
     const preferences = input.preferences ?? {};
     const styleGuide = preferences.style === "friendly" ? "Use a warm, friendly and respectful tone." : preferences.style === "professional" ? "Use a clear, professional and neutral tone." : "Use a natural, balanced tone.";
