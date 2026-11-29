@@ -673,6 +673,7 @@ fun VeerApp() {
     var pendingGeminiToolSteps by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(false) }
     var voiceMode by remember { mutableStateOf(false) }
+    var showVoiceFace by remember { mutableStateOf(false) }
     var backgroundVoiceActive by remember { mutableStateOf(prefs.getBoolean("background_voice_enabled", false)) }
     var pendingBackgroundVoicePermission by remember { mutableStateOf(false) }
     var attachedImageBase64 by remember { mutableStateOf<String?>(null) }
@@ -896,7 +897,7 @@ fun VeerApp() {
                     }
                 }
             })
-            val result = engine.speak(message, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+            val result = engine.speak(message.take(TextToSpeech.getMaxSpeechInputLength() - 1), TextToSpeech.QUEUE_FLUSH, null, utteranceId)
             if (result == TextToSpeech.ERROR) {
                 ttsSpeaking = false
                 ttsMouthOpenTarget = 0f
@@ -1236,6 +1237,23 @@ fun VeerApp() {
 
     var providerFallback: ((String, String, String?) -> Boolean)? = null
 
+    fun askOffline(question: String, notice: String = "") {
+        loading = true
+        status = "OFFLINE AI SOCH RAHA HAI..."
+        localAiScope.launch {
+            val answer = try {
+                withContext(Dispatchers.Default) { localAiEngine.generateReply(question.take(2_000)) }
+                    .ifBlank { "Offline AI se khaali jawab mila. Dobara try karein." }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                "Offline AI jawab nahi de paaya: " + (error.message?.take(160) ?: "unknown error")
+            }
+            loading = false
+            addReply(notice + answer)
+        }
+    }
+
     fun askAgentBrain(question: String) {
         // Fail early with an actionable setup message instead of sending an empty
         // provider set into the agent and showing the misleading generic connection error.
@@ -1243,6 +1261,7 @@ fun VeerApp() {
             apiKey, openAiApiKey, claudeApiKey, llamaApiKey, grokApiKey, museApiKey
         ).any { it.isNotBlank() }
         if (!hasAnyAiProviderKey) {
+            if (localAiReady) { askOffline(question); return }
             loading = false
             status = "AI PROVIDER SETUP REQUIRED"
             addReply(
@@ -1267,7 +1286,14 @@ fun VeerApp() {
                     val request = agentApprovalSession.request(result.pendingApproval)
                     if (request == null) { activeBrainCancellationToken = null; pendingBrainContinuation = null; addReply("Boss, agent approval request register nahi hui. Koi action execute nahi hua.") }
                     else { pendingBrainContinuation = result.continuation; pendingAgentApproval = request; pendingAction = request.action; approvalGeneration += 1L; showApproval = true; addReply(result.message.ifBlank { "Is action ke liye approval chahiye." }) }
-                } else { pendingBrainContinuation = null; activeBrainCancellationToken = null; addReply(result.message) }
+                } else {
+                    pendingBrainContinuation = null
+                    activeBrainCancellationToken = null
+                    // No cloud provider answered: use the downloaded model and say why.
+                    if (result.provider == null && result.taskStatus == AgentTaskStatus.FAILED && localAiReady) {
+                        askOffline(question, "(Cloud AI nahi chala: " + result.message.take(220) + ")\n\nOffline jawab:\n")
+                    } else addReply(result.message)
+                }
             }
         }.start()
     }
@@ -1654,6 +1680,58 @@ fun VeerApp() {
             return
         }
 
+        // Simple requests are handled on the phone, without any API key.
+        if (imageForRequest == null && textForRequest.isNullOrBlank()) {
+            val memoryCommand = parseMemoryCommand(clean)
+            if (memoryCommand is VeerMemoryCommand.Save) {
+                if (!memoriesStorageReadable) addReply("Boss, saved memory abhi read nahi ho rahi, isliye naya note save nahi kiya.")
+                else {
+                    if (findMemoryIndex(memories, memoryCommand.note) < 0) {
+                        memories.add(memoryCommand.note)
+                        while (memories.size > 100) memories.removeAt(0)
+                        val saved = org.json.JSONArray()
+                        memories.forEach { saved.put(it) }
+                        writePrivateStore(prefs, "veer_memories", VEER_MEMORY_ALIAS, saved.toString())
+                    }
+                    addReply("Theek hai Boss, yaad rakhunga: " + memoryCommand.note)
+                }
+                return
+            }
+            if (memoryCommand is VeerMemoryCommand.Forget) {
+                val index = findMemoryIndex(memories, memoryCommand.note)
+                if (index >= 0 && memoriesStorageReadable) {
+                    memories.removeAt(index)
+                    val saved = org.json.JSONArray()
+                    memories.forEach { saved.put(it) }
+                    writePrivateStore(prefs, "veer_memories", VEER_MEMORY_ALIAS, saved.toString())
+                    addReply("Theek hai Boss, ye note hata diya.")
+                    return
+                }
+            }
+            val route = VeerCommandRouter.route(clean)
+            if (route != null) {
+                if (showApproval) addReply("Boss, pehle pending permission ko approve ya cancel karein.")
+                else {
+                    pendingBrainContinuation = null
+                    pendingAgentApproval = null
+                    pendingMusicUrl = null
+                    pendingAction = route.action
+                    approvalGeneration += 1L
+                    showApproval = true
+                    addReply("Boss, " + (VeerAgentApprovalPresentation.actionLabel(route.action) ?: "ye action") + " ke liye app mein APPROVE dabaiye.")
+                }
+                return
+            }
+            VeerLocalBrain.reply(clean, memories)?.let { addReply(it); return }
+        }
+
+        val noCloudKey = listOf(apiKey, openAiApiKey, claudeApiKey, llamaApiKey, grokApiKey, museApiKey).all { it.isBlank() }
+        if (noCloudKey && localAiReady && imageForRequest == null && textForRequest.isNullOrBlank()) {
+            attachedFileName = null
+            askOffline(clean)
+            return
+        }
+
         // Route the message to the selected real provider/agent. Keep the existing UI unchanged.
         when {
             imageForRequest != null && selectedProvider !in listOf("OPENAI", "GEMINI") -> {
@@ -1705,6 +1783,11 @@ fun VeerApp() {
             addReply("Boss, is phone par speech recognition service available nahi hai.")
             return
         }
+        // Do not let the assistant's own voice be picked up by the microphone.
+        activeTtsUtteranceId = null
+        ttsSpeaking = false
+        ttsMouthOpenTarget = 0f
+        tts?.stop()
         // Invalidate the old listener before teardown so late callbacks cannot be accepted
         // while a replacement recognizer is being created.
         val previousRecognizer = recognizer
@@ -1889,21 +1972,39 @@ fun VeerApp() {
         }
     }
 
+    fun startBackgroundVoice() {
+        val activeRecognizer = recognizer
+        recognizer = null
+        safelyReleaseSpeechRecognizer(activeRecognizer)
+        try {
+            prefs.edit().putBoolean("background_voice_enabled", true).apply()
+            ContextCompat.startForegroundService(context, Intent(context, VeerVoiceService::class.java))
+            backgroundVoiceActive = true
+            status = "BACKGROUND VOICE STARTING"
+        } catch (error: Exception) {
+            prefs.edit().putBoolean("background_voice_enabled", false).apply()
+            backgroundVoiceActive = false
+            status = "BACKGROUND VOICE COULD NOT START"
+            messages.add("VEER" to "Background voice start nahi ho paayi. App ko dobara kholkar try karein.")
+            Log.w("VEER", "Background voice start failed", error)
+        }
+    }
+
+    fun stopBackgroundVoice() {
+        prefs.edit().putBoolean("background_voice_enabled", false).apply()
+        backgroundVoiceActive = false
+        status = "BACKGROUND VOICE STOPPED"
+        try {
+            context.startService(Intent(context, VeerVoiceService::class.java).setAction(VeerVoiceService.ACTION_STOP))
+        } catch (error: Exception) {
+            context.stopService(Intent(context, VeerVoiceService::class.java))
+        }
+    }
+
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted && pendingBackgroundVoicePermission) {
             pendingBackgroundVoicePermission = false
-            try {
-                prefs.edit().putBoolean("background_voice_enabled", true).apply()
-                ContextCompat.startForegroundService(context, Intent(context, VeerVoiceService::class.java))
-                backgroundVoiceActive = true
-                status = "BACKGROUND VOICE STARTING"
-            } catch (error: Exception) {
-                prefs.edit().putBoolean("background_voice_enabled", false).apply()
-                backgroundVoiceActive = false
-                status = "BACKGROUND VOICE COULD NOT START"
-                messages.add("VEER" to "Background voice start nahi ho paayi. App ko dobara kholkar try karein.")
-                Log.w("VEER", "Background voice start failed after microphone permission", error)
-            }
+            startBackgroundVoice()
         } else if (granted) {
             pendingBackgroundVoicePermission = false
             listen()
@@ -1929,7 +2030,7 @@ fun VeerApp() {
                     VeerVoiceService.ACTION_TRANSCRIPT -> {
                         val phrase = intent.getStringExtra("text").orEmpty()
                         if (phrase.isNotBlank()) {
-                            voiceMode = false
+                            voiceMode = true
                             processCommand(phrase)
                         }
                     }
@@ -1954,6 +2055,7 @@ fun VeerApp() {
         val question = typedCommand.trim()
         if (loading || (question.isBlank() && attachedImageBase64 == null && attachedText.isNullOrBlank())) return
         typedCommand = ""
+        voiceMode = false
         processCommand(question.ifBlank { "Please analyse the attached file." })
     }
 
@@ -2005,23 +2107,7 @@ fun VeerApp() {
                     }
                 }
                 IconButton(
-                    onClick = {
-                        activeBrainCancellationToken?.cancel()
-                        activeBrainCancellationToken = null
-                        pendingBrainContinuation = null
-                        pendingAgentApproval?.let { agentApprovalSession.cancel(it.id) }
-                        pendingAgentApproval = null
-                        pendingAction = ""
-                        showApproval = false
-                        loading = false
-                        typedCommand = ""
-                        attachedImageBase64 = null
-                        attachedText = null
-                        attachedFileName = null
-                        attachedMimeType = "image/jpeg"
-                        messages.clear()
-                        status = "ONLINE"
-                    },
+                    onClick = { if (messages.isNotEmpty()) showClearChatConfirm = true },
                     modifier = Modifier.size(44.dp)
                 ) { VeerOutlineIcon("plus", Modifier.size(19.dp), uiText) }
             }
@@ -2217,8 +2303,11 @@ fun VeerApp() {
                         Spacer(Modifier.weight(1f))
                         IconButton(
                             onClick = {
-                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) listen()
-                                else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                voiceMode = true
+                                showVoiceFace = true
+                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                    permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                } else if (!backgroundVoiceActive) listen()
                             },
                             modifier = Modifier.size(44.dp)
                         ) {
@@ -2288,6 +2377,78 @@ fun VeerApp() {
         }
     }
 
+    if (showVoiceFace) {
+        val closeFace = {
+            showVoiceFace = false
+            voiceMode = false
+            val activeRecognizer = recognizer
+            recognizer = null
+            safelyReleaseSpeechRecognizer(activeRecognizer)
+            activeTtsUtteranceId = null
+            ttsSpeaking = false
+            ttsMouthOpenTarget = 0f
+            tts?.stop()
+            status = "ONLINE"
+            resumeBackgroundVoiceIfEnabled()
+        }
+        val expression = when {
+            ttsSpeaking -> VeerFaceExpression.SPEAKING
+            loading -> VeerFaceExpression.THINKING
+            isListening -> VeerFaceExpression.LISTENING
+            else -> VeerFaceExpression.IDLE
+        }
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = closeFace,
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Column(
+                Modifier.fillMaxSize().background(Color(0xFF05080B)).padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    // The face is drawn on a 360 x 390 grid; keep that shape on every screen.
+                    HologramFace(
+                        modifier = Modifier.aspectRatio(360f / 390f),
+                        active = isListening || ttsSpeaking,
+                        expression = expression,
+                        speaking = ttsSpeaking,
+                        mouthOpenTarget = ttsMouthOpenTarget
+                    )
+                }
+                Text(status, color = uiAccent, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    messages.lastOrNull()?.second.orEmpty(),
+                    color = uiText,
+                    fontSize = 14.sp,
+                    maxLines = 5,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+                Spacer(Modifier.height(16.dp))
+                Button(
+                    onClick = {
+                        voiceMode = true
+                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        } else listen()
+                    },
+                    enabled = !loading && !backgroundVoiceActive
+                ) { Text(if (backgroundVoiceActive) "\"Hey Veer\" boliye" else "Boliye") }
+                TextButton(onClick = {
+                    if (backgroundVoiceActive) stopBackgroundVoice()
+                    else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startBackgroundVoice()
+                    else {
+                        pendingBackgroundVoicePermission = true
+                        permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                }) { Text(if (backgroundVoiceActive) "Hands-free band karein" else "Hands-free \"Hey Veer\" chalu karein", color = uiAccent) }
+                TextButton(onClick = closeFace) { Text("Band karein", color = uiMuted) }
+            }
+        }
+    }
+
     if (showClearChatConfirm) {
         AlertDialog(
             onDismissRequest = { showClearChatConfirm = false },
@@ -2296,8 +2457,21 @@ fun VeerApp() {
             confirmButton = {
                 TextButton(onClick = {
                     showClearChatConfirm = false
+                    activeBrainCancellationToken?.cancel()
+                    activeBrainCancellationToken = null
+                    pendingBrainContinuation = null
+                    pendingAgentApproval?.let { agentApprovalSession.cancel(it.id) }
+                    pendingAgentApproval = null
+                    pendingAction = ""
+                    showApproval = false
+                    loading = false
+                    typedCommand = ""
+                    attachedImageBase64 = null
+                    attachedText = null
+                    attachedFileName = null
+                    attachedMimeType = "image/jpeg"
                     messages.clear()
-                    messages.add("VEER" to "Namaste. Main VEER hoon. Aaj kis cheez mein madad karun?")
+                    status = "ONLINE"
                 }) { Text("CLEAR CHAT") }
             },
             dismissButton = {
