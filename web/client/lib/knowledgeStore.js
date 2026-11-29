@@ -116,7 +116,7 @@ export async function retrieveKnowledge(owner, query, { sql = getDatabase(), lim
     throw new KnowledgeStoreError("Knowledge limit must be from 1 to 5");
   }
   await ensureKnowledgeSchema(sql);
-  const searchQuery = query.trim().replace(/\\s+/g, " OR ");
+  const searchQuery = query.trim().replace(/\s+/g, " OR ");
   const rows = await sql`
     SELECT knowledge_id, topic, summary, sources, confidence, created_at, updated_at,
            last_verified_at, review_after, (review_after <= NOW()) AS stale,
