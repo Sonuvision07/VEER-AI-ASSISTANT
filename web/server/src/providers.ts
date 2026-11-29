@@ -29,15 +29,14 @@ export function decryptProviderCredential(encryptedHex: string, ivHex: string, a
   return Buffer.concat([decipher.update(Buffer.from(encryptedHex, "hex")), decipher.final()]).toString("utf8");
 }
 
-export async function configuredProvidersWithVault(): Promise<ProviderConfig[]> {
+export async function configuredProvidersWithVault(ownerId?: string): Promise<ProviderConfig[]> {
   const available = configuredProviders();
   const databaseUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
   const encryptionSecret = process.env.VEER_CREDENTIAL_ENCRYPTION_KEY || "";
-  if (!databaseUrl || !/^[a-fA-F0-9]{64}$/.test(encryptionSecret)) return available;
+  if (!ownerId || !databaseUrl || !/^[a-fA-F0-9]{64}$/.test(encryptionSecret)) return available;
   try {
     const sql = neon(databaseUrl);
-    const owner = process.env.VEER_CLOUD_OWNER_ID || "primary";
-    const rows = await sql`SELECT provider,encrypted_data,iv,auth_tag FROM veer_provider_credentials WHERE owner=${owner}`;
+    const rows = await sql`SELECT provider,encrypted_data,iv,auth_tag FROM veer_provider_credentials WHERE owner=${ownerId}`;
     const key = Buffer.from(encryptionSecret, "hex");
     const saved = new Map<ProviderId,string>();
     for (const row of rows) {
@@ -63,9 +62,12 @@ export type ProviderVaultHealth = {
   message: string;
 };
 
-export async function providerVaultHealth(): Promise<ProviderVaultHealth> {
+export async function providerVaultHealth(ownerId?: string): Promise<ProviderVaultHealth> {
   const databaseUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
   const encryptionSecret = process.env.VEER_CREDENTIAL_ENCRYPTION_KEY || "";
+  if (!ownerId) {
+    return { status: "disabled", savedProviderCount: 0, message: "An authenticated owner session is required to inspect saved credentials." };
+  }
   if (!databaseUrl && !encryptionSecret) {
     return { status: "disabled", savedProviderCount: 0, message: "Credential vault is not configured." };
   }
@@ -74,8 +76,7 @@ export async function providerVaultHealth(): Promise<ProviderVaultHealth> {
   }
   try {
     const sql = neon(databaseUrl);
-    const owner = process.env.VEER_CLOUD_OWNER_ID || "primary";
-    const rows = await sql`SELECT provider,encrypted_data,iv,auth_tag FROM veer_provider_credentials WHERE owner=${owner}`;
+    const rows = await sql`SELECT provider,encrypted_data,iv,auth_tag FROM veer_provider_credentials WHERE owner=${ownerId}`;
     let validCount = 0;
     for (const row of rows) {
       if (!["gemini","groq","openrouter","openai","xai"].includes(row.provider)) continue;
