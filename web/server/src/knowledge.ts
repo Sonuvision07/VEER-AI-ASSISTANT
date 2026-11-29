@@ -64,6 +64,7 @@ async function ensureKnowledgeTable() {
   await sql`ALTER TABLE veer_knowledge_items ADD COLUMN IF NOT EXISTS last_checked_at TIMESTAMPTZ`;
   await sql`ALTER TABLE veer_knowledge_items ADD COLUMN IF NOT EXISTS next_check_at TIMESTAMPTZ`;
   await sql`ALTER TABLE veer_knowledge_items ADD COLUMN IF NOT EXISTS refresh_attempts INTEGER NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE veer_knowledge_items ADD COLUMN IF NOT EXISTS duplicate_of TEXT`;
   return sql;
 }
 
@@ -153,8 +154,8 @@ export async function searchKnowledge(query: string) {
   const sql = await ensureKnowledgeTable();
   const rows = await sql`SELECT id,title,content,source_url,source_name,verification_status,created_at
     FROM veer_knowledge_items
-    WHERE to_tsvector('simple', title || ' ' || content) @@ plainto_tsquery('simple', ${q})
-       OR title ILIKE ${"%" + q + "%"}
+    WHERE duplicate_of IS NULL AND (to_tsvector('simple', title || ' ' || content) @@ plainto_tsquery('simple', ${q})
+       OR title ILIKE ${"%" + q + "%"})
     ORDER BY created_at DESC LIMIT 30`;
   return rankKnowledgeItems(rows as Array<{id:string;title:string;content:string;source_url:string;source_name:string;verification_status:string;created_at:string|Date}>, q).slice(0, 8);
 }
@@ -246,10 +247,31 @@ export function findKnowledgeDuplicateCandidates<T extends { id:string; title:st
   return found;
 }
 
+
+export function isValidKnowledgeDuplicateLink(duplicateId: string, canonicalId: string): boolean {
+  return /^[a-f0-9]{32,64}$/i.test(duplicateId) && /^[a-f0-9]{32,64}$/i.test(canonicalId) && duplicateId !== canonicalId;
+}
+
+export async function markKnowledgeDuplicate(duplicateId: string, canonicalId: string) {
+  const duplicate = duplicateId.trim(), canonical = canonicalId.trim();
+  if (!isValidKnowledgeDuplicateLink(duplicate, canonical)) throw new Error('Invalid duplicate relationship IDs.');
+  const sql = await ensureKnowledgeTable();
+  const canonicalRows = await sql`SELECT id,duplicate_of FROM veer_knowledge_items WHERE id = ${canonical} LIMIT 1`;
+  if (!canonicalRows.length || canonicalRows[0].duplicate_of) throw new Error('Choose an existing canonical record that is not itself marked as a duplicate.');
+  const rows = await sql`UPDATE veer_knowledge_items SET duplicate_of = ${canonical} WHERE id = ${duplicate} AND duplicate_of IS NULL RETURNING id,duplicate_of`;
+  if (!rows.length) throw new Error('Duplicate record was not found or is already linked.');
+  return rows[0];
+}
+
+export async function listKnowledgeDuplicateLinks() {
+  const sql = await ensureKnowledgeTable();
+  return sql`SELECT item.id,item.title,item.source_url,item.verification_status,item.duplicate_of, canonical.title AS canonical_title,canonical.source_url AS canonical_source_url FROM veer_knowledge_items item JOIN veer_knowledge_items canonical ON canonical.id = item.duplicate_of ORDER BY item.created_at DESC LIMIT 100`;
+}
+
 export async function getKnowledgeDuplicateCandidates() {
   const sql = await ensureKnowledgeTable();
   const items = await sql`SELECT id,title,content,source_url,source_name,verification_status,created_at
-    FROM veer_knowledge_items ORDER BY created_at DESC LIMIT 300`;
+    FROM veer_knowledge_items WHERE duplicate_of IS NULL ORDER BY created_at DESC LIMIT 300`;
   return findKnowledgeDuplicateCandidates(items as Array<{ id:string; title:string; content:string; source_url:string; source_name:string; verification_status:string; created_at:string|Date }>);
 }
 
