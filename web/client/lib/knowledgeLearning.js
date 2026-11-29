@@ -1,11 +1,9 @@
 import { ResearchSearchError, searchWeb } from "./researchSearch.js";
-import { fetchResearchSource } from "./researchSources.js";
 import { synthesizeResearch } from "./researchSynthesis.js";
 import { saveKnowledge } from "./knowledgeStore.js";
 
 export async function learnTopic(owner, topic, reviewDays = 30, dependencies = {}) {
   const runSearch = dependencies.searchWeb || searchWeb;
-  const fetchSource = dependencies.fetchResearchSource || fetchResearchSource;
   const runSynthesis = dependencies.synthesizeResearch || synthesizeResearch;
   const persist = dependencies.saveKnowledge || saveKnowledge;
   if (typeof topic !== "string" || !topic.trim() || topic.trim().length > 240) {
@@ -16,24 +14,21 @@ export async function learnTopic(owner, topic, reviewDays = 30, dependencies = {
   }
   const normalizedTopic = topic.trim();
   const search = await runSearch({ query: normalizedTopic, max_results: 5 });
-  const fetched = await Promise.all(search.results.map(async result => {
-    try {
-      const page = await fetchSource(result.url);
-      return {
-        title: page.title || result.title,
-        url: page.url,
-        snippet: page.content.slice(0, 1_800),
-        publishedAt: result.publishedAt,
-        retrievedAt: page.fetchedAt,
-      };
-    } catch {
-      return { ...result, snippet: result.snippet.slice(0, 1_800) };
-    }
-  }));
-  const sources = fetched.filter(source => source.snippet?.trim()).slice(0, 5);
-  if (!sources.length) throw new ResearchSearchError("No readable sources were found; nothing was saved", 422);
+  // Treat search-provider snippets as untrusted evidence. Never fetch arbitrary result URLs
+  // in this learning path: doing so creates an SSRF/DNS-rebinding surface.
+  const sources = (Array.isArray(search?.results) ? search.results : [])
+    .slice(0, 5)
+    .filter(result => typeof result?.url === "string" && typeof result?.snippet === "string" && result.snippet.trim())
+    .map(result => ({
+      title: typeof result.title === "string" ? result.title.slice(0, 300) : "Web source",
+      url: result.url,
+      snippet: result.snippet.slice(0, 1_800),
+      publishedAt: typeof result.publishedAt === "string" ? result.publishedAt : null,
+      retrievedAt: typeof result.retrievedAt === "string" ? result.retrievedAt : new Date().toISOString(),
+    }));
+  if (!sources.length) throw new ResearchSearchError("No usable search snippets were found; nothing was saved", 422);
   const research = await runSynthesis({ query: normalizedTopic, sources });
-  if (!research.citations.length) {
+  if (!Array.isArray(research?.citations) || !research.citations.length) {
     throw new ResearchSearchError("The research answer had no valid source citations; nothing was saved", 422);
   }
   const saved = await persist(owner, {
