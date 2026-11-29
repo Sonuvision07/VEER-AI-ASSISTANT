@@ -378,7 +378,7 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
         const auditResponse = await fetch("/api/knowledge/restore/audit", {method:"POST",headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"},body:JSON.stringify({
           checksum:restoreChecksum,itemCount:restoreItems.length,inserted,skipped,invalid,
           linksRestored:linked,linksSkipped:linkSkipped,linksInvalid:linkInvalid,
-          itemBatchCount,linkBatchCount:linkBatches
+          itemBatchCount:itemBatches,linkBatchCount:linkBatches
         }),cache:"no-store"});
         const auditResult = await auditResponse.json().catch(()=>({}));
         if (!auditResponse.ok) throw new Error(typeof auditResult.error==="string"?auditResult.error:"Audit save failed.");
