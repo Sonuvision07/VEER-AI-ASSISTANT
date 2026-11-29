@@ -83,7 +83,6 @@ const server = createServer(async (req, res) => {
     }
     let emittedText = false;
     let completed = false;
-    let lastFailure: unknown;
     for (const candidate of providerOrder) {
       if ((input.attachments || []).length && candidate.id !== "gemini") continue;
       try {
@@ -91,7 +90,7 @@ const server = createServer(async (req, res) => {
           if (!chunk || disconnected || res.destroyed) return;
           if (!res.headersSent) res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive" });
           emittedText = true;
-          res.write("data: " + JSON.stringify({ text: chunk }) + "\\n\\n");
+          res.write("data: " + JSON.stringify({ text: chunk }) + "\n\n");
         };
         if (candidate.id === "gemini") {
           await streamGeminiProvider(candidate, systemInstruction, contents, maxOutputTokens, controller.signal, onText);
@@ -102,9 +101,9 @@ const server = createServer(async (req, res) => {
               content: i === all.length - 1 ? input.prompt!.slice(0, 100000) : m.content.slice(0, 12000)
             })), maxOutputTokens, controller.signal, onText);
         }
-        if (emittedText || !completed) { completed = true; break; }
+        completed = true;
+        break;
       } catch (error) {
-        lastFailure = error;
         // Once tokens have reached the client, switching providers would mix two answers.
         if (emittedText || controller.signal.aborted) break;
       }
@@ -112,10 +111,10 @@ const server = createServer(async (req, res) => {
     if (!disconnected && !res.destroyed) {
       if (!completed) {
         if (!res.headersSent) json(res, 502, { error: "All configured AI providers failed. Check provider keys, quotas, and availability." });
-        else { res.write("data: " + JSON.stringify({ error: "AI provider stream was interrupted." }) + "\\n\\n"); res.end(); }
+        else { res.write("data: " + JSON.stringify({ error: "AI provider stream was interrupted." }) + "\n\n"); res.end(); }
       } else {
         if (!res.headersSent) res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive" });
-        res.write("data: [DONE]\\n\\n"); res.end();
+        res.write("data: [DONE]\n\n"); res.end();
       }
     }
   } catch (e) {
