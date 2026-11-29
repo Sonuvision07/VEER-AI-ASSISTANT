@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, refreshRetryDelayMinutes } from "../dist/knowledge.js";
+import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems } from "../dist/knowledge.js";
 
 test("knowledge saving rejects unsafe source protocols before database access", async () => {
   await assert.rejects(
@@ -237,4 +237,20 @@ test("knowledge source monitoring retry delay uses bounded exponential backoff",
   assert.equal(refreshRetryDelayMinutes(4), 120);
   assert.equal(refreshRetryDelayMinutes(99), 1440);
   assert.equal(refreshRetryDelayMinutes(0), 15);
+});
+
+
+test("knowledge ranking prioritizes query relevance, verified review and freshness", () => {
+  const now = Date.parse("2026-11-29T00:00:00Z");
+  const items = [
+    {id:"old",title:"Electrical maintenance",content:"Motor maintenance and electrical inspection procedures.",verification_status:"verified",created_at:"2024-01-01"},
+    {id:"fresh",title:"Electrical motor maintenance guide",content:"Electrical motor maintenance and inspection procedure with current steps.",verification_status:"unverified",created_at:"2026-11-20"},
+    {id:"unrelated",title:"Garden planting guide",content:"How to grow tomatoes and herbs in a garden.",verification_status:"verified",created_at:"2026-11-25"},
+    {id:"rejected",title:"Electrical motor maintenance",content:"Electrical motor maintenance guide.",verification_status:"rejected",created_at:"2026-11-28"}
+  ];
+  const ranked = rankKnowledgeItems(items,"electrical motor maintenance",now);
+  assert.equal(ranked.some(item=>item.id==="rejected"),false);
+  assert.equal(ranked[0].id,"fresh");
+  assert.ok(ranked.find(item=>item.id==="old")!.relevance_score >= 0);
+  assert.ok(ranked[0].relevance_score > ranked.find(item=>item.id==="unrelated")!.relevance_score);
 });
