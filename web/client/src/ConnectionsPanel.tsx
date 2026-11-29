@@ -50,6 +50,8 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
   const [updatePolicy,setUpdatePolicy] = useState("");
   const [duplicateCandidates,setDuplicateCandidates] = useState<DuplicateCandidate[]>([]);
   const [duplicatePolicy,setDuplicatePolicy] = useState("");
+  const [restoreItems,setRestoreItems] = useState<unknown[] | null>(null);
+  const [restorePreview,setRestorePreview] = useState<{valid:number;invalid:number;statuses:{unverified:number;verified:number;rejected:number}} | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -193,20 +195,43 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
     finally { setKnowledgeBusy(false); }
   }
   async function restoreKnowledgeBackupFile(file:File) {
-    setKnowledgeBusy(true); setKnowledgeMessage("");
+    setKnowledgeBusy(true); setKnowledgeMessage(""); setRestoreItems(null); setRestorePreview(null);
     try {
       if (!adminToken.trim()) throw new Error("Enter the VEER cloud access token first.");
       if (file.size > 10*1024*1024) throw new Error("Backup file is larger than 10 MB.");
       const backup = JSON.parse(await file.text());
       if (backup?.format !== "veer-knowledge-backup" || backup?.version !== 1 || !Array.isArray(backup.items)) throw new Error("This is not a supported VEER knowledge backup.");
-      let inserted=0, skipped=0, invalid=0;
+      if (backup.items.length > 10000) throw new Error("This file contains over 10,000 records. Split it into smaller backups before restoring.");
+      let valid=0, invalid=0;
+      const statuses={unverified:0,verified:0,rejected:0};
       for (let offset=0; offset<backup.items.length; offset+=500) {
-        const response = await fetch("/api/knowledge/restore", { method:"POST", headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"}, body:JSON.stringify({format:backup.format,version:backup.version,items:backup.items.slice(offset,offset+500)}), cache:"no-store" });
+        const response = await fetch("/api/knowledge/restore/preview", { method:"POST", headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"}, body:JSON.stringify({format:backup.format,version:backup.version,items:backup.items.slice(offset,offset+500)}), cache:"no-store" });
+        const result = await response.json().catch(()=>({}));
+        if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "Preview failed ("+response.status+").");
+        valid += Number(result.valid||0); invalid += Number(result.invalid||0);
+        statuses.unverified += Number(result.statuses?.unverified||0);
+        statuses.verified += Number(result.statuses?.verified||0);
+        statuses.rejected += Number(result.statuses?.rejected||0);
+      }
+      setRestoreItems(backup.items);
+      setRestorePreview({valid,invalid,statuses});
+      setKnowledgeMessage("Restore preview ready. Nothing has been imported yet.");
+    } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not preview backup."); }
+    finally { setKnowledgeBusy(false); }
+  }
+  async function applyKnowledgeRestore() {
+    if (!restoreItems) return;
+    setKnowledgeBusy(true); setKnowledgeMessage("");
+    try {
+      let inserted=0, skipped=0, invalid=0;
+      for (let offset=0; offset<restoreItems.length; offset+=500) {
+        const response = await fetch("/api/knowledge/restore", { method:"POST", headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"}, body:JSON.stringify({format:"veer-knowledge-backup",version:1,items:restoreItems.slice(offset,offset+500)}), cache:"no-store" });
         const result = await response.json().catch(()=>({}));
         if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "Restore failed ("+response.status+").");
         inserted += Number(result.inserted||0); skipped += Number(result.skipped||0); invalid += Number(result.invalid||0);
       }
       setKnowledgeMessage("Restore complete: "+inserted+" added, "+skipped+" already present, "+invalid+" invalid. Existing records were not changed.");
+      setRestoreItems(null); setRestorePreview(null);
       await refreshKnowledge();
     } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not restore backup."); }
     finally { setKnowledgeBusy(false); }
@@ -392,6 +417,14 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
           <label className="connection-note">Restore from JSON backup <input type="file" accept="application/json,.json" disabled={knowledgeBusy} onChange={event=>{const file=event.target.files?.[0]; if(file) void restoreKnowledgeBackupFile(file); event.currentTarget.value="";}} /></label>
         </div>
         <p className="connection-note">Backup is paginated and includes review statuses. Restore is additive: duplicate records are skipped and existing records are never overwritten or deleted. Keep the downloaded JSON file private.</p>
+        {restorePreview && <article className="knowledge-item">
+          <b>Restore preview — no changes made yet</b>
+          <p>{restorePreview.valid} valid record(s) · {restorePreview.invalid} invalid record(s)</p>
+          <p>Pending: {restorePreview.statuses.unverified} · Human-reviewed: {restorePreview.statuses.verified} · Rejected: {restorePreview.statuses.rejected}</p>
+          <small>Preview checks the backup structure and fields. It cannot confirm factual accuracy or identify every duplicate already stored in the database.</small>
+          <div className="knowledge-actions"><button disabled={knowledgeBusy||restorePreview.valid===0} onClick={()=>void applyKnowledgeRestore()}>Confirm restore ({restorePreview.valid} valid)</button><button disabled={knowledgeBusy} onClick={()=>{setRestoreItems(null);setRestorePreview(null);setKnowledgeMessage("Restore preview cancelled.");}}>Cancel</button></div>
+        </article>}
+
         <div className="knowledge-controls">
           <input aria-label="Search saved knowledge" value={knowledgeQuery} onChange={event=>setKnowledgeQuery(event.target.value)} onKeyDown={event=>{if(event.key==="Enter")void refreshKnowledge();}} placeholder="Search title, content or source…" />
           <select aria-label="Knowledge status filter" value={knowledgeFilter} onChange={event=>setKnowledgeFilter(event.target.value as "all"|"unverified"|"verified"|"rejected")}>
