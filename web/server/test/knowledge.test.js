@@ -1,4 +1,5 @@
 import test from "node:test";
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, validateKnowledgeBackupItem, normalizeKnowledgeContent, knowledgeContentHash } from "../dist/knowledge.js";
 
@@ -271,9 +272,12 @@ test("knowledge content normalization removes URLs and collapses whitespace", ()
 
 
 test("backup restore uses the exact canonical content hash used by normal knowledge saves", () => {
-  const expected = "sha256-placeholder";
-  const actual = knowledgeContentHash("Example title", "A sufficiently long source excerpt.", "https://example.com/article");
-  assert.match(actual, /^[a-f0-9]{64}$/);
+  const title = "Example title";
+  const content = "A sufficiently long source excerpt.";
+  const url = "https://example.com/article";
+  const expected = createHash("sha256").update([title, content, new URL(url).toString()].join("\\n")).digest("hex");
+  const actual = knowledgeContentHash(title, content, url);
+  assert.equal(actual, expected);
   assert.equal(actual, knowledgeContentHash("Example title", "A sufficiently long source excerpt.", "https://example.com/article"));
   assert.notEqual(actual, knowledgeContentHash("Example title", "A sufficiently long source excerpt.", "https://example.com/other"));
   assert.notEqual(actual, expected);
