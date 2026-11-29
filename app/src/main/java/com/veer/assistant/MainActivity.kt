@@ -42,6 +42,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -674,6 +675,9 @@ fun VeerApp() {
     var loading by remember { mutableStateOf(false) }
     var voiceMode by remember { mutableStateOf(false) }
     var showVoiceFace by remember { mutableStateOf(false) }
+    var activeRequestText by remember { mutableStateOf<String?>(null) }
+    var offlineJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var confirmRemoveKeys by remember { mutableStateOf(false) }
     var backgroundVoiceActive by remember { mutableStateOf(prefs.getBoolean("background_voice_enabled", false)) }
     var pendingBackgroundVoicePermission by remember { mutableStateOf(false) }
     var attachedImageBase64 by remember { mutableStateOf<String?>(null) }
@@ -779,7 +783,7 @@ fun VeerApp() {
                     pendingTtsMessage = null
                     if (prefs.getBoolean("background_voice_enabled", false)) {
                         try {
-                            ContextCompat.startForegroundService(context, Intent(context, VeerVoiceService::class.java).setAction(VeerVoiceService.ACTION_RESUME))
+                            context.startService(Intent(context, VeerVoiceService::class.java).setAction(VeerVoiceService.ACTION_RESUME))
                         } catch (_: Exception) {
                             backgroundVoiceActive = false
                         }
@@ -810,7 +814,9 @@ fun VeerApp() {
         }
         if (!backgroundVoiceActive) return
         try {
-            ContextCompat.startForegroundService(context, Intent(context, VeerVoiceService::class.java).setAction(VeerVoiceService.ACTION_RESUME))
+            // The service is already in the foreground; Android may refuse a new
+            // microphone foreground start while the screen is off.
+            context.startService(Intent(context, VeerVoiceService::class.java).setAction(VeerVoiceService.ACTION_RESUME))
         } catch (error: Exception) {
             backgroundVoiceActive = false
             status = "BACKGROUND VOICE STOPPED"
@@ -973,7 +979,7 @@ fun VeerApp() {
                 }
                 "browser" -> context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com")))
                 "calculator" -> context.startActivity(Intent(Intent.ACTION_MAIN).addCategory("android.intent.category.APP_CALCULATOR"))
-                "camera" -> context.startActivity(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE))
+                "camera" -> context.startActivity(Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
                 "maps" -> context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=nearby places")))
                 "dialer" -> context.startActivity(Intent(Intent.ACTION_DIAL))
                 "instagram" -> launchSocialApp("com.instagram.android", "https://www.instagram.com")
@@ -1240,9 +1246,13 @@ fun VeerApp() {
     fun askOffline(question: String, notice: String = "") {
         loading = true
         status = "OFFLINE AI SOCH RAHA HAI..."
-        localAiScope.launch {
+        val history = messages.dropLast(1).takeLast(4)
+            .joinToString("\n") { it.first + ": " + it.second.take(300) }
+        val prompt = if (history.isBlank()) question.take(2_000)
+            else "Pichhli baatein:\n" + history.takeLast(1_000) + "\n\nAbhi ka sawaal: " + question.take(900)
+        offlineJob = localAiScope.launch {
             val answer = try {
-                withContext(Dispatchers.Default) { localAiEngine.generateReply(question.take(2_000)) }
+                withContext(Dispatchers.Default) { localAiEngine.generateReply(prompt) }
                     .ifBlank { "Offline AI se khaali jawab mila. Dobara try karein." }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
@@ -1316,7 +1326,11 @@ fun VeerApp() {
                 val content = org.json.JSONArray()
                 if (!imageBase64.isNullOrBlank()) {
                     val dataUrl = "data:" + attachedMimeType + ";base64," + imageBase64
-                    content.put(JSONObject().put("type", "input_image").put("image_url", dataUrl))
+                    content.put(
+                        if (attachedMimeType == "application/pdf")
+                            JSONObject().put("type", "input_file").put("filename", "attachment.pdf").put("file_data", dataUrl)
+                        else JSONObject().put("type", "input_image").put("image_url", dataUrl)
+                    )
                 }
                 content.put(JSONObject().put("type", "input_text").put("text", prompt))
                 val input = org.json.JSONArray()
@@ -1572,6 +1586,9 @@ fun VeerApp() {
         if (next == null) false else {
             fallbackAttempted.add(next)
             status = "FALLING BACK TO $next..."
+            // The composer is already cleared, so give the next provider the same document.
+            val composerText = attachedText
+            attachedText = activeRequestText
             when (next) {
                 "OPENAI" -> askOpenAI(question, image)
                 "GEMINI" -> askGemini(question, image)
@@ -1580,6 +1597,7 @@ fun VeerApp() {
                 "GROK" -> askGrok(question)
                 "MUSE" -> askMuse(question)
             }
+            attachedText = composerText
             true
         }
     }
@@ -1596,6 +1614,7 @@ fun VeerApp() {
         val messageWithAttachment = if (!fileNameForRequest.isNullOrBlank()) "$clean\nAttachment: $fileNameForRequest" else clean
         messages.add("BOSS" to messageWithAttachment)
         fallbackAttempted.clear()
+        activeRequestText = textForRequest
 
         // Explicit opt-in research commands keep ordinary chat and the established UI unchanged.
         val researchMode = when {
@@ -1819,7 +1838,7 @@ fun VeerApp() {
             override fun onError(error: Int) {
                 if (recognizer !== speech) return
                 status = "VOICE INPUT ERROR"
-                if (error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE &&
+                if (VeerRecognitionLanguage.isLanguageError(error) &&
                     VeerRecognitionLanguage.hasNext(languageAttempt)) {
                     status = "SWITCHING SPEECH LANGUAGE..."
                     Handler(Looper.getMainLooper()).postDelayed({
@@ -1949,8 +1968,7 @@ fun VeerApp() {
                         if (cursor.moveToFirst()) name = cursor.getString(0) ?: name
                     }
                     context.contentResolver.openInputStream(uri)?.use { input ->
-                        val bytes = input.readBytes()
-                        if (bytes.size > 18 * 1024 * 1024) throw IllegalArgumentException("File is larger than 18 MB")
+                        val bytes = readAtMost(input, 18 * 1024 * 1024)
                         if (mime == "text/plain" || name.endsWith(".txt", true) || name.endsWith(".md", true) || name.endsWith(".csv", true)) {
                             extractedText = String(bytes, Charsets.UTF_8).take(120000)
                         } else if (mime == "application/pdf" || mime.startsWith("image/")) {
@@ -1966,11 +1984,13 @@ fun VeerApp() {
                         attachedText = extractedText
                         attachedFileName = name
                         status = "FILE READY"
-                    } else addReply("Boss, file read nahi ho paayi. PDF, image, TXT, MD ya CSV select karein. " + (if (name.isNotBlank()) name else ""))
+                    } else addReply("Boss, file read nahi ho paayi. 18 MB tak ki PDF, image, TXT, MD ya CSV select karein. " + (if (name.isNotBlank()) name else ""))
                 }
             }.start()
         }
     }
+
+    val voiceNotificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     fun startBackgroundVoice() {
         val activeRecognizer = recognizer
@@ -1981,6 +2001,9 @@ fun VeerApp() {
             ContextCompat.startForegroundService(context, Intent(context, VeerVoiceService::class.java))
             backgroundVoiceActive = true
             status = "BACKGROUND VOICE STARTING"
+            if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                voiceNotificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
         } catch (error: Exception) {
             prefs.edit().putBoolean("background_voice_enabled", false).apply()
             backgroundVoiceActive = false
@@ -2031,7 +2054,8 @@ fun VeerApp() {
                         val phrase = intent.getStringExtra("text").orEmpty()
                         if (phrase.isNotBlank()) {
                             voiceMode = true
-                            processCommand(phrase)
+                            if (loading) speak("Boss, pichhla kaam abhi chal raha hai. Thodi der baad boliye.")
+                            else processCommand(phrase)
                         }
                     }
                     VeerVoiceService.ACTION_STATUS -> {
@@ -2059,7 +2083,7 @@ fun VeerApp() {
         processCommand(question.ifBlank { "Please analyse the attached file." })
     }
 
-    val isListening = status.contains("LISTENING") || status.contains("HEARING")
+    val isListening = status.contains("LISTENING", ignoreCase = true) || status.contains("HEARING", ignoreCase = true)
     val uiBackground = Color(0xFF101214)
     val uiSurface = Color(0xFF1A1D21)
     val uiBorder = Color(0xFF2C3137)
@@ -2067,6 +2091,11 @@ fun VeerApp() {
     val uiMuted = Color(0xFFA6ABB3)
     val uiAccent = Color(0xFF3DD6C4)
     val uiAccentInk = Color(0xFF062B27)
+
+    val chatListState = rememberLazyListState()
+    LaunchedEffect(messages.size, loading) {
+        if (messages.isNotEmpty()) chatListState.scrollToItem(if (loading) messages.size else messages.lastIndex)
+    }
 
     MaterialTheme(colorScheme = darkColorScheme(
         primary = uiAccent,
@@ -2173,7 +2202,8 @@ fun VeerApp() {
                 }
             } else {
                 LazyColumn(
-                    Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp),
+                    state = chatListState,
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp),
                     contentPadding = PaddingValues(top = 14.dp, bottom = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -2459,6 +2489,8 @@ fun VeerApp() {
                     showClearChatConfirm = false
                     activeBrainCancellationToken?.cancel()
                     activeBrainCancellationToken = null
+                    offlineJob?.cancel()
+                    offlineJob = null
                     pendingBrainContinuation = null
                     pendingAgentApproval?.let { agentApprovalSession.cancel(it.id) }
                     pendingAgentApproval = null
@@ -2581,6 +2613,19 @@ fun VeerApp() {
                 }) { Text("CANCEL") }
             }
         )
+    }
+
+    // Each time Settings opens, show the saved values rather than stale unsaved text.
+    LaunchedEffect(showSettings) {
+        if (showSettings) {
+            keyDraft = apiKey
+            openAiKeyDraft = openAiApiKey
+            claudeKeyDraft = claudeApiKey
+            llamaKeyDraft = llamaApiKey
+            grokKeyDraft = grokApiKey
+            museKeyDraft = museApiKey
+            confirmRemoveKeys = false
+        }
     }
 
     if (showSettings) {
@@ -4029,7 +4074,13 @@ fun VeerApp() {
                 }) { Text("SAVE") }
             },
             dismissButton = {
-                TextButton(onClick = { keyDraft = ""; apiKey = ""; openAiKeyDraft = ""; openAiApiKey = ""; claudeKeyDraft = ""; claudeApiKey = ""; llamaKeyDraft = ""; llamaApiKey = ""; grokKeyDraft = ""; grokApiKey = ""; museKeyDraft = ""; museApiKey = ""; prefs.edit().remove("gemini_api_key").remove("openai_api_key").remove("claude_api_key").remove("llama_api_key").remove("grok_api_key").remove("muse_api_key").apply(); showSettings = false }) { Text("REMOVE KEYS") }
+                Row {
+                    TextButton(onClick = { showSettings = false }) { Text("CLOSE") }
+                    TextButton(onClick = {
+                        if (!confirmRemoveKeys) confirmRemoveKeys = true
+                        else { keyDraft = ""; apiKey = ""; openAiKeyDraft = ""; openAiApiKey = ""; claudeKeyDraft = ""; claudeApiKey = ""; llamaKeyDraft = ""; llamaApiKey = ""; grokKeyDraft = ""; grokApiKey = ""; museKeyDraft = ""; museApiKey = ""; prefs.edit().remove("gemini_api_key").remove("openai_api_key").remove("claude_api_key").remove("llama_api_key").remove("grok_api_key").remove("muse_api_key").apply(); showSettings = false }
+                    }) { Text(if (confirmRemoveKeys) "CONFIRM REMOVE" else "REMOVE KEYS", color = Color(0xFFFF8A80)) }
+                }
             }
         )
     }

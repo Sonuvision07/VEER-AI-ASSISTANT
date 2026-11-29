@@ -23,7 +23,8 @@ internal object VeerGeminiAgentRequest {
         appendSection(prompt, "Saved context", turn.memory, 2_500)
         appendSection(prompt, "Recent conversation", turn.recentConversation, 2_500)
         turn.previousToolResult?.takeIf { it.isNotBlank() }?.let {
-            prompt.append("\n\nPrevious tool result:\n").append(it.take(1_500))
+            prompt.append("\n\nPrevious tool result (that action already ran; reply to the user and do not request it again):\n")
+                .append(it.take(1_500))
         }
         require(prompt.length <= MAX_REQUEST_CONTEXT_CHARS) {
             "Agent context exceeded VEER's request limit."
