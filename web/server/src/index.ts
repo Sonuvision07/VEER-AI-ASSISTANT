@@ -146,7 +146,7 @@ const server = createServer(async (req, res) => {
       const input = await body(req) as any;
       if (typeof input.duplicateId !== "string" || typeof input.canonicalId !== "string") { json(res, 400, { error: "duplicateId and canonicalId are required." }); return; }
       const link = await markKnowledgeDuplicate(input.duplicateId, input.canonicalId);
-      json(res, 200, { link, note: "The duplicate record is now excluded from chat knowledge retrieval. Both source records remain stored and can be restored by a future unlink action." }); return;
+      json(res, 200, { link, note: "The duplicate record is now excluded from chat knowledge retrieval. Both source records remain stored; no source record is deleted or merged." }); return;
     } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : "Could not mark duplicate." }); return; }
   }
   if (req.method === "GET" && url.pathname === "/api/knowledge/contradictions") {
