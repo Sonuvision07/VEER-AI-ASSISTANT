@@ -3,7 +3,7 @@ import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
 import { configuredProvidersWithVault, selectedProvider, streamCompatibleProvider, streamGeminiProvider, providerFallbackOrder, isRetryableProviderError, runWithProviderTimeout, providerCircuitStatus, acquirePersistentProviderAttempt, recordPersistentProviderSuccess, recordPersistentProviderFailure, persistentProviderHealth } from "./providers.js";
 import { listExternalConnections, connectionReadiness } from "./connectionEngine.js";
-import { authorizeKnowledgeRequest, saveKnowledge, searchKnowledge } from "./knowledge.js";
+import { authorizeKnowledgeRequest, saveKnowledge, searchKnowledge, buildConversationKnowledgeCandidate } from "./knowledge.js";
 
 const port = Number(process.env.PORT || 8787);
 const origin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
@@ -26,7 +26,7 @@ async function body(req: IncomingMessage) {
     prompt?: string; messages?: Array<{ role: string; content: string }>;
     attachments?: Array<{ mimeType: string; data: string }>;
     preferences?: { style?: string; length?: string; language?: string; beginnerMode?: boolean };
-    title?: string; content?: string; sourceType?: string; sourceRef?: string; tags?: string[]; status?: "unverified"|"verified"|"rejected"; provider?: "gemini"|"groq"|"openrouter"|"openai"|"xai";
+    title?: string; content?: string; sourceType?: string; sourceRef?: string; tags?: string[]; status?: "unverified"|"verified"|"rejected"; learn?: boolean; conversationId?: string; provider?: "gemini"|"groq"|"openrouter"|"openai"|"xai";
   };
 }
 const server = createServer(async (req, res) => {
@@ -107,11 +107,13 @@ const server = createServer(async (req, res) => {
     for (const candidate of candidates) {
       if (!(await acquirePersistentProviderAttempt(candidate.id))) continue;
       let emitted = false;
+      let answerText = "";
       try {
         const emit = (chunk:string) => {
           if (!disconnected && !res.destroyed) {
             if (!res.headersSent) res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive" });
             emitted = true;
+            answerText += chunk;
             res.write("data: " + JSON.stringify({ text: chunk, provider: candidate.id }) + "\n\n");
           }
         };
@@ -124,6 +126,13 @@ const server = createServer(async (req, res) => {
           await runWithProviderTimeout(providerTimeoutMs, controller.signal, signal =>
             streamCompatibleProvider(candidate, systemInstruction, compatibleMessages, maxOutputTokens, signal, emit)
           );
+        }
+        if (input.learn === true) {
+          const memoryCandidate = buildConversationKnowledgeCandidate(true, input.prompt || "", answerText, input.conversationId);
+          if (memoryCandidate) {
+            try { await saveKnowledge(memoryCandidate); }
+            catch { /* Learning is best-effort and must never interrupt a successful chat response. */ }
+          }
         }
         await recordPersistentProviderSuccess(candidate.id);
         if (!disconnected && !res.destroyed) {
