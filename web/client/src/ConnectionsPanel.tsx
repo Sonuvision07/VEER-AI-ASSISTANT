@@ -54,6 +54,8 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
   const [duplicatePolicy,setDuplicatePolicy] = useState("");
   const [duplicateLinks,setDuplicateLinks] = useState<DuplicateLink[]>([]);
   const [restoreItems,setRestoreItems] = useState<unknown[] | null>(null);
+  const [restoreChecksum,setRestoreChecksum] = useState<string>("");
+  const [restoreAudits,setRestoreAudits] = useState<any[]>([]);
   const [restorePreview,setRestorePreview] = useState<{valid:number;invalid:number;statuses:{unverified:number;verified:number;rejected:number}} | null>(null);
 
   useEffect(() => {
@@ -266,6 +268,7 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
       }
       setRestoreItems(backup.items);
       setRestorePreview({valid,invalid,statuses});
+      setRestoreChecksum(backup.checksum.value.toLowerCase());
       setKnowledgeMessage("Restore preview ready. Nothing has been imported yet.");
     } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not preview backup."); }
     finally { setKnowledgeBusy(false); }
@@ -290,11 +293,31 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
         if (!response.ok) throw new Error(typeof result.error==="string"?result.error:"Duplicate link restore failed ("+response.status+").");
         linked += Number(result.linked||0); linkSkipped += Number(result.skipped||0); linkInvalid += Number(result.invalid||0);
       }
-      setKnowledgeMessage("Restore complete: "+inserted+" added, "+skipped+" already present, "+invalid+" invalid. Duplicate links restored: "+linked+"; skipped: "+linkSkipped+"; invalid: "+linkInvalid+". Existing records were not overwritten or deleted.");
-      setRestoreItems(null); setRestorePreview(null);
+      let auditMessage = "Audit not saved.";
+      try {
+        const auditResponse = await fetch("/api/knowledge/restore/audit", {method:"POST",headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"},body:JSON.stringify({
+          checksum:restoreChecksum,itemCount:restoreItems.length,inserted,skipped,invalid,
+          linksRestored:linked,linksSkipped:linkSkipped,linksInvalid:linkInvalid
+        }),cache:"no-store"});
+        const auditResult = await auditResponse.json().catch(()=>({}));
+        if (!auditResponse.ok) throw new Error(typeof auditResult.error==="string"?auditResult.error:"Audit save failed.");
+        auditMessage = "Audit saved · "+auditResult.audit.id;
+      } catch(error) { auditMessage = "WARNING: restore completed, but audit could not be saved: "+(error instanceof Error?error.message:"unknown error"); }
+      setKnowledgeMessage("Restore complete: "+inserted+" added, "+skipped+" already present, "+invalid+" invalid. Duplicate links restored: "+linked+"; skipped: "+linkSkipped+"; invalid: "+linkInvalid+". "+auditMessage+". Existing records were not overwritten or deleted.");
+      setRestoreItems(null); setRestorePreview(null); setRestoreChecksum("");
       await refreshKnowledge();
+      await loadRestoreAudits();
     } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not restore backup."); }
     finally { setKnowledgeBusy(false); }
+  }
+  async function loadRestoreAudits() {
+    try {
+      if (!adminToken.trim()) throw new Error("Enter the VEER cloud access token first.");
+      const response = await fetch("/api/knowledge/restore/audits?limit=10", {headers:{"Authorization":"Bearer "+adminToken.trim()},cache:"no-store"});
+      const data = await response.json().catch(()=>({}));
+      if (!response.ok) throw new Error(typeof data.error==="string"?data.error:"Could not load restore history.");
+      setRestoreAudits(Array.isArray(data.audits)?data.audits:[]);
+    } catch(error) { setKnowledgeMessage(error instanceof Error?error.message:"Could not load restore history."); }
   }
   async function scanContradictions() {
     setKnowledgeBusy(true); setKnowledgeMessage("");
@@ -475,16 +498,24 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
           {qualityReport.staleItems.length ? qualityReport.staleItems.map(item=><p key={item.id}>{item.title} · {item.source_name} · saved {new Date(item.created_at).toLocaleDateString()} · last checked {item.last_checked_at ? new Date(item.last_checked_at).toLocaleDateString() : "never"} · next check {item.next_check_at ? new Date(item.next_check_at).toLocaleDateString() : "not scheduled"} <button disabled={knowledgeBusy} onClick={()=>void refreshKnowledgeItem(item.id)}>Recheck sources</button></p>) : <p>No records older than 180 days found.</p>}
         </div>}
         <div className="knowledge-toolbar">
+          <button disabled={knowledgeBusy} onClick={()=>void loadRestoreAudits()}>Load restore audit history</button>
+          {restoreAudits.length>0 && <span>{restoreAudits.length} recent restore(s)</span>}
           <button disabled={knowledgeBusy} onClick={()=>void downloadKnowledgeBackup()}>{knowledgeBusy?"Working…":"Download full knowledge backup"}</button>
           <label className="connection-note">Restore from JSON backup <input type="file" accept="application/json,.json" disabled={knowledgeBusy} onChange={event=>{const file=event.target.files?.[0]; if(file) void restoreKnowledgeBackupFile(file); event.currentTarget.value="";}} /></label>
         </div>
         <p className="connection-note">Version 2 backup is paginated and preserves duplicate relationships as well as review statuses; version 1 backups remain supported. Restore is additive: duplicate records are skipped and existing records are never overwritten or deleted. Keep the downloaded JSON file private.</p>
+        {restoreAudits.map((audit:any)=><article className="knowledge-item" key={audit.id}>
+          <b>Restore audit · {new Date(audit.created_at).toLocaleString()}</b>
+          <p>{audit.inserted} inserted · {audit.skipped} duplicate skips · {audit.invalid} invalid · {audit.item_count} total</p>
+          <p>Duplicate links: {audit.links_restored} restored · {audit.links_skipped} skipped · {audit.links_invalid} invalid</p>
+          <small>Audit ID: {audit.id} · SHA-256: {audit.checksum}</small>
+        </article>)}
         {restorePreview && <article className="knowledge-item">
           <b>Restore preview — no changes made yet</b>
           <p>{restorePreview.valid} valid record(s) · {restorePreview.invalid} invalid record(s)</p>
           <p>Pending: {restorePreview.statuses.unverified} · Human-reviewed: {restorePreview.statuses.verified} · Rejected: {restorePreview.statuses.rejected}</p>
           <small>Preview checks the backup structure and fields. It cannot confirm factual accuracy or identify every duplicate already stored in the database.</small>
-          <div className="knowledge-actions"><button disabled={knowledgeBusy||restorePreview.valid===0} onClick={()=>void applyKnowledgeRestore()}>Confirm restore ({restorePreview.valid} valid)</button><button disabled={knowledgeBusy} onClick={()=>{setRestoreItems(null);setRestorePreview(null);setKnowledgeMessage("Restore preview cancelled.");}}>Cancel</button></div>
+          <div className="knowledge-actions"><button disabled={knowledgeBusy||restorePreview.valid===0} onClick={()=>void applyKnowledgeRestore()}>Confirm restore ({restorePreview.valid} valid)</button><button disabled={knowledgeBusy} onClick={()=>{setRestoreItems(null);setRestorePreview(null);setRestoreChecksum("");setKnowledgeMessage("Restore preview cancelled.");}}>Cancel</button></div>
         </article>}
 
         <div className="knowledge-controls">
