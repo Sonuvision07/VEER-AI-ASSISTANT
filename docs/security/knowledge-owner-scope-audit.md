@@ -84,3 +84,30 @@ Added additive owner-scoped review/report functions in `knowledge.ts`:
 - `getOwnerKnowledgeQualityReport(ownerId)` builds an owner-filtered CTE for every query; conflict joins and correlated source-count subqueries read only that CTE.
 
 Validation tests cover missing owner context, malformed IDs, and invalid management filters. These remain additive functions and are not wired to routes. They require the owner_id column migration before database use. No live database integration test or CI run has verified the SQL. Existing admin/global functions and routes remain unchanged pending an atomic route/data-layer transition.
+
+
+## Step 14 route authorization and migration gate (2026-11-29)
+
+A fresh inspection of `web/server/src/index.ts` shows that the owner-specific Knowledge operations are now wired into the existing API routes:
+- `GET /api/knowledge/search` → `searchOwnerKnowledge(ownerId, ...)`
+- `GET /api/knowledge/manage` → `manageOwnerKnowledge(ownerId, ...)`
+- `GET /api/knowledge/compare` → `getOwnerKnowledgeSourceComparison(ownerId)`
+- `GET /api/knowledge/quality` → `getOwnerKnowledgeQualityReport(ownerId)`
+- `GET /api/knowledge/review` → `listOwnerKnowledgeForReview(ownerId)`
+- `POST /api/knowledge/review` → `updateOwnerKnowledgeVerification(ownerId, ...)`
+- `POST /api/knowledge/learn` → `saveOwnerKnowledgeItem(ownerId, ...)`
+
+The routes derive owner identity from the HttpOnly session cookie through the server-side session store. The separate administrator bearer credential remains a legacy/global admin path; it is not converted into an owner ID. Anonymous requests are rejected by the Knowledge routes.
+
+Step 14 hardening:
+- Owner-session POST requests to `/api/knowledge/review` and `/api/knowledge/learn` now require the exact configured application Origin. The administrator bearer path remains available for non-browser/admin clients.
+- Owner-scoped Knowledge writes are disabled by default until migration 002 is applied and verified. Set `VEER_OWNER_KNOWLEDGE_WRITES_ENABLED=true` only after applying migrations 001 and 002 and confirming the partial unique index exists. This gate also prevents owner chat auto-learning from writing before migration readiness.
+- Owner search/review/report reads remain owner-filtered; legacy NULL-owner records remain excluded from owner queries.
+
+Important operational note: migration 002 has not been applied to a live database in this work session. Therefore the owner write gate must remain unset/false. Do not enable owner writes until a database operator applies both migrations and verifies `veer_knowledge_owner_content_hash_uidx`.
+
+Remaining verification:
+- Route-level HTTP tests are still needed for anonymous denial, valid owner session, expired/revoked session, forged owner IDs, wrong/missing Origin on owner mutations, and two-owner isolation.
+- Database integration tests are still needed for save/dedupe/search/review/update/quality/comparison across two owners.
+- Provider-vault management routes and the owner identity flow for all provider credential operations still need a separate complete audit.
+- No live migration, live DB integration test, or CI result is claimed by this step.
