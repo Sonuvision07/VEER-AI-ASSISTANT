@@ -87,3 +87,21 @@ test("owner identity and encryption secret are required", async () => {
   await assert.rejects(createOAuthTransaction({ sql, ...base, ownerId: "" }), /authenticated owner/);
   await assert.rejects(createOAuthTransaction({ sql, ...base, encryptionSecret: "short" }), /at least 32 bytes/);
 });
+
+
+test("tampered encrypted verifier fails closed and cannot be replayed", async () => {
+  const sql = fakeSql();
+  const transaction = await createOAuthTransaction({ sql, ...base });
+  const stored = [...sql.rows.values()][0];
+  stored.verifier_ciphertext = stored.verifier_ciphertext.slice(0, -1) +
+    (stored.verifier_ciphertext.endsWith("A") ? "B" : "A");
+  const result = await consumeOAuthTransaction({
+    sql, state: transaction.state, ...base, now: base.now + 1,
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.error, "pkce_verifier_decryption_failed");
+  const replay = await consumeOAuthTransaction({
+    sql, state: transaction.state, ...base, now: base.now + 2,
+  });
+  assert.equal(replay.ok, false);
+});
