@@ -184,6 +184,42 @@ export function buildRetrievedContext(
 
 
 
+export function normalizeKnowledgeContent(content: string): string {
+  return content.toLowerCase().replace(/https?:\\/\\/\\S+/g, " ").replace(/[^a-z0-9]+/g, " ").trim().replace(/\\s+/g, " ");
+}
+
+export function knowledgeContentSimilarity(first: string, second: string): number {
+  const aText = normalizeKnowledgeContent(first), bText = normalizeKnowledgeContent(second);
+  if (!aText || !bText) return 0;
+  if (aText === bText) return 1;
+  const a = new Set(aText.split(" ").filter(token => token.length > 2));
+  const b = new Set(bText.split(" ").filter(token => token.length > 2));
+  if (a.size < 8 || b.size < 8) return 0;
+  let intersection = 0;
+  for (const token of a) if (b.has(token)) intersection++;
+  return intersection / (a.size + b.size - intersection);
+}
+
+export function findKnowledgeDuplicateCandidates<T extends { id:string; title:string; content:string; source_url:string; source_name:string; verification_status:string; created_at:string|Date }>(items:T[], threshold = 0.9) {
+  const safeThreshold = Math.max(0.8, Math.min(1, threshold));
+  const found: Array<{ first:T; second:T; similarity:number; exact:boolean }> = [];
+  for (let i=0; i<items.length; i++) {
+    for (let j=i+1; j<items.length; j++) {
+      const similarity = knowledgeContentSimilarity(items[i].content, items[j].content);
+      if (similarity >= safeThreshold) found.push({ first:items[i], second:items[j], similarity:Number(similarity.toFixed(3)), exact:similarity === 1 });
+      if (found.length >= 30) return found;
+    }
+  }
+  return found;
+}
+
+export async function getKnowledgeDuplicateCandidates() {
+  const sql = await ensureKnowledgeTable();
+  const items = await sql`SELECT id,title,content,source_url,source_name,verification_status,created_at
+    FROM veer_knowledge_items ORDER BY created_at DESC LIMIT 300`;
+  return findKnowledgeDuplicateCandidates(items);
+}
+
 export function normalizeKnowledgeTitle(title: string): string {
   return title.toLowerCase().replace(/[^a-z0-9]+/g, "");
 }
