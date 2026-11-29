@@ -160,3 +160,12 @@ No conversation is stored when learning is omitted/false, the answer is too shor
 - Added unit coverage for literal LIKE escaping; retained the existing context-bound test to check excerpt truncation.
 - Owner scoping, status filters, ranking and bounded result count remain unchanged.
 - Verification: code/tests committed; matching CI, local build/test and deployment have not been verified.
+
+### Phase 11 — Step 25: conservative knowledge conflict review
+
+- Added a deterministic review-candidate helper: a new item is flagged when its normalized title exactly matches an existing verified item but its normalized content differs.
+- Identical content is treated as a duplicate; unverified/rejected records and malformed IDs are ignored.
+- This is only a conservative review signal, not a semantic contradiction detector. It does not modify, reject, verify, or overwrite any knowledge record.
+- A human curator must inspect both entries before deciding what to do. The helper currently provides a tested foundation and is not yet wired to a review UI or persistence route.
+- Added tests for divergent same-title entries, identical-content duplicates, unverified exclusion, and malformed records.
+- Verification remains pending until CI/build/test execution is available.
