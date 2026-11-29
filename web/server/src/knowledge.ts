@@ -247,9 +247,9 @@ export function calculateKnowledgeReliability(input: KnowledgeReliabilityInput, 
   const ageDays = Number.isFinite(timestamp) ? Math.max(0, now - timestamp) / 86400000 : Infinity;
   let score = 35;
   const factors: string[] = [];
-  if (sourceCount >= 3) { score += 25; factors.push("3+ distinct source URLs for matching titles"); }
-  else if (sourceCount === 2) { score += 15; factors.push("2 distinct source URLs for matching titles"); }
-  else factors.push("Limited cross-source coverage");
+  if (sourceCount >= 3) { score += 25; factors.push("3+ distinct source domains for matching titles"); }
+  else if (sourceCount === 2) { score += 15; factors.push("2 distinct source domains for matching titles"); }
+  else factors.push("Limited cross-domain coverage");
   if (input.verificationStatus === "verified") { score += 20; factors.push("Human-reviewed status"); }
   else if (input.verificationStatus === "rejected") { score -= 30; factors.push("Rejected during human review"); }
   else factors.push("Not yet human-reviewed");
@@ -315,7 +315,7 @@ export async function getKnowledgeQualityReport() {
     FROM veer_knowledge_items
     WHERE created_at < NOW() - INTERVAL '180 days'
     ORDER BY created_at ASC LIMIT 30`;
-  // Group records with equivalent normalized titles to compare independent source URLs.
+  // Group records with equivalent normalized titles to compare distinct source domains.
   // Source count is a review signal only; it does not establish truth or source reliability.
   const sourceComparisons = await sql`SELECT
       lower(regexp_replace(title, '[^a-zA-Z0-9]+', '', 'g')) AS normalized_title,
@@ -328,8 +328,8 @@ export async function getKnowledgeQualityReport() {
     FROM veer_knowledge_items
     WHERE length(regexp_replace(title, '[^a-zA-Z0-9]+', '', 'g')) >= 8
     GROUP BY lower(regexp_replace(title, '[^a-zA-Z0-9]+', '', 'g'))
-    HAVING COUNT(DISTINCT source_url) >= 2
-    ORDER BY COUNT(DISTINCT source_url) DESC, COUNT(DISTINCT content_hash) DESC
+    HAVING COUNT(DISTINCT lower(regexp_replace(split_part(split_part(source_url, '://', 2), '/', 1), '^www\\.', '', 'i'))) >= 2
+    ORDER BY COUNT(DISTINCT lower(regexp_replace(split_part(split_part(source_url, '://', 2), '/', 1), '^www\\.', '', 'i'))) DESC, COUNT(DISTINCT content_hash) DESC
     LIMIT 30`;
   const reviewQueue = await sql`SELECT item.id,item.title,item.source_url,item.source_name,item.verification_status,item.created_at,
       (SELECT COUNT(DISTINCT lower(regexp_replace(split_part(split_part(related.source_url, '://', 2), '/', 1), '^www\\.', '', 'i')))::int FROM veer_knowledge_items related
@@ -350,14 +350,14 @@ export async function getKnowledgeQualityReport() {
     ORDER BY CASE
       WHEN item.verification_status = 'unverified' AND item.created_at < NOW() - INTERVAL '180 days' THEN 0
       WHEN item.verification_status = 'unverified' AND
-        (SELECT COUNT(DISTINCT related.source_url) FROM veer_knowledge_items related
+        (SELECT COUNT(DISTINCT lower(regexp_replace(split_part(split_part(related.source_url, '://', 2), '/', 1), '^www\\.', '', 'i'))) FROM veer_knowledge_items related
           WHERE lower(regexp_replace(related.title, '[^a-zA-Z0-9]+', '', 'g')) =
             lower(regexp_replace(item.title, '[^a-zA-Z0-9]+', '', 'g'))) >= 3 THEN 1
       ELSE 2 END, item.created_at ASC
     LIMIT 40`;
   const reliabilityRows = await sql`SELECT item.id,item.title,item.source_url,item.source_name,item.content,
       item.verification_status,item.created_at,
-      (SELECT COUNT(DISTINCT related.source_url)::int FROM veer_knowledge_items related
+      (SELECT COUNT(DISTINCT lower(regexp_replace(split_part(split_part(related.source_url, '://', 2), '/', 1), '^www\\.', '', 'i')))::int FROM veer_knowledge_items related
         WHERE lower(regexp_replace(related.title, '[^a-zA-Z0-9]+', '', 'g')) =
           lower(regexp_replace(item.title, '[^a-zA-Z0-9]+', '', 'g'))) AS source_count
     FROM veer_knowledge_items item ORDER BY item.created_at DESC LIMIT 40`;
@@ -369,7 +369,7 @@ export async function getKnowledgeQualityReport() {
   }));
   return {
     possibleConflicts, staleItems, sourceComparisons, reviewQueue, reliabilityItems,
-    policy: "Source counts and review priority are triage hints only. Multiple URLs do not prove independence or correctness; matching titles with different content are not necessarily contradictions. Stale means older than 180 days."
+    policy: "Source counts and review priority are triage hints only. Multiple domains do not prove independence or correctness; matching titles with different content are not necessarily contradictions. Stale means older than 180 days."
   };
 }
 
