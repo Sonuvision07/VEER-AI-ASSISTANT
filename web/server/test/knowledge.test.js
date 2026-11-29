@@ -94,3 +94,13 @@ test("knowledge review candidate detection safely ignores invalid records", () =
     [{ id: "bad", title: "Relay", content: "An older sufficiently long description.", status: "verified" }]
   ), []);
 });
+
+test("review candidate helper accepts numeric IDs and ignores invalid records", () => {
+  assert.deepEqual(findKnowledgeReviewCandidates(
+    { title: "Relay", content: "A new sufficiently long description." },
+    [
+      { id: 41, title: "Relay", content: "An older sufficiently long description.", status: "verified" },
+      { id: "not-an-id", title: "Relay", content: "Another sufficiently long description.", status: "verified" }
+    ]
+  ), [{ id: "41", title: "Relay" }]);
+});
