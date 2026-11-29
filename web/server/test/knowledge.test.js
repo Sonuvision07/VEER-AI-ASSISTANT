@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeKnowledgeContent, knowledgeFingerprint, clampKnowledgeSearchLimit, authorizeKnowledgeRequest, buildConversationKnowledgeCandidate, buildVerifiedKnowledgeContext, createKnowledgeCitationStreamFilter } from "../dist/knowledge.js";
+import { normalizeKnowledgeContent, knowledgeFingerprint, clampKnowledgeSearchLimit, escapeKnowledgeLikePattern, authorizeKnowledgeRequest, buildConversationKnowledgeCandidate, buildVerifiedKnowledgeContext, createKnowledgeCitationStreamFilter } from "../dist/knowledge.js";
 
 test("knowledge normalization makes whitespace and Unicode-equivalent content deduplicate", () => {
   assert.equal(normalizeKnowledgeContent("  Hello   WORLD "), "hello world");
@@ -15,6 +15,11 @@ test("knowledge search limits are finite and bounded", () => {
   assert.equal(clampKnowledgeSearchLimit(-5), 1);
   assert.equal(clampKnowledgeSearchLimit(4.8), 4);
   assert.equal(clampKnowledgeSearchLimit(1000), 20);
+});
+
+test("knowledge phrase matching escapes SQL LIKE wildcard characters", () => {
+  assert.equal(escapeKnowledgeLikePattern("100%_ready\\path"), "100\\%\\_ready\\\\path");
+  assert.equal(escapeKnowledgeLikePattern("Ohm law"), "Ohm law");
 });
 
 test("knowledge API token is required and compared safely", () => {
