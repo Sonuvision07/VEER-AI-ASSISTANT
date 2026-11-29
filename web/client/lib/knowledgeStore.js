@@ -190,6 +190,6 @@ export async function updateKnowledgeReview(owner, knowledgeId, reviewStatus, { 
         RETURNING knowledge_id, topic, review_status, last_verified_at, review_after`
     : await sql`UPDATE veer_knowledge SET review_status = 'needs_review', last_verified_at = NULL, updated_at = NOW()
         WHERE owner = ${owner} AND knowledge_id = ${knowledgeId}
-        RETURNING knowledge_id, topic, review_status, last_verified_at`;
+        RETURNING knowledge_id, topic, review_status, last_verified_at, review_after`;
   return rows[0] || null;
 }
