@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability } from "../dist/knowledge.js";
+import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, detectPotentialContradiction } from "../dist/knowledge.js";
 
 test("knowledge saving rejects unsafe source protocols before database access", async () => {
   await assert.rejects(
@@ -143,4 +143,31 @@ test("knowledge reliability score exposes transparent metadata factors and bound
   }, now);
   assert.ok(limited.score >= 0 && limited.score <= 100);
   assert.equal(limited.label, "limited signals");
+});
+
+
+test("contradiction detector flags polarity differences in overlapping claims", () => {
+  const result = detectPotentialContradiction(
+    "The system is safe for indoor use with normal ventilation.",
+    "The system is not safe for indoor use with normal ventilation."
+  );
+  assert.equal(result.flagged, true);
+  assert.ok(result.reasons.some(reason => reason.includes("polarity")));
+});
+
+test("contradiction detector flags differing numeric values in overlapping claims", () => {
+  const result = detectPotentialContradiction(
+    "The device supports maximum voltage 220 volts in standard mode.",
+    "The device supports maximum voltage 240 volts in standard mode."
+  );
+  assert.equal(result.flagged, true);
+  assert.ok(result.reasons.some(reason => reason.includes("numeric")));
+});
+
+test("contradiction detector avoids flagging unrelated text", () => {
+  const result = detectPotentialContradiction(
+    "The moon orbits the earth once each month.",
+    "Bananas contain potassium and dietary fiber."
+  );
+  assert.equal(result.flagged, false);
 });
