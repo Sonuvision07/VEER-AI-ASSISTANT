@@ -2,7 +2,7 @@ import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
 import { configuredProvidersWithVault, providerVaultHealth, selectedProvider, providerFallbackOrder, streamCompatibleProvider, streamGeminiProvider } from "./providers.js";
-import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, listKnowledgeForReview, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, getKnowledgeQualityReport, getKnowledgeSourceComparison, getKnowledgeContradictions, getKnowledgeUpdateCandidates, refreshKnowledgeItem, claimDueKnowledgeItems, recordKnowledgeRefreshFailure, getKnowledgeBackupPage, restoreKnowledgeBackupItems, getKnowledgeDuplicateCandidates, markKnowledgeDuplicate, listKnowledgeDuplicateLinks, previewKnowledgeBackupItems, restoreKnowledgeDuplicateLinks, verifyKnowledgeBackupChecksum, recordKnowledgeRestoreAudit, listKnowledgeRestoreAudits } from "./knowledge.js";
+import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, listKnowledgeForReview, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, getKnowledgeQualityReport, getKnowledgeSourceComparison, getKnowledgeContradictions, getKnowledgeUpdateCandidates, refreshKnowledgeItem, claimDueKnowledgeItems, recordKnowledgeRefreshFailure, getKnowledgeBackupPage, restoreKnowledgeBackupItems, getKnowledgeDuplicateCandidates, markKnowledgeDuplicate, listKnowledgeDuplicateLinks, previewKnowledgeBackupItems, restoreKnowledgeDuplicateLinks, unlinkKnowledgeDuplicate, verifyKnowledgeBackupChecksum, recordKnowledgeRestoreAudit, listKnowledgeRestoreAudits } from "./knowledge.js";
 
 const port = Number(process.env.PORT || 8787);
 const origin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
@@ -176,6 +176,15 @@ const server = createServer(async (req, res) => {
     if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
     try { const links = await listKnowledgeDuplicateLinks(); json(res, 200, { links }); return; }
     catch (error) { json(res, 503, { error: error instanceof Error ? error.message : "Could not list duplicate links." }); return; }
+  }
+  if (req.method === "POST" && url.pathname === "/api/knowledge/duplicates/unlink") {
+    if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
+    try {
+      const input = await body(req) as any;
+      if (typeof input.duplicateId !== "string" || typeof input.canonicalId !== "string") { json(res, 400, { error: "Provide duplicateId and canonicalId." }); return; }
+      const result = await unlinkKnowledgeDuplicate(input.duplicateId, input.canonicalId);
+      json(res, 200, { ok: true, id: result.id, note: "Only the matching duplicate relationship was cleared. The record remains stored and can be retrieved again." }); return;
+    } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : "Could not unlink duplicate relationship." }); return; }
   }
   if (req.method === "POST" && url.pathname === "/api/knowledge/duplicates/mark") {
     if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
