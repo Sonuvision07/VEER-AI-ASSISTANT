@@ -31,6 +31,8 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
   const [knowledgeItems,setKnowledgeItems] = useState<KnowledgeItem[]>([]);
   const [knowledgeBusy,setKnowledgeBusy] = useState(false);
   const [knowledgeMessage,setKnowledgeMessage] = useState("");
+  const [knowledgeFilter,setKnowledgeFilter] = useState<"all"|"unverified"|"verified"|"rejected">("unverified");
+  const [knowledgeQuery,setKnowledgeQuery] = useState("");
 
   useEffect(() => {
     let live = true;
@@ -65,7 +67,9 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
     setKnowledgeBusy(true); setKnowledgeMessage("");
     try {
       if (!adminToken.trim()) throw new Error("Enter the VEER cloud access token first.");
-      const response = await fetch("/api/knowledge/review", {
+      const params = new URLSearchParams({status:knowledgeFilter});
+      if (knowledgeQuery.trim()) params.set("q", knowledgeQuery.trim());
+      const response = await fetch("/api/knowledge/manage?" + params.toString(), {
         headers: { "Authorization": "Bearer " + adminToken.trim() }, cache:"no-store"
       });
       const data = await response.json().catch(()=>({}));
@@ -168,24 +172,31 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
       {adminToken.trim() && <>
         <div className="connection-group-title">KNOWLEDGE MANAGER</div>
         <p className="connection-note">Review source-backed notes before VEER treats them as human-reviewed. Approval is not a guarantee that a claim is true.</p>
+        <div className="knowledge-controls">
+          <input aria-label="Search saved knowledge" value={knowledgeQuery} onChange={event=>setKnowledgeQuery(event.target.value)} onKeyDown={event=>{if(event.key==="Enter")void refreshKnowledge();}} placeholder="Search title, content or source…" />
+          <select aria-label="Knowledge status filter" value={knowledgeFilter} onChange={event=>setKnowledgeFilter(event.target.value as "all"|"unverified"|"verified"|"rejected")}>
+            <option value="unverified">Pending review</option><option value="verified">Approved / reviewed</option><option value="rejected">Rejected</option><option value="all">All knowledge</option>
+          </select>
+        </div>
         <div className="knowledge-toolbar">
-          <button disabled={knowledgeBusy} onClick={()=>void refreshKnowledge()}>{knowledgeBusy?"Loading…":"Load pending knowledge"}</button>
-          <span>{knowledgeItems.length} pending</span>
+          <button disabled={knowledgeBusy} onClick={()=>void refreshKnowledge()}>{knowledgeBusy?"Loading…":"Search / refresh"}</button>
+          <span>{knowledgeItems.length} shown · max 40</span>
         </div>
         {knowledgeItems.map(item=>{
           let safeUrl = "";
           try { const parsed = new URL(item.source_url); if (parsed.protocol === "https:" || parsed.protocol === "http:") safeUrl = parsed.toString(); } catch {}
           return <article className="knowledge-item" key={item.id}>
             <div className="knowledge-item-head"><b>{item.title}</b><small>{item.source_name} · {item.created_at ? new Date(item.created_at).toLocaleString() : "Date unavailable"}</small></div>
+            <span className={"knowledge-status status-"+item.verification_status}>{item.verification_status==="verified"?"Human-reviewed":item.verification_status==="rejected"?"Rejected":"Pending review"}</span>
             <p>{item.content.length > 420 ? item.content.slice(0,420)+"…" : item.content}</p>
             {safeUrl && <a href={safeUrl} target="_blank" rel="noopener noreferrer">Open source ↗</a>}
-            <div className="knowledge-actions">
+            {item.verification_status==="unverified" && <div className="knowledge-actions">
               <button disabled={knowledgeBusy} onClick={()=>void reviewKnowledge(item.id,"verified")}>Approve as reviewed</button>
               <button className="knowledge-reject" disabled={knowledgeBusy} onClick={()=>void reviewKnowledge(item.id,"rejected")}>Reject</button>
-            </div>
+            </div>}
           </article>;
         })}
-        {!knowledgeItems.length && <p className="connection-note">No pending items loaded. Tap “Load pending knowledge”.</p>}
+        {!knowledgeItems.length && <p className="connection-note">No matching items loaded. Search or change the status filter, then refresh.</p>}
         {knowledgeMessage && <p className="connection-note" role="status">{knowledgeMessage}</p>}
       </>}
       {vaultMessage && <p className="connection-note" role="status">{vaultMessage}</p>}
