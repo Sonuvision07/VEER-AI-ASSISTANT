@@ -4,7 +4,7 @@ import { validateInput, allowedImage } from "./validation.js";
 import { configuredProvidersWithVault, selectedProvider, streamCompatibleProvider, streamGeminiProvider, providerFallbackOrder, isRetryableProviderError, runWithProviderTimeout, providerCircuitStatus, acquirePersistentProviderAttempt, recordPersistentProviderSuccess, recordPersistentProviderFailure, persistentProviderHealth } from "./providers.js";
 import { listExternalConnections, connectionReadiness } from "./connectionEngine.js";
 import { authorizeKnowledgeRequest, saveKnowledge, searchKnowledge, buildConversationKnowledgeCandidate } from "./knowledge.js";
-import { searchLiveWeb, buildLiveWebContext, fitLiveWebResults, shouldSearchLiveWeb } from "./webSearch.js";
+import { searchLiveWeb, buildLiveWebContext, fitLiveWebResults, shouldSearchLiveWeb, createWebCitationStreamFilter } from "./webSearch.js";
 
 const port = Number(process.env.PORT || 8787);
 const origin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
@@ -122,19 +122,20 @@ const server = createServer(async (req, res) => {
       let emitted = false;
       let answerText = "";
       let sourcesSent = false;
+      const citationFilter = createWebCitationStreamFilter(allowedWebTokens);
       try {
         const emit = (chunk:string) => {
           if (!disconnected && !res.destroyed) {
             if (!res.headersSent) res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive" });
+            const safeChunk = citationFilter.push(chunk);
+            if (!safeChunk) return;
             emitted = true;
             if (!sourcesSent && webSources.length) {
               res.write("data: " + JSON.stringify({ sources: webSources }) + "\n\n");
               sourcesSent = true;
             }
-            const safeChunk = chunk.replace(/\[\[VEER_WEB_SOURCE:([^\]]+)\]\]/g,
-              token => allowedWebTokens.has(token) ? token : "");
             answerText += safeChunk;
-            if (safeChunk) res.write("data: " + JSON.stringify({ text: safeChunk, provider: candidate.id }) + "\n\n");
+            res.write("data: " + JSON.stringify({ text: safeChunk, provider: candidate.id }) + "\n\n");
           }
         };
         if (candidate.id === "gemini") {
@@ -146,6 +147,13 @@ const server = createServer(async (req, res) => {
           await runWithProviderTimeout(providerTimeoutMs, controller.signal, signal =>
             streamCompatibleProvider(candidate, completeSystemInstruction, compatibleMessages, maxOutputTokens, signal, emit)
           );
+        }
+        const citationTail = citationFilter.flush();
+        if (citationTail && !disconnected && !res.destroyed) {
+          emitted = true;
+          if (!sourcesSent && webSources.length) { res.write("data: " + JSON.stringify({ sources: webSources }) + "\n\n"); sourcesSent = true; }
+          answerText += citationTail;
+          res.write("data: " + JSON.stringify({ text: citationTail, provider: candidate.id }) + "\n\n");
         }
         if (input.learn === true) {
           const memoryCandidate = buildConversationKnowledgeCandidate(true, input.prompt || "", answerText, input.conversationId);
