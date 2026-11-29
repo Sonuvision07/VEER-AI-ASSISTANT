@@ -95,3 +95,16 @@ No conversation is stored when learning is omitted/false, the answer is too shor
 - Source references are clickable only when they use an HTTP(S) URL; other references remain plain text. Links open in a new tab with `noopener noreferrer`.
 - This feature applies to the Vercel Gemini chat route. It cites saved VEER knowledge, not live web research; external search citations are a separate future integration.
 - Build, unit tests and deployment are not marked complete until CI/deployment reports verify them.
+
+
+
+## Step 19 — Live web search foundation
+
+- Added a server-only `POST /api/search` endpoint backed by Tavily Search. The API key is read only from `TAVILY_API_KEY`; it is never accepted from or returned to the browser.
+- Requests accept a bounded query (2–400 characters), request up to eight basic-depth results, and return normalized title, HTTP(S) URL, snippet and optional published date.
+- Added a 15-request-per-minute in-memory per-forwarded-IP guard, a 15-second upstream timeout, bounded response fields, and generic provider error messages that do not expose upstream bodies.
+- Added reusable query/result normalization and bounded context-building helpers. Search results are explicitly labeled untrusted reference material; this is groundwork for the next chat/UI integration step, not yet automatic web-grounded answers.
+- Added unit tests for query bounds, URL scheme validation, result limits and context labeling.
+- **Deployment requirement:** set `TAVILY_API_KEY` as a server-side Vercel environment variable. Never put it in browser code.
+- **Limitations:** the rate guard is process-local and resets on serverless instance restart; use a shared rate limiter before relying on it for multi-instance abuse protection. Search is not yet automatically invoked from chat and the UI does not yet show web citations.
+- Build, tests and deployment remain unverified until matching CI/deployment evidence is available.
