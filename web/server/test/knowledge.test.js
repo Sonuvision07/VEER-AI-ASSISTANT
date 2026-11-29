@@ -480,7 +480,7 @@ test("restore checkpoint identity requires and normalizes an exact batch SHA-256
   const base = { checksum: "a".repeat(64), batchChecksum: "B".repeat(64), kind: "items", batchIndex: 0 };
   assert.equal(validateKnowledgeRestoreBatchInput(base).batchChecksum, "b".repeat(64));
   assert.throws(() => validateKnowledgeRestoreBatchInput({ ...base, batchChecksum: "bad" }), /identity is invalid/);
-  assert.throws(() => validateKnowledgeRestoreBatchInput(({ batchChecksum: undefined, ...base })), /identity is invalid/);
+  assert.throws(() => validateKnowledgeRestoreBatchInput({ ...base, batchChecksum: undefined }), /identity is invalid/);
 });
 
 test("restore checkpoint validation rejects unsafe counters and kind-incompatible totals", () => {
