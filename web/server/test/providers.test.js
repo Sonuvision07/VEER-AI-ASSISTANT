@@ -43,6 +43,26 @@ test("selected provider honors configured default and falls back when unavailabl
   assert.equal(selectedProvider(providers)?.id, "groq");
 }));
 
+test("automatic provider fallback keeps the selected provider first", async () => {
+  const { providerFallbackOrder } = await import("../dist/providers.js");
+  const providers = [
+    { id: "gemini", key: "g", model: "m" },
+    { id: "groq", key: "r", model: "m" },
+    { id: "openai", key: "o", model: "m" }
+  ];
+  process.env.VEER_DEFAULT_PROVIDER = "groq";
+  assert.deepEqual(providerFallbackOrder(providers).map(provider => provider.id), ["groq", "gemini", "openai"]);
+});
+
+test("explicit provider fallback order contains only the explicitly requested provider", async () => {
+  const { providerFallbackOrder } = await import("../dist/providers.js");
+  const providers = [
+    { id: "gemini", key: "g", model: "m" },
+    { id: "groq", key: "r", model: "m" }
+  ];
+  assert.deepEqual(providerFallbackOrder(providers, "groq").map(provider => provider.id), ["groq"]);
+});
+
 test("vault credential decrypts only with the correct AES-GCM key and metadata", () => {
   const secret = randomBytes(32);
   const iv = randomBytes(12);
