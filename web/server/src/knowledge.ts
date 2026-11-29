@@ -117,7 +117,7 @@ export async function saveOwnerKnowledgeItem(
   const source = new URL(input.sourceUrl);
   if (!["https:", "http:"].includes(source.protocol)) throw new Error("Only HTTP(S) source URLs are accepted.");
   if (title.length < 2 || content.length < 20 || !sourceName) throw new Error("A title, source name, and at least 20 characters of source content are required.");
-  const hash = createHash("sha256").update([title, content, source.toString()].join("\\n")).digest("hex");
+  const hash = createHash("sha256").update([title, content, source.toString()].join("\n")).digest("hex");
   const id = randomUUID();
   const sql = await ensureKnowledgeTable();
   const rows = await sql`INSERT INTO veer_knowledge_items
