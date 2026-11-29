@@ -178,3 +178,12 @@ No conversation is stored when learning is omitted/false, the answer is too shor
 - Corrected numeric-ID validation in the review helper and added a regression test.
 - API is ready for a trusted curator client, but a user-facing review UI and explicit verify/reject/edit actions are still future work. Keep the bearer token server-side; never embed it in browser code.
 - Verification remains pending until CI/build/test execution is available.
+
+### Phase 11 — Step 27: knowledge review UI conflict checks
+
+- Updated the existing Knowledge Review Center with a per-item “Check possible conflicts” action for unverified entries.
+- The panel displays candidate IDs and titles in a clearly labeled possible-match section; it warns that matches are not proof of contradiction and asks the curator to compare entries before verification.
+- Added a Vercel serverless `POST /api/knowledge/review-candidates` handler protected by the existing `VEER_KNOWLEDGE_REVIEW_TOKEN`. It searches only same-owner verified records with the same case-insensitive title, compares normalized content, and returns bounded IDs/titles only.
+- The browser keeps the review token only in component state. No token is written to local storage or included in the browser bundle.
+- Existing list, verify, reject, reset and delete actions continue to use the separate authenticated `/api/knowledge` review handler.
+- Verification remains pending until CI/build/test execution and deployment are available.
