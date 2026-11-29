@@ -47,6 +47,6 @@ class VeerGeminiAgentRequestTest {
     @Test fun requestDoesNotExposeApiKey() {
         val request = VeerGeminiAgentRequest.build(AgentTurn("hello", emptyList(), emptyList()))
         assertFalse(request.toString().contains("secret-api-key"))
-        assertEquals("gemini-2.5-flash", VeerGeminiAgentRequest.MODEL)
+        assertEquals("gemini-3.8-flash", VeerGeminiAgentRequest.MODEL)
     }
 }

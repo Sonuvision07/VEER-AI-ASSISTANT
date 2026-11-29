@@ -112,6 +112,25 @@ class VeerGeminiHttpTransportTest {
         }
     }
 
+    @Test fun networkFailureNamesCauseWithoutExposingExceptionDetail() {
+        try {
+            VeerGeminiHttpTransport {
+                object : HttpURLConnection(it) {
+                    override fun connect() {}
+                    override fun disconnect() {}
+                    override fun usingProxy(): Boolean = false
+                    override fun getOutputStream(): OutputStream =
+                        throw java.net.UnknownHostException("private detail")
+                }
+            }.generate("key", AgentTurn("Hello", emptyList(), emptyList()))
+            throw AssertionError("Expected network failure")
+        } catch (error: AgentProviderException) {
+            assertTrue(error.retryable)
+            assertTrue(error.message.orEmpty().contains("UnknownHostException"))
+            assertFalse(error.message.orEmpty().contains("private detail"))
+        }
+    }
+
     @Test fun rejectsBlankApiKeyBeforeOpeningConnection() {
         var opened = false
         try {

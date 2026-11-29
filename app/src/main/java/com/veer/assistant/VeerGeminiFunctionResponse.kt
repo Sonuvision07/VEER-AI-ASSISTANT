@@ -58,6 +58,13 @@ internal object VeerGeminiFunctionResponse {
             toolResult
         }
 
+        val functionResponse = JSONObject()
+            .put("name", executedFunctionName)
+            .put("response", JSONObject().put("result", boundedResult))
+        // Gemini 3 models pair a response with its call through the call id.
+        calls.single().optString("id").takeIf { it.isNotBlank() }
+            ?.let { functionResponse.put("id", it) }
+
         return JSONArray()
             .put(JSONObject(modelContent.toString()))
             .put(
@@ -66,13 +73,7 @@ internal object VeerGeminiFunctionResponse {
                     .put(
                         "parts",
                         JSONArray().put(
-                            JSONObject()
-                                .put(
-                                    "functionResponse",
-                                    JSONObject()
-                                        .put("name", executedFunctionName)
-                                        .put("response", JSONObject().put("result", boundedResult))
-                                )
+                            JSONObject().put("functionResponse", functionResponse)
                         )
                     )
             )

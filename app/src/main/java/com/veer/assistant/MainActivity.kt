@@ -1080,7 +1080,7 @@ fun VeerApp() {
                 val connection = (endpoint.openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 10000
-                    readTimeout = 25000
+                    readTimeout = 45000
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                     setRequestProperty("x-goog-api-key", key)
@@ -1411,11 +1411,13 @@ fun VeerApp() {
             var answer = ""
             // Keep direct chat aligned with the supported Gemini agent adapter.
             // Older model IDs here caused direct requests to fail before a reply.
-            val models = listOf("gemini-2.5-flash")
+            val models = listOf(VeerGeminiAgentRequest.MODEL)
             for ((index, model) in models.withIndex()) {
                 try {
                     val endpoint = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
-                    val generation = JSONObject().put("maxOutputTokens", 900)
+                    val generation = JSONObject()
+                        .put("maxOutputTokens", VeerGeminiContinuationRequest.MAX_OUTPUT_TOKENS)
+                        .put("thinkingConfig", JSONObject().put("thinkingLevel", "LOW"))
                     val systemText = "You are VEER, a fast, accurate personal AI assistant. Reply in natural Hindi/Hinglish matching the user. Be concise by default and answer simple questions directly. For complex tasks, give a clear short plan and practical steps. Use relevant saved preferences and recent context. Never invent facts or claim actions you did not perform. The Android app can only open Settings, YouTube, browser, Calculator, Camera, Maps and phone dialer after user approval. Protect privacy. Address the user as Boss naturally, not in every sentence."
                     val requestParts = org.json.JSONArray()
                     if (!imageBase64.isNullOrBlank()) requestParts.put(JSONObject().put("inlineData", JSONObject().put("mimeType", attachedMimeType).put("data", imageBase64)))
@@ -1428,7 +1430,7 @@ fun VeerApp() {
                     val connection = (endpoint.openConnection() as HttpURLConnection).apply {
                         requestMethod = "POST"
                         connectTimeout = 10000
-                        readTimeout = 25000
+                        readTimeout = 45000
                         doOutput = true
                         setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                         setRequestProperty("x-goog-api-key", key)
