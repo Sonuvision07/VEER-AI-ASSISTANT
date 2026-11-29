@@ -1,5 +1,6 @@
 import { getDatabase } from "./cloudTaskStore.js";
 import { searchWeb } from "./researchSearch.js";
+import { ensureKnowledgeSchema } from "./knowledgeStore.js";
 
 const MAX_EVIDENCE = 5;
 const VERDICTS = new Set(["supported", "refuted", "mixed", "inconclusive"]);
@@ -76,25 +77,27 @@ export async function ensureVerificationSchema(sql) {
  */
 export async function verifyKnowledgeClaim({
   owner,
-  record,
+  knowledgeId,
   search = searchWeb,
   evaluateEvidence,
   sql = getDatabase(),
   now = () => new Date(),
 } = {}) {
   validOwner(owner);
-  if (!record || typeof record !== "object") {
-    throw new KnowledgeVerificationError("Knowledge record is required");
-  }
-  validKnowledgeId(record.knowledge_id);
-  if (typeof record.topic !== "string" || !record.topic.trim() ||
-      typeof record.summary !== "string" || !record.summary.trim()) {
-    throw new KnowledgeVerificationError("Knowledge topic and summary are required");
-  }
+  validKnowledgeId(knowledgeId);
   if (typeof evaluateEvidence !== "function") {
     throw new KnowledgeVerificationError("An evidence evaluator is required", 503);
   }
 
+  await ensureKnowledgeSchema(sql);
+  const savedRows = await sql`SELECT knowledge_id, topic, summary FROM veer_knowledge
+    WHERE owner = ${owner} AND knowledge_id = ${knowledgeId} LIMIT 1`;
+  const record = savedRows[0];
+  if (!record) throw new KnowledgeVerificationError("Knowledge record was not found", 404);
+  if (typeof record.topic !== "string" || !record.topic.trim() ||
+      typeof record.summary !== "string" || !record.summary.trim()) {
+    throw new KnowledgeVerificationError("Knowledge topic and summary are invalid", 500);
+  }
   const query = (record.topic.trim() + " " + record.summary.trim()).slice(0, 500);
   const searchResult = await search({ query, max_results: MAX_EVIDENCE });
   const evidence = normalizeEvidence(searchResult?.results);
