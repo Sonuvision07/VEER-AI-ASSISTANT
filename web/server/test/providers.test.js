@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createCipheriv, randomBytes } from "node:crypto";
-import { configuredProviders, configuredProvidersWithVault, selectedProvider, decryptProviderCredential, isRetryableProviderError, providerFallbackOrder, streamGeminiProvider } from "../dist/providers.js";
+import { configuredProviders, configuredProvidersWithVault, selectedProvider, decryptProviderCredential, isRetryableProviderError, providerFallbackOrder, streamGeminiProvider, runWithProviderTimeout } from "../dist/providers.js";
 
 const envNames = ["GEMINI_API_KEY","GROQ_API_KEY","OPENROUTER_API_KEY","OPENAI_API_KEY","XAI_API_KEY","VEER_DEFAULT_PROVIDER","DATABASE_URL","POSTGRES_URL","VEER_CREDENTIAL_ENCRYPTION_KEY"];
 function cleanEnv(run) {
@@ -89,4 +89,23 @@ test("Gemini adapter emits streamed text from SSE response", async () => {
     await streamGeminiProvider({id:"gemini",key:"test",model:"gemini-test"},"system",[],100,new AbortController().signal,text=>received.push(text));
     assert.deepEqual(received,["hello"]);
   } finally { globalThis.fetch = originalFetch; }
+});
+
+
+test("provider timeout aborts one attempt and becomes retryable HTTP 408", async () => {
+  await assert.rejects(
+    runWithProviderTimeout(10, new AbortController().signal, signal => new Promise((resolve, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    })),
+    error => isRetryableProviderError(error) && /408/.test(error.message)
+  );
+});
+
+test("client cancellation is preserved and is not converted into a retryable timeout", async () => {
+  const parent = new AbortController();
+  const pending = runWithProviderTimeout(1000, parent.signal, signal => new Promise((resolve, reject) => {
+    signal.addEventListener("abort", () => reject(Object.assign(new Error("cancelled"), { name: "AbortError" })), { once: true });
+  }));
+  parent.abort();
+  await assert.rejects(pending, error => error.name === "AbortError" && !isRetryableProviderError(error));
 });
