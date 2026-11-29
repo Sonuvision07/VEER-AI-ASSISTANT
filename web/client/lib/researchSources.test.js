@@ -53,3 +53,29 @@ test("source fetch rejects private DNS answers before network request", async ()
   }), { status: 400 });
   assert.equal(called, false);
 });
+
+
+test("source retrieval timeout also covers a stalled streamed response body", async () => {
+  const started = Date.now();
+  await assert.rejects(fetchResearchSource("https://example.com/article", {
+    lookupImpl: async () => [{ address: "93.184.216.34", family: 4 }],
+    fetchImpl: async (_url, options) => ({
+      ok: true,
+      headers: { get: (key) => key === "content-type" ? "text/html" : null },
+      body: {
+        getReader: () => ({
+          read: () => new Promise((_, reject) => {
+            options.signal.addEventListener("abort", () => {
+              const error = new Error("reader aborted");
+              error.name = "AbortError";
+              reject(error);
+            }, { once: true });
+          }),
+          cancel: async () => {},
+          releaseLock: () => {},
+        }),
+      },
+    }),
+  }), { status: 504, message: "Source retrieval timed out" });
+  assert.ok(Date.now() - started >= 7_000);
+});
