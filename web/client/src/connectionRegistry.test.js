@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { connectionDefinitions, listConnections } from "./connectionRegistry.js";
+import { connectionDefinitions, listConnections } from "./connectionRegistry.ts";
 
 test("registry separates model providers and tool connectors",()=>{
  const models=listConnections("model-provider"), tools=listConnections("tool-connector");
