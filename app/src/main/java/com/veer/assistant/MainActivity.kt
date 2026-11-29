@@ -1237,6 +1237,22 @@ fun VeerApp() {
     var providerFallback: ((String, String, String?) -> Boolean)? = null
 
     fun askAgentBrain(question: String) {
+        // Fail early with an actionable setup message instead of sending an empty
+        // provider set into the agent and showing the misleading generic connection error.
+        val hasAnyAiProviderKey = listOf(
+            apiKey, openAiApiKey, claudeApiKey, llamaApiKey, grokApiKey, museApiKey
+        ).any { it.isNotBlank() }
+        if (!hasAnyAiProviderKey) {
+            loading = false
+            status = "AI PROVIDER SETUP REQUIRED"
+            addReply(
+                "Boss, VEER mein abhi koi AI provider API key available nahi hai. " +
+                    "Settings kholo, Gemini API key add karke SAVE dabao, phir apna sawaal dobara bhejo. " +
+                    "Key isi phone par securely save hoti hai; use chat mein share mat karna."
+            )
+            showSettings = true
+            return
+        }
         val turn = AgentTurn(userRequest = question, memory = memories.takeLast(12).toList(), recentConversation = messages.dropLast(1).takeLast(8).map { "${it.first}: ${it.second}" })
         val cancellationToken = AgentCancellationToken()
         activeBrainCancellationToken = cancellationToken
