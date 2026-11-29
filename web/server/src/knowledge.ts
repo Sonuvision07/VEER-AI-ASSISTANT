@@ -726,14 +726,22 @@ export function verifyKnowledgeBackupChecksum(items: unknown[], checksum: unknow
 }
 
 
+export function validateKnowledgeRestoreAuditInput(input: {
+  checksum: string; itemCount: number; inserted: number; skipped: number; invalid: number;
+  linksRestored?: number; linksSkipped?: number; linksInvalid?: number;
+}) {
+  if (!/^[a-f0-9]{64}$/i.test(input.checksum)) return false;
+  const counts = [input.itemCount,input.inserted,input.skipped,input.invalid,input.linksRestored ?? 0,input.linksSkipped ?? 0,input.linksInvalid ?? 0];
+  return !counts.some(value => !Number.isSafeInteger(value) || value < 0)
+    && input.itemCount <= 10000
+    && input.inserted + input.skipped + input.invalid === input.itemCount;
+}
+
 export async function recordKnowledgeRestoreAudit(input: {
   checksum: string; itemCount: number; inserted: number; skipped: number; invalid: number;
   linksRestored?: number; linksSkipped?: number; linksInvalid?: number;
 }) {
-  if (!/^[a-f0-9]{64}$/i.test(input.checksum)) throw new Error("A valid SHA-256 checksum is required for restore audit.");
-  const counts = [input.itemCount,input.inserted,input.skipped,input.invalid,input.linksRestored ?? 0,input.linksSkipped ?? 0,input.linksInvalid ?? 0];
-  if (counts.some(value => !Number.isSafeInteger(value) || value < 0) || input.itemCount > 10000) throw new Error("Restore audit counts are invalid.");
-  if (input.inserted + input.skipped + input.invalid !== input.itemCount) throw new Error("Restore audit item totals do not match the imported backup.");
+  if (!validateKnowledgeRestoreAuditInput(input)) throw new Error("Restore audit checksum or counts are invalid; item totals must match.");
   const sql = await ensureKnowledgeTable();
   const id = randomUUID();
   const rows = await sql`INSERT INTO veer_knowledge_restore_audits
