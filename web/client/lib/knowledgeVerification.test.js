@@ -11,11 +11,14 @@ const record = {
   summary: "VEER stores source-grounded notes for later retrieval.",
 };
 
-test("verifies a claim against fresh search evidence and records an audit entry", async () => {
+function verificationSql({ includeRecord = true } = {}) {
   const calls = [];
   const sql = async (strings, ...values) => {
     const statement = strings.join("?");
     calls.push({ statement, values });
+    if (/SELECT knowledge_id, topic, summary FROM veer_knowledge/.test(statement)) {
+      return includeRecord ? [{ ...record }] : [];
+    }
     if (/INSERT INTO veer_knowledge_verifications/.test(statement)) {
       return [{
         verification_id: "verification-1",
@@ -29,10 +32,15 @@ test("verifies a claim against fresh search evidence and records an audit entry"
     }
     return [];
   };
+  return { sql, calls };
+}
+
+test("verifies an owner-scoped saved claim and records an audit entry", async () => {
+  const { sql, calls } = verificationSql();
   let evaluatorInput;
   const result = await verifyKnowledgeClaim({
     owner: "owner-1",
-    record,
+    knowledgeId: record.knowledge_id,
     search: async input => {
       assert.match(input.query, /VEER knowledge retention/);
       return { results: [
@@ -51,31 +59,44 @@ test("verifies a claim against fresh search evidence and records an audit entry"
   assert.equal(result.verdict, "supported");
   assert.equal(result.confidence, 0.82);
   assert.equal(result.evidence[0].url, "https://example.com/docs");
+  const lookup = calls.find(call => /SELECT knowledge_id, topic, summary FROM veer_knowledge/.test(call.statement));
+  assert.deepEqual(lookup.values, ["owner-1", record.knowledge_id]);
   assert.ok(calls.some(call => /INSERT INTO veer_knowledge_verifications/.test(call.statement)));
 });
 
-test("does not persist a verdict when search returns no usable evidence", async () => {
-  let databaseCalled = false;
+test("does not save a verdict when search returns no usable evidence", async () => {
+  const { sql, calls } = verificationSql();
   await assert.rejects(verifyKnowledgeClaim({
     owner: "owner-1",
-    record,
+    knowledgeId: record.knowledge_id,
     search: async () => ({ results: [{ title: "Bad", url: "file:///etc/passwd", snippet: "x" }] }),
     evaluateEvidence: async () => ({ verdict: "supported", confidence: 1, rationale: "No evidence" }),
-    sql: async () => { databaseCalled = true; return []; },
+    sql,
   }), /No usable independent evidence/);
-  assert.equal(databaseCalled, false);
+  assert.equal(calls.some(call => /INSERT INTO veer_knowledge_verifications/.test(call.statement)), false);
 });
 
 test("rejects invalid evaluator verdicts instead of saving unsupported output", async () => {
-  let databaseCalled = false;
+  const { sql, calls } = verificationSql();
   await assert.rejects(verifyKnowledgeClaim({
     owner: "owner-1",
-    record,
+    knowledgeId: record.knowledge_id,
     search: async () => ({ results: [{ title: "Docs", url: "https://example.com", snippet: "Evidence" }] }),
     evaluateEvidence: async () => ({ verdict: "maybe", confidence: 2, rationale: "" }),
-    sql: async () => { databaseCalled = true; return []; },
+    sql,
   }), /invalid evaluation/);
-  assert.equal(databaseCalled, false);
+  assert.equal(calls.some(call => /INSERT INTO veer_knowledge_verifications/.test(call.statement)), false);
+});
+
+test("returns no verification for a record that does not belong to the owner", async () => {
+  const { sql } = verificationSql({ includeRecord: false });
+  await assert.rejects(verifyKnowledgeClaim({
+    owner: "other-owner",
+    knowledgeId: record.knowledge_id,
+    search: async () => { throw new Error("search must not run"); },
+    evaluateEvidence: async () => ({ verdict: "supported", confidence: 1, rationale: "x" }),
+    sql,
+  }), /not found/);
 });
 
 test("verification history is always scoped to owner and knowledge record", async () => {
