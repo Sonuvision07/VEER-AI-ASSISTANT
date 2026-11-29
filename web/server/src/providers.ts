@@ -1,5 +1,8 @@
+import { createDecipheriv } from "node:crypto";
+import { neon } from "@neondatabase/serverless";
+
 export type ProviderId = "gemini" | "groq" | "openrouter" | "openai" | "xai";
-type ProviderConfig = { id: ProviderId; key: string; baseUrl?: string; model: string };
+export type ProviderConfig = { id: ProviderId; key: string; baseUrl?: string; model: string };
 
 const definitions: Array<{id:ProviderId;env:string;baseUrl?:string;modelEnv:string;fallbackModel:string}> = [
   { id:"gemini", env:"GEMINI_API_KEY", modelEnv:"GEMINI_MODEL", fallbackModel:"gemini-2.5-flash" },
@@ -16,8 +19,37 @@ export function configuredProviders(): ProviderConfig[] {
   });
 }
 
-export function selectedProvider(): ProviderConfig | undefined {
+export async function configuredProvidersWithVault(): Promise<ProviderConfig[]> {
   const available = configuredProviders();
+  const databaseUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  const encryptionSecret = process.env.VEER_CREDENTIAL_ENCRYPTION_KEY || "";
+  if (!databaseUrl || !/^[a-fA-F0-9]{64}$/.test(encryptionSecret)) return available;
+  try {
+    const sql = neon(databaseUrl);
+    const owner = process.env.VEER_CLOUD_OWNER_ID || "primary";
+    const rows = await sql`SELECT provider,encrypted_data,iv,auth_tag FROM veer_provider_credentials WHERE owner=${owner}`;
+    const key = Buffer.from(encryptionSecret, "hex");
+    const saved = new Map<ProviderId,string>();
+    for (const row of rows) {
+      if (!["gemini","groq","openrouter","openai","xai"].includes(row.provider)) continue;
+      const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(row.iv, "hex"));
+      decipher.setAuthTag(Buffer.from(row.auth_tag, "hex"));
+      const plain = Buffer.concat([decipher.update(Buffer.from(row.encrypted_data, "hex")), decipher.final()]).toString("utf8");
+      if (plain) saved.set(row.provider as ProviderId, plain);
+    }
+    return definitions.flatMap(definition => {
+      const envProvider = available.find(item => item.id === definition.id);
+      const savedKey = saved.get(definition.id);
+      const keyValue = envProvider?.key || savedKey;
+      return keyValue ? [{ id:definition.id, key:keyValue, baseUrl:definition.baseUrl, model:envProvider?.model || process.env[definition.modelEnv]?.trim() || definition.fallbackModel }] : [];
+    });
+  } catch {
+    // Vault outages must not take down chat; environment-configured providers remain available.
+    return available;
+  }
+}
+
+export function selectedProvider(available: ProviderConfig[] = configuredProviders()): ProviderConfig | undefined {
   const requested = (process.env.VEER_DEFAULT_PROVIDER || "gemini").toLowerCase() as ProviderId;
   return available.find(p => p.id === requested) || available[0];
 }
