@@ -91,7 +91,7 @@ export async function refreshKnowledgeItem(id: string) {
     } catch { /* One bad result must not stop the remaining refresh candidates. */ }
   }
   const rows = await sql`UPDATE veer_knowledge_items
-    SET last_checked_at = NOW(), next_check_at = NOW() + INTERVAL '30 days', refresh_attempts = refresh_attempts + 1
+    SET last_checked_at = NOW(), next_check_at = ${nextKnowledgeCheckDate()}, refresh_attempts = refresh_attempts + 1
     WHERE id = ${safeId}
     RETURNING id,title,last_checked_at,next_check_at,refresh_attempts`;
   return { item: rows[0], discovered: saved.length, saved };
