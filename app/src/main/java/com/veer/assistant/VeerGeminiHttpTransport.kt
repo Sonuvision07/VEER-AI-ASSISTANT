@@ -11,10 +11,28 @@ internal class VeerGeminiHttpTransport(
 ) : VeerGeminiAgentTransport {
     override fun generate(apiKey: String, turn: AgentTurn): String {
         require(apiKey.isNotBlank()) { "Gemini API key unavailable." }
-        val body = VeerGeminiAgentRequest.build(turn).toString()
+        var failureCode = 0
+        for (model in VeerModels.geminiChain) {
+            val (code, response) = post(apiKey, turn, model)
+            if (code in 200..299) {
+                if (response.isBlank()) {
+                    throw IllegalStateException("Gemini returned an empty response.")
+                }
+                return response
+            }
+            failureCode = code
+            if (code !in VeerModels.geminiFallbackCodes) break
+        }
+        throw AgentProviderException(
+            VeerProviderErrors.describe("Gemini", failureCode),
+            retryable = failureCode == 408 || failureCode == 429 || failureCode in 500..599
+        )
+    }
+
+    private fun post(apiKey: String, turn: AgentTurn, model: String): Pair<Int, String> {
+        val body = VeerGeminiAgentRequest.build(turn, model).toString()
         val endpoint = URL(
-            "https://generativelanguage.googleapis.com/v1beta/models/" +
-                "${VeerGeminiAgentRequest.MODEL}:generateContent"
+            "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
         )
         val connection = connectionFactory(endpoint)
         val cancellationRegistration = turn.cancellationToken?.onCancel { connection.disconnect() }
@@ -31,16 +49,7 @@ internal class VeerGeminiHttpTransport(
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val response = stream?.use { VeerBoundedHttpBody.readUtf8(it) } ?: ""
-            if (code !in 200..299) {
-                throw AgentProviderException(
-                    "Gemini request failed (HTTP $code).",
-                    retryable = code == 408 || code == 429 || code in 500..599
-                )
-            }
-            if (response.isBlank()) {
-                throw IllegalStateException("Gemini returned an empty response.")
-            }
-            return response
+            return code to response
         } catch (failure: java.io.IOException) {
             throw AgentProviderException("Gemini network request failed.", retryable = true)
         } finally {

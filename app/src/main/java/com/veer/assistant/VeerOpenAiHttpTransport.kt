@@ -33,7 +33,7 @@ internal class VeerOpenAiHttpTransport(
             val response = stream?.use { VeerBoundedHttpBody.readUtf8(it) } ?: ""
             if (code !in 200..299) {
                 throw AgentProviderException(
-                    "OpenAI request failed (HTTP $code).",
+                    VeerProviderErrors.describe("OpenAI", code),
                     retryable = code == 408 || code == 429 || code in 500..599
                 )
             }

@@ -33,7 +33,7 @@ internal class VeerCompatibleChatAgentHttpTransport(
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val raw = stream?.use { VeerBoundedHttpBody.readUtf8(it) }.orEmpty()
             if (code !in 200..299) throw AgentProviderException(
-                "AI provider request failed (HTTP $code).",
+                VeerProviderErrors.describe("AI provider", code),
                 retryable = code == 408 || code == 429 || code in 500..599
             )
             if (raw.isBlank()) throw IllegalStateException("AI provider returned an empty response.")
@@ -165,7 +165,8 @@ internal class VeerCompatibleChatAgent(
             }
             val call = AgentToolCall(name, args, risk)
             if (!VeerAgentToolPolicy.isValid(call)) return AgentDecision("VEER ne tool request ko trusted allowlist se verify nahi kiya; action block kar diya.")
-            val replay = JSONArray().put(message)
+            // Reasoning text is response-only; do not send it back in the next request.
+            val replay = JSONArray().put(JSONObject(message.toString()).apply { remove("reasoning") })
             if (replay.toString().length > 40_000) return null
             AgentDecision(
                 message = "Boss, " + args["app"] + " open karne ke liye aapki permission chahiye.",

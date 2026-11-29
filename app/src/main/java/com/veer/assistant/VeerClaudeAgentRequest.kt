@@ -5,7 +5,8 @@ import org.json.JSONObject
 
 /** Anthropic Messages API request builder for VEER's constrained structured tools. */
 internal object VeerClaudeAgentRequest {
-    const val DEFAULT_MODEL = "claude-sonnet-4-5-20250929"
+    const val DEFAULT_MODEL = VeerModels.CLAUDE
+    const val MAX_TOKENS = 2_048
     const val MAX_CONTEXT_CHARS = 12_000
     const val MAX_REPLAY_CHARS = 40_000
     private const val SYSTEM = "You are VEER, a personal AI assistant. Reply in Hindi/Hinglish. Only use declared tools. Never claim an action was performed unless its result confirms it. Device actions require approval."
@@ -37,7 +38,10 @@ internal object VeerClaudeAgentRequest {
                     .put("content",turn.previousToolResult.take(4000))
             )))
         }
-        return JSONObject().put("model",model).put("max_tokens",1200).put("system",SYSTEM)
+        return JSONObject().put("model",model).put("max_tokens",MAX_TOKENS).put("system",SYSTEM)
+            // Short chat replies: no up-front thinking, low effort.
+            .put("thinking",JSONObject().put("type","between_tools"))
+            .put("output_config",JSONObject().put("effort","low"))
             .put("messages",messages).put("tools",tools())
     }
 

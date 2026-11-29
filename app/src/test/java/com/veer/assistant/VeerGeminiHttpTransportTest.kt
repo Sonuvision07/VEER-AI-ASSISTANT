@@ -112,6 +112,31 @@ class VeerGeminiHttpTransportTest {
         }
     }
 
+    @Test fun fallsBackToSecondModelWhenPrimaryIsUnavailable() {
+        val urls = mutableListOf<String>()
+        val transport = VeerGeminiHttpTransport { url ->
+            urls.add(url.toString())
+            if (urls.size == 1) FakeConnection(url, 404, "{}") else FakeConnection(url, 200, "ok")
+        }
+
+        assertEquals("ok", transport.generate("key", AgentTurn("Hello", emptyList(), emptyList())))
+        assertEquals(2, urls.size)
+        assertTrue(urls[0].contains(VeerModels.GEMINI))
+        assertTrue(urls[1].contains(VeerModels.GEMINI_FALLBACK))
+    }
+
+    @Test fun doesNotFallBackWhenApiKeyIsRejected() {
+        var attempts = 0
+        try {
+            VeerGeminiHttpTransport { attempts++; FakeConnection(it, 401, "{}") }
+                .generate("key", AgentTurn("Hello", emptyList(), emptyList()))
+            throw AssertionError("Expected auth error")
+        } catch (error: AgentProviderException) {
+            assertTrue(error.message.orEmpty().contains("401"))
+        }
+        assertEquals(1, attempts)
+    }
+
     @Test fun rejectsBlankApiKeyBeforeOpeningConnection() {
         var opened = false
         try {

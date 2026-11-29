@@ -52,6 +52,8 @@ internal object VeerGeminiFunctionResponse {
         if (calls.size != 1) return null
         if (calls.single().optString("name") != executedFunctionName) return null
 
+        val callId = calls.single().optString("id")
+
         val boundedResult = if (toolResult.length > MAX_RESULT_CHARS) {
             toolResult.take(MAX_RESULT_CHARS) + "\n[Tool result truncated by VEER]"
         } else {
@@ -72,6 +74,7 @@ internal object VeerGeminiFunctionResponse {
                                     JSONObject()
                                         .put("name", executedFunctionName)
                                         .put("response", JSONObject().put("result", boundedResult))
+                                        .apply { if (callId.isNotBlank()) put("id", callId) }
                                 )
                         )
                     )

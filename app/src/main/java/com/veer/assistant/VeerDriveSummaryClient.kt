@@ -11,7 +11,7 @@ import java.net.URL
 object VeerDriveSummaryClient {
     const val MAX_INPUT_CHARS = 12_000
     private const val MAX_RESPONSE_BYTES = 262_144
-    private const val MODEL = "gemini-3.8-flash"
+    private const val MODEL = VeerModels.GEMINI
 
     fun buildPrompt(fileName: String, preview: String): String {
         require(fileName.length <= 255) { "File name is too long" }
@@ -44,7 +44,8 @@ Provide a clear summary and key points. If the content is unclear, say so.
                     "parts", org.json.JSONArray().put(JSONObject().put("text", prompt))
                 )
             ))
-            .put("generationConfig", JSONObject().put("maxOutputTokens", 700))
+            .put("generationConfig", JSONObject().put("maxOutputTokens", 2_048)
+                .put("thinkingConfig", JSONObject().put("thinkingLevel", "LOW")))
         val connection = (URL("https://generativelanguage.googleapis.com/v1beta/models/$MODEL:generateContent")
             .openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"

@@ -45,11 +45,11 @@ Provider access methods must be explicit:
 
 ## Web server provider configuration (current)
 Set API keys as server-side environment variables; never add them to the client build, browser storage, or source control:
-- `GEMINI_API_KEY` (Gemini; default model `GEMINI_MODEL`, defaults to `gemini-2.5-flash`)
-- `GROQ_API_KEY` (Groq; optional `GROQ_MODEL`, defaults to `llama-3.3-70b-versatile`)
+- `GEMINI_API_KEY` (Gemini; default model `GEMINI_MODEL`, defaults to `gemini-3.8-flash`)
+- `GROQ_API_KEY` (Groq; optional `GROQ_MODEL`, defaults to `openai/gpt-oss-120b`)
 - `OPENROUTER_API_KEY` (OpenRouter; optional `OPENROUTER_MODEL`, defaults to `openrouter/auto`)
 - `OPENAI_API_KEY` (OpenAI; optional `OPENAI_MODEL`, defaults to `gpt-4o-mini`)
-- `XAI_API_KEY` (xAI; optional `XAI_MODEL`, defaults to `grok-3-mini`)
+- `XAI_API_KEY` (xAI; optional `XAI_MODEL`, defaults to `grok-4.3`)
 - `VEER_DEFAULT_PROVIDER` selects the primary configured provider: `gemini`, `groq`, `openrouter`, `openai`, or `xai`. If it is unset or unavailable, the server uses the first configured provider in the registry order.
 - `PUBLIC_APP_URL` is an optional OpenRouter attribution header value.
 
