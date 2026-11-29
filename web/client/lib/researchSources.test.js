@@ -99,3 +99,25 @@ test("oversized source stream remains a size error if reader cancellation fails"
   }), { status: 413, message: "Source page is too large" });
   assert.equal(cancelled, true);
 });
+
+
+test("source fetch accepts supported media types with charset and rejects lookalike types", async () => {
+  const lookupImpl = async () => [{ address: "93.184.216.34", family: 4 }];
+  const accepted = await fetchResearchSource("https://example.com", {
+    lookupImpl,
+    fetchImpl: async () => ({
+      ok: true,
+      headers: { get: () => "text/html; charset=utf-8" },
+      text: async () => "<title>Safe</title><p>Content</p>",
+    }),
+  });
+  assert.equal(accepted.title, "Safe");
+  await assert.rejects(fetchResearchSource("https://example.com", {
+    lookupImpl,
+    fetchImpl: async () => ({
+      ok: true,
+      headers: { get: () => "text/html-malicious" },
+      text: async () => "<p>not accepted</p>",
+    }),
+  }), { status: 415 });
+});
