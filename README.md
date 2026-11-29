@@ -132,3 +132,8 @@ Added server regression tests for valid SHA-256 verification, valid/invalid reco
 ## Step 27 — Knowledge backup preserves duplicate relationships
 
 New exports use backup version 2 and include each record's optional `duplicate_of` relationship. Version 1 backups remain accepted. Restore first adds records using the same deterministic content hash as normal knowledge saves, then applies duplicate relationships in a separate pass so canonical records can appear on later backup pages. Only existing, unlinked duplicate records can be linked to existing canonical records that are not themselves duplicates. Self-links, malformed IDs, missing targets, and already-linked records are skipped; records are never merged, overwritten, or deleted. The UI reports how many links were restored or skipped. The backup checksum continues to cover the complete serialized item list, including relationship fields. The checksum detects accidental changes but is not an authenticity signature.
+
+
+## Step 30 — Restore duplicate and conflict safety
+
+Restore preparation now validates a chunk and removes repeated canonical content hashes before any database insert, reporting those in-file duplicates as skipped. Database inserts use untargeted `ON CONFLICT DO NOTHING`, so either a content-hash conflict or a primary-key collision is skipped instead of aborting the import. Restore remains additive: it never overwrites or deletes existing rows. Automated tests cover repeated records, formatting-normalized duplicates, distinct source URLs, invalid records, and the 500-record request cap. Each 500-record request is still a separate restore unit; the complete multi-request file is not an all-or-nothing transaction.
