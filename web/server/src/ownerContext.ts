@@ -27,3 +27,13 @@ export async function resolveOwnerContext(
 
   return { ownerId: session.ownerId, expiresAt: session.expiresAt };
 }
+
+/** Owner-cookie mutations require an exact trusted application Origin. */
+export function isOwnerMutationOriginAllowed(
+  owner: OwnerContext | null,
+  requestOrigin: string | undefined,
+  expectedOrigin: string,
+  validateOrigin: (actual: string | undefined, expected: string) => boolean
+): boolean {
+  return owner === null || validateOrigin(requestOrigin, expectedOrigin);
+}
