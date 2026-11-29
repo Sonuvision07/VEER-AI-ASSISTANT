@@ -1409,12 +1409,13 @@ fun VeerApp() {
         status = "CONNECTING TO AI..."
         Thread {
             var answer = ""
-            val models = listOf("gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
+            // Keep direct chat aligned with the supported Gemini agent adapter.
+            // Older model IDs here caused direct requests to fail before a reply.
+            val models = listOf("gemini-2.5-flash")
             for ((index, model) in models.withIndex()) {
                 try {
                     val endpoint = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
                     val generation = JSONObject().put("maxOutputTokens", 900)
-                    if (model == "gemini-3.8-flash") generation.put("thinkingConfig", JSONObject().put("thinkingLevel", "LOW"))
                     val systemText = "You are VEER, a fast, accurate personal AI assistant. Reply in natural Hindi/Hinglish matching the user. Be concise by default and answer simple questions directly. For complex tasks, give a clear short plan and practical steps. Use relevant saved preferences and recent context. Never invent facts or claim actions you did not perform. The Android app can only open Settings, YouTube, browser, Calculator, Camera, Maps and phone dialer after user approval. Protect privacy. Address the user as Boss naturally, not in every sentence."
                     val requestParts = org.json.JSONArray()
                     if (!imageBase64.isNullOrBlank()) requestParts.put(JSONObject().put("inlineData", JSONObject().put("mimeType", attachedMimeType).put("data", imageBase64)))
