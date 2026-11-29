@@ -1,7 +1,7 @@
 import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
-import { configuredProvidersWithVault, selectedProvider, streamCompatibleProvider, streamGeminiProvider, providerFallbackOrder, isRetryableProviderError, runWithProviderTimeout, providerCircuitStatus, providerCircuitAllowsAttempt, recordProviderSuccess, recordProviderFailure } from "./providers.js";
+import { configuredProvidersWithVault, selectedProvider, streamCompatibleProvider, streamGeminiProvider, providerFallbackOrder, isRetryableProviderError, runWithProviderTimeout, providerCircuitStatus, acquirePersistentProviderAttempt, recordPersistentProviderSuccess, recordPersistentProviderFailure, persistentProviderHealth } from "./providers.js";
 import { listExternalConnections, connectionReadiness } from "./connectionEngine.js";
 
 const port = Number(process.env.PORT || 8787);
@@ -39,7 +39,7 @@ const server = createServer(async (req, res) => {
   if (req.method === "GET" && url.pathname === "/api/health") {
     const providers = await configuredProvidersWithVault();
     const active = selectedProvider(providers);
-    json(res, 200, { ok: true, model: active?.model || model, aiConfigured: providers.length > 0, activeProvider: active?.id || null, configuredProviders: providers.map(p => p.id), providerHealth: providers.map(p => providerCircuitStatus(p.id)) }); return;
+    json(res, 200, { ok: true, model: active?.model || model, aiConfigured: providers.length > 0, activeProvider: active?.id || null, configuredProviders: providers.map(p => p.id), providerHealth: await Promise.all(providers.map(p => persistentProviderHealth(p.id))) }); return;
   }
   if (req.method !== "POST" || url.pathname !== "/api/chat") { json(res, 404, { error: "Route not found" }); return; }
   const ip = req.socket.remoteAddress || "unknown", now = Date.now(), bucket = rate.get(ip) || { start: now, count: 0 };
@@ -86,7 +86,7 @@ const server = createServer(async (req, res) => {
     const configuredTimeout = Number(process.env.VEER_PROVIDER_TIMEOUT_MS || 20000);
     const providerTimeoutMs = Number.isFinite(configuredTimeout) ? Math.min(60000, Math.max(1000, configuredTimeout)) : 20000;
     for (const candidate of candidates) {
-      if (!providerCircuitAllowsAttempt(candidate.id)) continue;
+      if (!(await acquirePersistentProviderAttempt(candidate.id))) continue;
       let emitted = false;
       try {
         const emit = (chunk:string) => {
@@ -106,14 +106,14 @@ const server = createServer(async (req, res) => {
             streamCompatibleProvider(candidate, systemInstruction, compatibleMessages, maxOutputTokens, signal, emit)
           );
         }
-        recordProviderSuccess(candidate.id);
+        await recordPersistentProviderSuccess(candidate.id);
         if (!disconnected && !res.destroyed) {
           if (!res.headersSent) res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive" });
           res.write("data: [DONE]\n\n"); res.end();
         }
         return;
       } catch (error) {
-        recordProviderFailure(candidate.id, error);
+        await recordPersistentProviderFailure(candidate.id, error);
         // Retry only before any answer text reaches the client, and only for transient failures.
         if (emitted || controller.signal.aborted || !isRetryableProviderError(error)) break;
       }
