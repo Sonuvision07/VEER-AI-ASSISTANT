@@ -133,3 +133,13 @@ No conversation is stored when learning is omitted/false, the answer is too shor
 - This shared integration applies to `web/server/src/index.ts`; the separate Vercel Gemini-only `web/client/api/chat.js` route retains its own existing search integration. Provider fallback behavior remains unchanged: no fallback after answer text is emitted.
 - **Deployment requirement:** set `TAVILY_API_KEY` as a server-side environment variable for the Node API deployment. Never expose it in browser code.
 - Build, unit tests and deployment are not verified by this source change; check matching CI and deployment runs before release.
+
+
+## Universal verified knowledge retrieval (Step 22)
+
+- The Node server chat route now queries the owner-scoped `veer_knowledge` table before inference and includes only rows whose status is exactly `verified`. Unverified and rejected records never enter model context.
+- The same bounded reference context and exact `[[VEER_SOURCE:<id>]]` citation tokens are supplied to Gemini and OpenAI-compatible provider adapters. Citation tokens are validated across streaming chunk boundaries against the current request's verified-row allowlist.
+- SSE sends verified knowledge source metadata for the existing client citation panel. Knowledge lookup failures are best-effort and do not block chat; the model is instructed not to claim memory was searched when unavailable.
+- Retrieval uses the server's configured owner scope (`VEER_CLOUD_OWNER_ID`, default `primary`). For multi-user deployments, derive this value from authenticated server-side identity, never from request input.
+- Existing `/api/knowledge` bearer-token protection and review workflow remain required. Conversation learning remains opt-in and creates only unverified candidates.
+- Build, unit tests and deployment are not verified by this change; apply migrations 013 and verify matching CI before production rollout.
