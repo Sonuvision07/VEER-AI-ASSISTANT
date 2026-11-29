@@ -18,9 +18,11 @@ function parseBody(req) {
     throw new KnowledgeStoreError("Provide a valid knowledge_id and review_status");
   }
   return { knowledgeId: body.knowledge_id, reviewStatus: body.review_status };
+  };
 }
 
-export default async function handler(req, res) {
+export function createKnowledgeReviewHandler({ authenticateRequest = authenticate, updateReviewRecord = updateKnowledgeReview } = {}) {
+  return async function handler(req, res) {
   setCors(req, res);
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
   res.setHeader("Cache-Control", "no-store");
@@ -30,9 +32,9 @@ export default async function handler(req, res) {
     return sendJson(res, 405, { ok: false, error: "Method not allowed" });
   }
   try {
-    const owner = authenticate(req);
+    const owner = authenticateRequest(req);
     const { knowledgeId, reviewStatus } = parseBody(req);
-    const record = await updateKnowledgeReview(owner, knowledgeId, reviewStatus);
+    const record = await updateReviewRecord(owner, knowledgeId, reviewStatus);
     if (!record) return sendJson(res, 404, { ok: false, error: "Knowledge item not found" });
     return sendJson(res, 200, { ok: true, knowledge: record });
   } catch (error) {
@@ -43,3 +45,6 @@ export default async function handler(req, res) {
     });
   }
 }
+
+const handler = createKnowledgeReviewHandler();
+export default handler;
