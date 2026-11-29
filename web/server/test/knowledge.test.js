@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, detectPotentialContradiction } from "../dist/knowledge.js";
+import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction } from "../dist/knowledge.js";
 
 test("knowledge saving rejects unsafe source protocols before database access", async () => {
   await assert.rejects(
