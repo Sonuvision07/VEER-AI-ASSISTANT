@@ -205,7 +205,7 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
       }
       const checksumBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(items)));
       const checksum = Array.from(new Uint8Array(checksumBytes)).map(byte=>byte.toString(16).padStart(2,"0")).join("");
-      const backup = { format:"veer-knowledge-backup", version:1, exportedAt:new Date().toISOString(), total:items.length, checksum:{algorithm:"SHA-256", value:checksum}, items };
+      const backup = { format:"veer-knowledge-backup", version:2, exportedAt:new Date().toISOString(), total:items.length, checksum:{algorithm:"SHA-256", value:checksum}, items };
       const blob = new Blob([JSON.stringify(backup,null,2)], {type:"application/json"});
       const objectUrl = URL.createObjectURL(blob);
       const link = document.createElement("a"); link.href=objectUrl; link.download="veer-knowledge-backup-"+new Date().toISOString().slice(0,10)+".json";
@@ -220,7 +220,7 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
       if (!adminToken.trim()) throw new Error("Enter the VEER cloud access token first.");
       if (file.size > 10*1024*1024) throw new Error("Backup file is larger than 10 MB.");
       const backup = JSON.parse(await file.text());
-      if (backup?.format !== "veer-knowledge-backup" || backup?.version !== 1 || !Array.isArray(backup.items)) throw new Error("This is not a supported VEER knowledge backup.");
+      if (backup?.format !== "veer-knowledge-backup" || ![1,2].includes(backup?.version) || !Array.isArray(backup.items)) throw new Error("This is not a supported VEER knowledge backup.");
       if (backup.items.length > 10000) throw new Error("This file contains over 10,000 records. Split it into smaller backups before restoring.");
       if (backup.checksum && !isValidKnowledgeBackupChecksum(backup.checksum)) throw new Error("Unsupported backup checksum format.");
       if (backup.checksum) {
@@ -262,12 +262,21 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
     try {
       let inserted=0, skipped=0, invalid=0;
       for (let offset=0; offset<restoreItems.length; offset+=500) {
-        const response = await fetch("/api/knowledge/restore", { method:"POST", headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"}, body:JSON.stringify({format:"veer-knowledge-backup",version:1,items:restoreItems.slice(offset,offset+500)}), cache:"no-store" });
+        const response = await fetch("/api/knowledge/restore", { method:"POST", headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"}, body:JSON.stringify({format:"veer-knowledge-backup",version:2,items:restoreItems.slice(offset,offset+500)}), cache:"no-store" });
         const result = await response.json().catch(()=>({}));
         if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "Restore failed ("+response.status+").");
         inserted += Number(result.inserted||0); skipped += Number(result.skipped||0); invalid += Number(result.invalid||0);
       }
-      setKnowledgeMessage("Restore complete: "+inserted+" added, "+skipped+" already present, "+invalid+" invalid. Existing records were not changed.");
+      const backupLinks = restoreItems.filter((item:any)=>item && typeof item==="object" && typeof item.id==="string" && typeof item.duplicate_of==="string" && /^[a-f0-9]{32,64}$/i.test(item.duplicate_of) && item.id!==item.duplicate_of)
+        .map((item:any)=>({duplicate_id:item.id,canonical_id:item.duplicate_of}));
+      let linked=0, linkSkipped=0, linkInvalid=0;
+      for (let offset=0; offset<backupLinks.length; offset+=500) {
+        const response = await fetch("/api/knowledge/restore/links", {method:"POST",headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"},body:JSON.stringify({format:"veer-knowledge-backup",version:2,links:backupLinks.slice(offset,offset+500)}),cache:"no-store"});
+        const result = await response.json().catch(()=>({}));
+        if (!response.ok) throw new Error(typeof result.error==="string"?result.error:"Duplicate link restore failed ("+response.status+").");
+        linked += Number(result.linked||0); linkSkipped += Number(result.skipped||0); linkInvalid += Number(result.invalid||0);
+      }
+      setKnowledgeMessage("Restore complete: "+inserted+" added, "+skipped+" already present, "+invalid+" invalid. Duplicate links restored: "+linked+"; skipped: "+linkSkipped+"; invalid: "+linkInvalid+". Existing records were not overwritten or deleted.");
       setRestoreItems(null); setRestorePreview(null);
       await refreshKnowledge();
     } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not restore backup."); }
@@ -455,7 +464,7 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
           <button disabled={knowledgeBusy} onClick={()=>void downloadKnowledgeBackup()}>{knowledgeBusy?"Working…":"Download full knowledge backup"}</button>
           <label className="connection-note">Restore from JSON backup <input type="file" accept="application/json,.json" disabled={knowledgeBusy} onChange={event=>{const file=event.target.files?.[0]; if(file) void restoreKnowledgeBackupFile(file); event.currentTarget.value="";}} /></label>
         </div>
-        <p className="connection-note">Backup is paginated and includes review statuses. Restore is additive: duplicate records are skipped and existing records are never overwritten or deleted. Keep the downloaded JSON file private.</p>
+        <p className="connection-note">Version 2 backup is paginated and preserves duplicate relationships as well as review statuses; version 1 backups remain supported. Restore is additive: duplicate records are skipped and existing records are never overwritten or deleted. Keep the downloaded JSON file private.</p>
         {restorePreview && <article className="knowledge-item">
           <b>Restore preview — no changes made yet</b>
           <p>{restorePreview.valid} valid record(s) · {restorePreview.invalid} invalid record(s)</p>
