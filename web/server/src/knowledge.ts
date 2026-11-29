@@ -707,7 +707,7 @@ export function previewKnowledgeBackupItems(values: unknown[]) {
 }
 
 
-export function verifyKnowledgeBackupChecksum(items: unknown[], checksum: unknown) {
+export function verifyKnowledgeBackupChecksum(items: unknown[], checksum: unknown, manifest?: unknown) {
   if (!Array.isArray(items) || items.length > 10000) throw new Error("Backup verification accepts at most 10,000 records.");
   if (!checksum || typeof checksum !== "object" || Array.isArray(checksum)) throw new Error("Backup checksum metadata is required.");
   const metadata = checksum as Record<string, unknown>;
@@ -719,9 +719,21 @@ export function verifyKnowledgeBackupChecksum(items: unknown[], checksum: unknow
   const actualBytes = Buffer.from(actual, "hex");
   const expectedBytes = Buffer.from(expected, "hex");
   if (!timingSafeEqual(actualBytes, expectedBytes)) throw new Error("Backup checksum mismatch. File may be corrupted or altered.");
-  let valid = 0;
-  for (const item of items) if (validateKnowledgeBackupItem(item)) valid++;
-  return { verified: true, algorithm: "SHA-256", itemCount: items.length, valid, invalid: items.length - valid,
+  let valid = 0, duplicateLinkCount = 0;
+  for (const item of items) {
+    if (validateKnowledgeBackupItem(item)) valid++;
+    if (item && typeof item === "object" && (item as Record<string, unknown>).duplicate_of != null) duplicateLinkCount++;
+  }
+  if (manifest !== undefined) {
+    if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) throw new Error("Backup manifest is malformed.");
+    const details = manifest as Record<string, unknown>;
+    if (!Number.isSafeInteger(details.item_count) || details.item_count !== items.length
+      || !Number.isSafeInteger(details.duplicate_link_count) || details.duplicate_link_count !== duplicateLinkCount
+      || details.checksum_algorithm !== "SHA-256") {
+      throw new Error("Backup manifest counts or checksum algorithm do not match the file.");
+    }
+  }
+  return { verified: true, algorithm: "SHA-256", itemCount: items.length, duplicateLinkCount, valid, invalid: items.length - valid,
     note: "Checksum verifies file integrity only; it does not prove who created the backup or whether its claims are true." };
 }
 
