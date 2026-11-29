@@ -24,7 +24,7 @@ class VeerOpenAiAgentRequestTest {
 
     @Test fun declaresOnlyAllowlistedAppToolAndClosedArguments() {
         val tools = VeerOpenAiAgentRequest.functionTools()
-        assertEquals(1, tools.length())
+        assertEquals(2, tools.length())
         val tool = tools.getJSONObject(0)
         assertEquals("function", tool.getString("type"))
         assertEquals(VeerAgentToolPolicy.ANDROID_LAUNCH_APP, tool.getString("name"))
@@ -35,6 +35,11 @@ class VeerOpenAiAgentRequestTest {
         assertEquals(VeerAgentToolPolicy.allowedAppIds().sorted(), (0 until app.getJSONArray("enum").length())
             .map { app.getJSONArray("enum").getString(it) })
         assertEquals("app", parameters.getJSONArray("required").getString(0))
+        val searchTool = tools.getJSONObject(1)
+        assertEquals(VeerAgentToolPolicy.WEB_SEARCH, searchTool.getString("name"))
+        val searchParameters = searchTool.getJSONObject("parameters")
+        assertFalse(searchParameters.getBoolean("additionalProperties"))
+        assertEquals("query", searchParameters.getJSONArray("required").getString(0))
     }
 
     @Test fun sendsMatchingFunctionCallOutputAndReplaysPriorResponsesWhenContinuing() {
