@@ -274,3 +274,14 @@ No conversation is stored when learning is omitted/false, the answer is too shor
 - Responses use private no-store headers and an attachment filename. Export is capped at 5,000 records; larger stores fail explicitly rather than silently producing a partial backup.
 - This is an export-only safety feature. No import/restore endpoint or scheduled backup is enabled; keep downloaded backups in a secure location because they contain private knowledge content. Apply migration 013 and configure the review token.
 - Build, tests, CI and deployment remain unverified.
+
+## Phase 11 — Step 34: structured source evidence review
+
+- Added migration `016_veer_knowledge_evidence.sql` for owner-scoped source evidence linked to a knowledge item. Records capture an HTTP(S) URL, publisher, optional publication date, server-recorded access time, evidence notes, reviewer decision and optional decision note.
+- Added authenticated `GET/POST /api/knowledge/evidence`. Both operations use the existing review bearer token and server-configured owner scope; callers cannot supply an owner ID or attach evidence to another owner's item.
+- URL validation accepts only HTTP(S), rejects embedded credentials and limits URL length. The feature stores URLs only: it does not fetch arbitrary URLs, follow redirects, or perform server-side page retrieval, avoiding an SSRF surface.
+- Evidence records are append-only for ordinary database roles: UPDATE, DELETE and TRUNCATE are blocked by migration 016 triggers. A changed assessment is saved as a new evidence record rather than rewriting history.
+- Knowledge Review Center now lets a curator add source URL, publisher, publication date, evidence notes and a review decision, then inspect the evidence history.
+- Important: an evidence decision is separate from the knowledge item's `verified` status. Adding a source or choosing “supports claim” does not automatically verify the knowledge; a human must assess source authority, date, context and whether the page actually supports the claim.
+- **Deployment action:** apply migrations 013, 014, 015 and 016 in order. Configure the existing database and review-token environment variables.
+- Build, tests, CI and deployment remain unverified.
