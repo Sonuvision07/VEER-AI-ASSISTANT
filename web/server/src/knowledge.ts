@@ -109,6 +109,18 @@ export type KnowledgeContextItem = {
   status: string;
 };
 
+export function autoLearnCandidates(results: WebSearchResult[], requested: boolean, serverEnabled: boolean): WebSearchResult[] {
+  if (!requested || !serverEnabled) return [];
+  return results.filter(item => {
+    if (typeof item.title !== "string" || item.title.trim().length < 2) return false;
+    if (typeof item.snippet !== "string" || item.snippet.trim().length < 40) return false;
+    try {
+      const source = new URL(item.url);
+      return source.protocol === "https:" || source.protocol === "http:";
+    } catch { return false; }
+  }).slice(0, 3);
+}
+
 export function shouldSearchWeb(prompt: string, requested = false): boolean {
   if (requested) return true;
   return /\b(latest|today|current|currently|now|recent|news|weather|price|rate|stock|score|result|update|2026|2025|search web|google it|look up)\b|आज|अभी|ताज़ा|ताजा|लेटेस्ट|मौजूदा|वर्तमान|भाव|कीमत|समाचार|खबर|न्यूज़|रेट|सर्च करो|गूगल पर|वेब पर/i.test(prompt);
