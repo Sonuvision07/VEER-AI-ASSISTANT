@@ -213,3 +213,7 @@ Protected restore checkpoint writes now validate unknown request bodies as objec
 ## Step 36 — Server-enforced restore batch integrity
 
 Each knowledge-record batch and duplicate-link batch now carries its own SHA-256 checksum. The protected server restore endpoints verify the checksum before calling database restore functions, so direct API callers cannot bypass the client-side preview/integrity checks by posting unchecked batches. The client computes checksums over the exact serialized batch payload. This detects accidental or in-transit payload changes; it is not a digital signature or proof of backup origin, and it does not replace the whole-file checksum and manifest verification performed before restore.
+
+## Step 42 — Restore resume progress summary
+
+The protected restore progress endpoint combines the saved checkpoints with the expected item and duplicate-link batch counts from the selected backup. It reports completed and remaining batches plus checkpointed insert/skip/link totals. Out-of-range, duplicate, malformed, or incomplete checkpoint rows are ignored in the summary; the restore flow still uses exact checksum and batch identities and safely reprocesses any batch without a valid checkpoint. This is an operational progress estimate, not proof that the database is a full snapshot of the backup.
