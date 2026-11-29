@@ -2,7 +2,7 @@ import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
 import { configuredProvidersWithVault, providerVaultHealth, selectedProvider, providerFallbackOrder, streamCompatibleProvider, streamGeminiProvider } from "./providers.js";
-import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, listKnowledgeForReview, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, getKnowledgeQualityReport, getKnowledgeSourceComparison, getKnowledgeContradictions, getKnowledgeUpdateCandidates, getKnowledgeDuplicateCandidates, refreshKnowledgeItem, claimDueKnowledgeItems, recordKnowledgeRefreshFailure }, refreshKnowledgeItem, claimDueKnowledgeItems, recordKnowledgeRefreshFailure from "./knowledge.js";
+import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, listKnowledgeForReview, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, getKnowledgeQualityReport, getKnowledgeSourceComparison, getKnowledgeContradictions, getKnowledgeUpdateCandidates, refreshKnowledgeItem, claimDueKnowledgeItems, recordKnowledgeRefreshFailure } from "./knowledge.js";
 
 const port = Number(process.env.PORT || 8787);
 const origin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
@@ -69,6 +69,24 @@ const server = createServer(async (req, res) => {
       json(res, 200, { comparisons, note: "Source count is a comparison aid, not proof of accuracy." }); return;
     } catch (error) {
       json(res, 503, { error: error instanceof Error ? error.message : "Knowledge source comparison failed." }); return;
+    }
+  }
+  if (req.method === "POST" && url.pathname === "/api/knowledge/monitor") {
+    if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
+    try {
+      const due = await claimDueKnowledgeItems(5);
+      const results = await Promise.all(due.map(async (item:any) => {
+        try {
+          const result = await refreshKnowledgeItem(String(item.id));
+          return { id:item.id, title:item.title, status:"checked", discovered:result?.discovered ?? 0 };
+        } catch {
+          await recordKnowledgeRefreshFailure(String(item.id));
+          return { id:item.id, title:item.title, status:"retry_scheduled" };
+        }
+      }));
+      json(res, 200, { checked:results.length, results, note:"New discoveries remain unverified. Existing records are never overwritten. At most five due records are processed per request." }); return;
+    } catch (error) {
+      json(res, 503, { error:error instanceof Error ? error.message : "Knowledge monitoring failed." }); return;
     }
   }
   if (req.method === "GET" && url.pathname === "/api/knowledge/updates") {
