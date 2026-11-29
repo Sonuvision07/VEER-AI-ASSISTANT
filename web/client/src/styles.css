@@ -98,3 +98,13 @@
 .knowledge-item>a:hover{text-decoration:underline}
 .knowledge-actions{display:flex;gap:7px;flex-wrap:wrap}
 .knowledge-actions .knowledge-reject{border-color:#754052;background:#321d2a;color:#ffc1cb}
+
+/* Step 16: knowledge search and history filters */
+
+.knowledge-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(125px,.65fr);gap:8px}
+.knowledge-controls input,.knowledge-controls select{min-width:0;width:100%;box-sizing:border-box}
+.knowledge-status{width:max-content;border:1px solid #35516c;border-radius:999px;padding:3px 8px;color:#b9cce0;font-size:9px}
+.knowledge-status.status-verified{border-color:#28634f;color:#9de3c5}
+.knowledge-status.status-rejected{border-color:#754052;color:#ffc1cb}
+.knowledge-status.status-unverified{border-color:#765f32;color:#f4d59a}
+@media(max-width:420px){.knowledge-controls{grid-template-columns:1fr}}
