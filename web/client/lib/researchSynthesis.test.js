@@ -128,3 +128,38 @@ test("provider connectivity probe fails safely when no provider is configured", 
     { status: 503 },
   );
 });
+
+
+test("provider connectivity probe falls back when a provider ignores the exact probe instruction", async () => {
+  const calls = [];
+  const { checkResearchProvider } = await import("./researchSynthesis.js");
+  const result = await checkResearchProvider({
+    env: { GEMINI_API_KEY: "gemini-private", GROQ_API_KEY: "groq-private" },
+    fetchImpl: async (url) => {
+      calls.push(url);
+      if (url.includes("generativelanguage.googleapis.com")) {
+        return { ok: true, text: async () => JSON.stringify({
+          candidates: [{ content: { parts: [{ text: "Here is a summary instead." }] } }],
+        }) };
+      }
+      return { ok: true, text: async () => JSON.stringify({
+        choices: [{ message: { content: "  VEER_PROVIDER_OK  " } }],
+      }) };
+    },
+  });
+  assert.equal(calls.length, 2);
+  assert.deepEqual(result, { ok: true, provider: "groq", fallback_used: true });
+});
+
+test("provider connectivity probe rejects non-matching successful responses from every provider", async () => {
+  const { checkResearchProvider } = await import("./researchSynthesis.js");
+  await assert.rejects(checkResearchProvider({
+    env: { GEMINI_API_KEY: "gemini-private" },
+    fetchImpl: async () => ({
+      ok: true,
+      text: async () => JSON.stringify({
+        candidates: [{ content: { parts: [{ text: "I am available." }] } }],
+      }),
+    }),
+  }), { status: 502 });
+});
