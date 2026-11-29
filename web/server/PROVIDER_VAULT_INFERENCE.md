@@ -27,3 +27,12 @@ Apply `migrations/012_veer_provider_health.sql` to the same PostgreSQL database 
 When the table is available, the chat route uses a conditional PostgreSQL UPSERT to reserve the single half-open probe atomically across server instances. Success resets the shared circuit; transient failures increment the shared count. The health endpoint reads persisted state. If the database/table is unavailable, inference falls back to process-local state rather than failing chat.
 
 The default owner `primary` remains single-owner only. Do not use it for multi-user deployments; bind `VEER_CLOUD_OWNER_ID` to authenticated server-side identity before enabling shared multi-user operation. Persistent behavior is active only after the migration is applied.
+
+
+## Searchable knowledge memory (Step 13)
+
+Apply `migrations/013_veer_knowledge.sql` to the configured PostgreSQL database. The new `veer_knowledge` table is owner-scoped and deduplicates normalized content using a SHA-256 fingerprint. Entries carry a source type/reference, tags, timestamps and one of three states: `unverified`, `verified`, or `rejected`.
+
+The server exposes private `GET /api/knowledge?q=...` and `POST /api/knowledge` endpoints. Both require `Authorization: Bearer <VEER_KNOWLEDGE_API_TOKEN>`; configure a random token of at least 32 characters on the server and do not put it in browser code. Search returns verified entries by default. Add `includeUnverified=true` to include unverified entries; rejected entries are never returned. A caller with the private token can submit an explicit status, so keep the token restricted to trusted curator/admin workflows.
+
+This step provides storage and retrieval primitives only. Automatic learning from every chat, source verification, embeddings/semantic search, and user-facing memory controls are not yet implemented. The default owner `primary` is single-owner only until authenticated server-side identity is wired for multi-user use.
