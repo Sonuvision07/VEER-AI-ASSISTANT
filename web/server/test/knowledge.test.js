@@ -1,4 +1,5 @@
 import test from "node:test";
+import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { saveKnowledgeItem, searchKnowledge, saveOwnerKnowledgeItem, searchOwnerKnowledge, listOwnerKnowledgeForReview, manageOwnerKnowledge, updateOwnerKnowledgeVerification, getOwnerKnowledgeSourceComparison, getOwnerKnowledgeQualityReport, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, validateKnowledgeBackupItem, normalizeKnowledgeContent, knowledgeContentHash, previewKnowledgeBackupItems, isValidKnowledgeDuplicateLink, knowledgeContentSimilarity, findKnowledgeDuplicateCandidates } from "../dist/knowledge.js";
@@ -363,4 +364,13 @@ test("duplicate relationship validation requires distinct valid record IDs", () 
   assert.equal(isValidKnowledgeDuplicateLink(a,a),false);
   assert.equal(isValidKnowledgeDuplicateLink("bad",b),false);
   assert.equal(isValidKnowledgeDuplicateLink(a,""),false);
+});
+
+
+test("owner dedupe migration preserves a separate legacy NULL-owner upsert target", async () => {
+  const source = await readFile(new URL("../src/knowledge.ts", import.meta.url), "utf8");
+  const migration = await readFile(new URL("../migrations/002_owner_scoped_knowledge_dedupe.sql", import.meta.url), "utf8");
+  assert.match(source, /ON CONFLICT \\(content_hash\\) WHERE owner_id IS NULL/);
+  assert.match(migration, /veer_knowledge_legacy_content_hash_uidx[\\s\\S]*?WHERE owner_id IS NULL/);
+  assert.match(migration, /veer_knowledge_owner_content_hash_uidx[\\s\\S]*?WHERE owner_id IS NOT NULL/);
 });
