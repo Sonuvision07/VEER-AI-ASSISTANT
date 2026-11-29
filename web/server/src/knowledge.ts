@@ -217,6 +217,42 @@ export function calculateKnowledgeReliability(input: KnowledgeReliabilityInput, 
   return { score, label: score >= 75 ? "stronger signals" : score >= 45 ? "mixed signals" : "limited signals", factors };
 }
 
+const NEGATION_TERMS = new Set(["not","no","never","false","cannot","can't","isn't","aren't","without","doesn't","didn't"]);
+export function detectPotentialContradiction(first: string, second: string): { flagged: boolean; reasons: string[] } {
+  const tokenize = (value: string) => value.toLowerCase().match(/[a-z]+(?:'[a-z]+)?|\\d+(?:\\.\\d+)?%?/g) || [];
+  const a = tokenize(first), b = tokenize(second);
+  const wordsA = new Set(a.filter(word => /^[a-z]/.test(word)));
+  const wordsB = new Set(b.filter(word => /^[a-z]/.test(word)));
+  const shared = [...wordsA].filter(word => wordsB.has(word) && word.length > 3);
+  const overlap = shared.length / Math.max(1, new Set([...wordsA,...wordsB]).size);
+  if (shared.length < 2 || overlap < 0.12) return { flagged:false, reasons:[] };
+  const negA = a.some(word => NEGATION_TERMS.has(word));
+  const negB = b.some(word => NEGATION_TERMS.has(word));
+  const reasons: string[] = [];
+  if (negA !== negB) reasons.push("Opposite negation/polarity markers appear in otherwise overlapping text.");
+  const numsA = new Set(a.filter(word => /^\\d/.test(word)));
+  const numsB = new Set(b.filter(word => /^\\d/.test(word)));
+  const differingNumbers = [...numsA].filter(value => !numsB.has(value)).length + [...numsB].filter(value => !numsA.has(value)).length;
+  if (numsA.size && numsB.size && differingNumbers > 0) reasons.push("The claims contain different numeric values.");
+  return { flagged: reasons.length > 0, reasons };
+}
+
+export async function getKnowledgeContradictions() {
+  const sql = await ensureKnowledgeTable();
+  const rows = await sql`SELECT a.id AS first_id,a.title AS first_title,a.content AS first_content,
+      a.source_url AS first_source_url,a.source_name AS first_source_name,a.verification_status AS first_status,
+      b.id AS second_id,b.title AS second_title,b.content AS second_content,
+      b.source_url AS second_source_url,b.source_name AS second_source_name,b.verification_status AS second_status
+    FROM veer_knowledge_items a
+    JOIN veer_knowledge_items b
+      ON lower(regexp_replace(a.title,'[^a-zA-Z0-9]+','','g')) = lower(regexp_replace(b.title,'[^a-zA-Z0-9]+','','g'))
+      AND a.id < b.id AND a.content_hash <> b.content_hash
+    WHERE length(regexp_replace(a.title,'[^a-zA-Z0-9]+','','g')) >= 8
+    ORDER BY GREATEST(a.created_at,b.created_at) DESC LIMIT 100`;
+  return rows.map((row: any) => ({ ...row, ...detectPotentialContradiction(row.first_content,row.second_content) }))
+    .filter((row: any) => row.flagged).slice(0,30);
+}
+
 export async function getKnowledgeQualityReport() {
   const sql = await ensureKnowledgeTable();
   const possibleConflicts = await sql`SELECT a.id AS first_id, a.title AS first_title, a.content AS first_content,
