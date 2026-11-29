@@ -94,3 +94,8 @@ Backup restore now uses the same canonical SHA-256 content-hash function as norm
 ## Step 25 — Restore preview and import safety
 
 The Knowledge Manager now previews a selected JSON backup before importing it. The UI validates the backup in batches of 500 records, displays valid/invalid counts and review-status totals, and requires an explicit **Confirm restore** action. Cancelling the preview makes no database changes. Files larger than 10 MB or containing more than 10,000 records are rejected by the UI to avoid oversized mobile imports. The preview checks field shape and safe HTTP(S) URLs; it cannot establish factual accuracy or guarantee that a record is not already present. Restore remains additive and skips existing content hashes without overwriting them.
+
+
+## Step 26 — Backup checksum integrity
+
+New knowledge backup exports include a SHA-256 checksum calculated over the serialized records. Before restore preview, VEER recalculates and compares the checksum; a mismatch cancels restore. Older version-1 backups without a checksum remain accepted for compatibility. The checksum detects accidental corruption and changes to the file contents, but is not a digital signature and does not prove authenticity.
