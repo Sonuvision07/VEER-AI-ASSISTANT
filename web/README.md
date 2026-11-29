@@ -41,3 +41,8 @@ In the Connections & Plugins panel, enter the server-side `VEER_CLOUD_API_TOKEN`
 The chat composer has a separate **Learn** toggle. To collect search material, the user must turn on both **Web** and **Learn** for that request. The server owner must also set `VEER_AUTO_LEARN=true`; it is disabled by default. Persistent storage additionally requires `DATABASE_URL` (or `POSTGRES_URL`).
 
 When all three conditions are met, VEER saves at most three eligible DuckDuckGo result snippets from that request. Items are deduplicated by SHA-256 and remain `unverified`; this feature never approves or verifies content. Short snippets and non-HTTP(S) URLs are skipped. Database save failures do not block the chat response. The Knowledge Manager remains the place to review, reject, or mark items as human-reviewed. Do not enable this on a public shared instance unless users understand that opted-in search snippets are stored in its database.
+
+
+## Step 18: Knowledge quality review
+
+The Knowledge Manager includes a protected `GET /api/knowledge/quality` report. It flags possible conflicts when two records have the same normalized title but different content, and lists records older than 180 days as stale-review candidates. The report is a review aid only: same-title differences do not prove factual contradiction, and old records are not automatically wrong. No records are edited, deleted, verified, or rejected by this report. Access requires the VEER cloud bearer token; database configuration is required.
