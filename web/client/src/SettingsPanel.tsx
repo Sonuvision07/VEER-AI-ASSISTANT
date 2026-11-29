@@ -1,7 +1,7 @@
 import{useEffect,useState}from"react";
 type Props={knowledgeToken:string;useKnowledgeBrain:boolean;onKnowledgeTokenChange:(value:string)=>void;onUseKnowledgeBrainChange:(value:boolean)=>void;language:string;rate:number;voiceName:string;responseStyle:string;responseLength:string;responseLanguage:string;beginnerMode:boolean;onResponseStyleChange:(value:string)=>void;onResponseLengthChange:(value:string)=>void;onResponseLanguageChange:(value:string)=>void;onBeginnerModeChange:(value:boolean)=>void;onVoiceNameChange:(value:string)=>void;onLanguageChange:(value:string)=>void;onRateChange:(value:number)=>void};
 
-type KnowledgeItem={id:string;topic:string;summary:string;sources?:Array<{title:string;url:string;snippet?:string}>;review_status?:string;last_verified_at?:string|null;stale:boolean};
+type KnowledgeItem={id:string;topic:string;summary:string;sources?:Array<{title:string;url:string;snippet?:string}>;review_status?:string;last_verified_at?:string|null;review_after?:string;stale:boolean};
 export default function SettingsPanel({knowledgeToken,useKnowledgeBrain,onKnowledgeTokenChange,onUseKnowledgeBrainChange,language,rate,voiceName,responseStyle,responseLength,responseLanguage,beginnerMode,onResponseStyleChange,onResponseLengthChange,onResponseLanguageChange,onBeginnerModeChange,onVoiceNameChange,onLanguageChange,onRateChange}:Props){
  const[open,setOpen]=useState(false),[voices,setVoices]=useState<SpeechSynthesisVoice[]>([]),[knowledge,setKnowledge]=useState<KnowledgeItem[]>([]),[knowledgeBusy,setKnowledgeBusy]=useState(false),[knowledgeError,setKnowledgeError]=useState(""),[knowledgeLoaded,setKnowledgeLoaded]=useState(false);
  useEffect(()=>{const synth=window.speechSynthesis;if(!synth)return;const refresh=()=>setVoices(synth.getVoices());refresh();synth.addEventListener("voiceschanged",refresh);return()=>synth.removeEventListener("voiceschanged",refresh)},[]);
@@ -21,7 +21,7 @@ export default function SettingsPanel({knowledgeToken,useKnowledgeBrain,onKnowle
   setKnowledgeBusy(true);setKnowledgeError("");
   try{const response=await fetch("/api/knowledge/review",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+knowledgeToken},body:JSON.stringify({knowledge_id:item.id,review_status:status})});
    const data=await response.json();if(!response.ok||!data.ok)throw new Error(data.error||"Could not update review status");
-   setKnowledge(old=>old.map(row=>row.id===item.id?{...row,review_status:status,last_verified_at:data.knowledge.last_verified_at}:row));
+   setKnowledge(old=>old.map(row=>row.id===item.id?{...row,review_status:status,last_verified_at:data.knowledge.last_verified_at,review_after:data.knowledge.review_after,stale:status==="verified"?false:row.stale}:row));
   }catch(error){setKnowledgeError(error instanceof Error?error.message:"Review update failed")}
   finally{setKnowledgeBusy(false)}
  }
