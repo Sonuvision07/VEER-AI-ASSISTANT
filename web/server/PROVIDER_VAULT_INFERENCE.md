@@ -240,3 +240,11 @@ No conversation is stored when learning is omitted/false, the answer is too shor
 - The normal edit API resets restored content to unverified, so restored facts must be reviewed again before they can enter verified knowledge retrieval. Verified-item confirmation and optimistic concurrency checks still apply.
 - Fixed a duplicate restore handler in the review panel; only the safe PATCH-based restore path remains.
 - Migration 014 must be applied. Build, tests, CI and deployment remain unverified.
+
+
+
+## Phase 11 — Step 31: knowledge edit policy regression tests
+
+- Extracted the PATCH edit/status decision into a shared pure helper used by the authenticated knowledge endpoint.
+- Added regression tests proving edits from verified, unverified, and rejected states always produce `unverified`; attempts to combine edits with a status change are rejected; status-only transitions remain allow-listed.
+- Tests are authored but not executed in this environment. Build/CI/deployment remain unverified.
