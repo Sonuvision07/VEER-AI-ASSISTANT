@@ -132,3 +132,16 @@ Still outstanding:
 - Add two-owner Postgres integration tests for every owner-scoped query and write.
 - Run server build and test suite in CI or a verified local environment.
 - Apply and verify migrations 001 and 002 before enabling owner Knowledge writes.
+
+
+## Step 16 migration compatibility fix (2026-11-29)
+
+A migration/application mismatch was found before applying migration 002: the migration removed the global `content_hash` unique constraint, while the legacy administrator save function still used `ON CONFLICT (content_hash)`. That conflict target would no longer be backed by a matching unique constraint/index after migration 002.
+
+Fixed before any live migration:
+- Migration 002 now creates a partial unique index for legacy NULL-owner records: `veer_knowledge_legacy_content_hash_uidx` on `content_hash` where `owner_id IS NULL`.
+- It also retains the owner partial unique index: `veer_knowledge_owner_content_hash_uidx` on `(owner_id, content_hash)` where `owner_id IS NOT NULL`.
+- The legacy admin upsert now uses the matching predicate `ON CONFLICT (content_hash) WHERE owner_id IS NULL`, so admin records remain deduplicated without blocking identical content in different owner namespaces.
+- Added a static regression test that checks the SQL conflict predicate matches both partial indexes.
+
+This is a source/migration consistency fix only. Migration 002 has not been applied to a live database, and no PostgreSQL execution or two-owner integration test is claimed.
