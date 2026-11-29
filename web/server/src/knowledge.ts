@@ -299,7 +299,7 @@ export async function getKnowledgeQualityReport() {
       AND a.content_hash <> b.content_hash
     WHERE length(regexp_replace(a.title, '[^a-zA-Z0-9]+', '', 'g')) >= 8
     ORDER BY GREATEST(a.created_at, b.created_at) DESC LIMIT 20`;
-  const staleItems = await sql`SELECT id,title,source_url,source_name,verification_status,created_at
+  const staleItems = await sql`SELECT id,title,content,source_url,source_name,verification_status,created_at,last_checked_at,next_check_at,refresh_attempts
     FROM veer_knowledge_items
     WHERE created_at < NOW() - INTERVAL '180 days'
     ORDER BY created_at ASC LIMIT 30`;
