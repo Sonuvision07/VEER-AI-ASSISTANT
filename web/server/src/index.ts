@@ -52,7 +52,7 @@ const server = createServer(async (req, res) => {
         const items = await searchKnowledge(term, { includeUnverified, limit: Number(url.searchParams.get("limit") || 8) });
         json(res, 200, { items }); return;
       }
-      if (!/^application\\/json(?:\\s*;|$)/i.test(req.headers["content-type"] || "")) { json(res, 415, { error: "Content-Type must be application/json." }); return; }
+      if (!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] || "")) { json(res, 415, { error: "Content-Type must be application/json." }); return; }
       const input = await body(req);
       const item = await saveKnowledge({ title: input.title || "", content: input.content || "", sourceType: input.sourceType, sourceRef: input.sourceRef, tags: input.tags, status: input.status });
       json(res, 201, { item }); return;
