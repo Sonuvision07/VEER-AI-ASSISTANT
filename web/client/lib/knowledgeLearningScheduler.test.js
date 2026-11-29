@@ -261,8 +261,16 @@ test("old cycle cleanup cannot delete a replacement owner lease", async () => {
     if (/UPDATE veer_knowledge_review_leases/.test(statement)) {
       return [{ lease_token: activeToken }];
     }
+    if (/SELECT lease_token\s+FROM veer_knowledge_review_leases/.test(statement)) {
+      return [{ lease_token: activeToken }];
+    }
+    if (/UPDATE veer_knowledge\s+SET/.test(statement)) {
+      // A replacement cycle takes over after the old cycle confirms ownership,
+      // but before its finally block attempts token-scoped cleanup.
+      activeToken = "replacement-cycle-token";
+      return [];
+    }
     if (/DELETE FROM veer_knowledge_review_leases/.test(statement)) {
-      // Simulate expiry + takeover by another cycle before the old finally runs.
       if (values[1] === activeToken) activeToken = null;
       return [];
     }
@@ -270,10 +278,7 @@ test("old cycle cleanup cannot delete a replacement owner lease", async () => {
   };
   const result = await runKnowledgeLearningCycle({
     owner, sql, now, evaluateEvidence: async () => ({ verdict: "supported" }),
-    verify: async () => {
-      activeToken = "replacement-cycle-token";
-      return { verification_id: "saved-audit", verdict: "supported" };
-    },
+    verify: async () => ({ verification_id: "saved-audit", verdict: "supported" }),
   });
   const release = calls.find(call => /DELETE FROM veer_knowledge_review_leases/.test(call.statement));
   assert.ok(release);
@@ -281,7 +286,6 @@ test("old cycle cleanup cannot delete a replacement owner lease", async () => {
   assert.equal(activeToken, "replacement-cycle-token", "replacement lease must remain active");
   assert.equal(result.reviewed, 1);
 });
-
 
 test("does not advance a review date after verification loses its lease", async () => {
   const calls = [];
