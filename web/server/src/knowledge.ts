@@ -228,15 +228,29 @@ export async function getKnowledgeQualityReport() {
     HAVING COUNT(DISTINCT source_url) >= 2
     ORDER BY COUNT(DISTINCT source_url) DESC, COUNT(DISTINCT content_hash) DESC
     LIMIT 30`;
-  const reviewQueue = await sql`SELECT id,title,source_url,source_name,verification_status,created_at,
+  const reviewQueue = await sql`SELECT item.id,item.title,item.source_url,item.source_name,item.verification_status,item.created_at,
+      (SELECT COUNT(DISTINCT related.source_url)::int FROM veer_knowledge_items related
+        WHERE lower(regexp_replace(related.title, '[^a-zA-Z0-9]+', '', 'g')) =
+          lower(regexp_replace(item.title, '[^a-zA-Z0-9]+', '', 'g'))) AS distinct_source_count,
       CASE
-        WHEN created_at < NOW() - INTERVAL '180 days' THEN 'high'
-        WHEN verification_status = 'unverified' THEN 'normal'
+        WHEN item.verification_status = 'unverified' AND item.created_at < NOW() - INTERVAL '180 days' THEN 'high'
+        WHEN item.verification_status = 'unverified' AND
+          (SELECT COUNT(DISTINCT related.source_url) FROM veer_knowledge_items related
+            WHERE lower(regexp_replace(related.title, '[^a-zA-Z0-9]+', '', 'g')) =
+              lower(regexp_replace(item.title, '[^a-zA-Z0-9]+', '', 'g'))) >= 3 THEN 'high'
+        WHEN item.created_at < NOW() - INTERVAL '180 days' THEN 'normal'
+        WHEN item.verification_status = 'unverified' THEN 'normal'
         ELSE 'low'
       END AS review_priority
-    FROM veer_knowledge_items
-    WHERE verification_status = 'unverified' OR created_at < NOW() - INTERVAL '180 days'
-    ORDER BY CASE WHEN created_at < NOW() - INTERVAL '180 days' THEN 0 ELSE 1 END, created_at ASC
+    FROM veer_knowledge_items item
+    WHERE item.verification_status = 'unverified' OR item.created_at < NOW() - INTERVAL '180 days'
+    ORDER BY CASE
+      WHEN item.verification_status = 'unverified' AND item.created_at < NOW() - INTERVAL '180 days' THEN 0
+      WHEN item.verification_status = 'unverified' AND
+        (SELECT COUNT(DISTINCT related.source_url) FROM veer_knowledge_items related
+          WHERE lower(regexp_replace(related.title, '[^a-zA-Z0-9]+', '', 'g')) =
+            lower(regexp_replace(item.title, '[^a-zA-Z0-9]+', '', 'g'))) >= 3 THEN 1
+      ELSE 2 END, item.created_at ASC
     LIMIT 40`;
   return {
     possibleConflicts, staleItems, sourceComparisons, reviewQueue,
