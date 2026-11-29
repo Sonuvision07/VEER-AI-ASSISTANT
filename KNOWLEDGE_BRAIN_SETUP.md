@@ -55,3 +55,10 @@ If a check fails, confirm the variable name, environment scope (Preview/Producti
 - Use HTTPS for the deployed application.
 - Use a unique, high-entropy cloud token and rotate it if exposed.
 - Free provider quotas and database plans can change; check each provider's current terms and usage limits.
+
+
+## 6. Test live AI provider connectivity
+
+In **VEER Settings**, use **Test live AI provider** after entering the cloud token. This sends a small real request from the server to the configured provider chain (Gemini, then Groq, then OpenRouter according to the configured order). The result reports which provider responded and whether fallback was used; it does not return API keys.
+
+This is a live provider request, so it may consume provider quota and can incur usage charges depending on the provider, model, and account. A successful connectivity check confirms that a provider responded at test time; it does not guarantee future availability, answer quality, or unlimited free usage.
