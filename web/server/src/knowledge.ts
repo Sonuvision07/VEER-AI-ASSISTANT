@@ -188,14 +188,14 @@ export function shouldSearchWeb(prompt: string, requested = false): boolean {
 }
 
 export function buildRetrievedContext(
-  saved: Array<{ title?: string; content?: string; source_url?: string; source_name?: string; verification_status?: string }>,
+  saved: Array<{ title?: string; content?: string; source_url?: string; source_name?: string; verification_status?: string; relevance_score?: number; relevance_label?: string }>,
   web: WebSearchResult[]
 ): string {
   const blocks: string[] = [];
   if (saved.length) {
-    blocks.push("SAVED VEER KNOWLEDGE (human review status is shown per item; human review is not a guarantee of correctness):");
+    blocks.push("SAVED VEER KNOWLEDGE (ordered by query relevance, freshness and human-review status; these are retrieval signals, not a truth score):");
     for (const item of saved.slice(0, 5)) {
-      blocks.push("- " + (item.title || "Untitled") + " [" + (item.verification_status || "unverified") + "]\n  " +
+      blocks.push("- " + (item.title || "Untitled") + " [" + (item.verification_status || "unverified") + "] [" + (item.relevance_label || "retrieved") + "]\n  " +
         (item.content || "").slice(0, 1200) + "\n  Source: " + (item.source_url || "unknown"));
     }
   }
