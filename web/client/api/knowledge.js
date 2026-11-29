@@ -38,9 +38,19 @@ export default async function handler(req, res) {
     if (req.method === "PATCH") {
       const status = parseKnowledgeStatus(body?.status);
       if (!status) return sendJson(res, 400, { ok: false, error: "Status must be unverified, verified, or rejected." });
+      const current = await sql`SELECT status FROM veer_knowledge WHERE id=${id}::bigint AND owner_id=${owner} LIMIT 1`;
+      if (!current.length) return sendJson(res, 404, { ok: false, error: "Knowledge item not found." });
+      if (current[0].status === "verified" && status !== "verified" && body?.confirmVerifiedChange !== true) {
+        return sendJson(res, 409, { ok: false, confirmationRequired: true, error: "This item is verified. Explicit confirmation is required to change its trusted status." });
+      }
       const rows = await sql`UPDATE veer_knowledge SET status=${status}, updated_at=NOW() WHERE id=${id}::bigint AND owner_id=${owner} RETURNING id::text, title, status, updated_at`;
       if (!rows.length) return sendJson(res, 404, { ok: false, error: "Knowledge item not found." });
       return sendJson(res, 200, { ok: true, item: rows[0] });
+    }
+    const current = await sql`SELECT status FROM veer_knowledge WHERE id=${id}::bigint AND owner_id=${owner} LIMIT 1`;
+    if (!current.length) return sendJson(res, 404, { ok: false, error: "Knowledge item not found." });
+    if (current[0].status === "verified" && body?.confirmVerifiedChange !== true) {
+      return sendJson(res, 409, { ok: false, confirmationRequired: true, error: "This item is verified. Explicit confirmation is required before deletion." });
     }
     const rows = await sql`DELETE FROM veer_knowledge WHERE id=${id}::bigint AND owner_id=${owner} RETURNING id::text`;
     if (!rows.length) return sendJson(res, 404, { ok: false, error: "Knowledge item not found." });
