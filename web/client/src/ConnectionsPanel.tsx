@@ -42,6 +42,8 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
   const [knowledgeFilter,setKnowledgeFilter] = useState<"all"|"unverified"|"verified"|"rejected">("unverified");
   const [knowledgeQuery,setKnowledgeQuery] = useState("");
   const [qualityReport,setQualityReport] = useState<QualityReport | null>(null);
+  const [contradictions,setContradictions] = useState<PotentialContradiction[]>([]);
+  const [contradictionPolicy,setContradictionPolicy] = useState("");
 
   useEffect(() => {
     let live = true;
