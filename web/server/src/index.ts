@@ -3,7 +3,7 @@ import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
 import { configuredProvidersWithVault, selectedProvider, streamCompatibleProvider, streamGeminiProvider, providerFallbackOrder, isRetryableProviderError, runWithProviderTimeout, providerCircuitStatus, acquirePersistentProviderAttempt, recordPersistentProviderSuccess, recordPersistentProviderFailure, persistentProviderHealth } from "./providers.js";
 import { listExternalConnections, connectionReadiness } from "./connectionEngine.js";
-import { authorizeKnowledgeRequest, saveKnowledge, searchKnowledge, buildConversationKnowledgeCandidate, buildVerifiedKnowledgeContext, createKnowledgeCitationStreamFilter } from "./knowledge.js";
+import { authorizeKnowledgeRequest, saveKnowledge, searchKnowledge, findKnowledgeReviewCandidates, buildConversationKnowledgeCandidate, buildVerifiedKnowledgeContext, createKnowledgeCitationStreamFilter } from "./knowledge.js";
 import { searchLiveWeb, buildLiveWebContext, fitLiveWebResults, shouldSearchLiveWeb, createWebCitationStreamFilter } from "./webSearch.js";
 
 const port = Number(process.env.PORT || 8787);
@@ -35,7 +35,7 @@ const server = createServer(async (req, res) => {
   res.setHeader("Access-Control-Allow-Origin", origin);
   res.setHeader("Vary", "Origin");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
   if (req.method === "OPTIONS") { res.writeHead(204); res.end(); return; }
   if (req.method === "GET" && url.pathname === "/api/connections") { json(res, 200, { connections: listExternalConnections(), note: "Metadata only; connect flows are not activated." }); return; }
   if (req.method === "GET" && url.pathname.startsWith("/api/connections/")) { const readiness = connectionReadiness(url.pathname.slice("/api/connections/".length)); if (!readiness) { json(res, 404, { error: "Unknown connection." }); return; } json(res, 200, readiness); return; }
@@ -43,6 +43,21 @@ const server = createServer(async (req, res) => {
     const providers = await configuredProvidersWithVault();
     const active = selectedProvider(providers);
     json(res, 200, { ok: true, model: active?.model || model, aiConfigured: providers.length > 0, activeProvider: active?.id || null, configuredProviders: providers.map(p => p.id), providerHealth: await Promise.all(providers.map(p => persistentProviderHealth(p.id))) }); return;
+  }
+  if (url.pathname === "/api/knowledge/review-candidates" && req.method === "POST") {
+    if (!authorizeKnowledgeRequest(req.headers.authorization)) { json(res, 401, { error: "Knowledge API authorization required." }); return; }
+    if (!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] || "")) { json(res, 415, { error: "Content-Type must be application/json." }); return; }
+    try {
+      const input = await body(req);
+      const title = typeof input.title === "string" ? input.title.trim().slice(0, 240) : "";
+      const content = typeof input.content === "string" ? input.content.trim().slice(0, 12000) : "";
+      if (title.length < 2 || content.length < 12) { json(res, 400, { error: "A title and at least 12 characters of content are required." }); return; }
+      const existing = await searchKnowledge(title, { includeUnverified: false, limit: 20 }) as Array<Record<string, unknown>>;
+      const candidates = findKnowledgeReviewCandidates({ title, content }, existing);
+      json(res, 200, { candidates, reviewRequired: candidates.length > 0, note: "Candidates are possible conflicts only; inspect them before making any knowledge decision." }); return;
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : "Knowledge review request failed." }); return;
+    }
   }
   if (url.pathname === "/api/knowledge" && (req.method === "GET" || req.method === "POST")) {
     if (!authorizeKnowledgeRequest(req.headers.authorization)) { json(res, 401, { error: "Knowledge API authorization required." }); return; }
