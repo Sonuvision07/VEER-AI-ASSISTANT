@@ -41,28 +41,47 @@ const server = createServer(async (req, res) => {
   if (req.method === "POST" && url.pathname === "/api/auth/login") {
     const loginNow = Date.now();
     const loginIp = req.socket.remoteAddress || "unknown";
-    const loginBucket = rate.get("login:" + loginIp) || { start: loginNow, count: 0 };
+    if (rate.size > 1000) {
+      for (const [key, value] of rate) {
+        if (loginNow - value.start > 15 * 60 * 1000) rate.delete(key);
+      }
+    }
+    const loginKey = "login:" + loginIp;
+    if (!rate.has(loginKey) && rate.size >= 5000) {
+      json(res, 503, { error: "Login is temporarily unavailable. Try again later." }); return;
+    }
+    const loginBucket = rate.get(loginKey) || { start: loginNow, count: 0 };
     if (loginNow - loginBucket.start > 15 * 60 * 1000) { loginBucket.start = loginNow; loginBucket.count = 0; }
-    loginBucket.count++; rate.set("login:" + loginIp, loginBucket);
+    loginBucket.count++; rate.set(loginKey, loginBucket);
     if (loginBucket.count > 8) { json(res, 429, { error: "Too many login attempts. Try again later." }); return; }
     if (!isAllowedOrigin(req.headers.origin, origin)) { json(res, 403, { error: "Request origin is not allowed." }); return; }
     const verifier = process.env.VEER_OWNER_PASSWORD_HASH || "";
     if (!verifier || !(process.env.DATABASE_URL || process.env.POSTGRES_URL)) {
       json(res, 503, { error: "Owner authentication is not configured on this server." }); return;
     }
+    let input: Awaited<ReturnType<typeof body>>;
     try {
-      const input = await body(req);
-      const password = (input as unknown as { password?: unknown }).password;
-      const valid = typeof password === "string" && await verifyPassword(password, verifier);
-      if (!valid) { json(res, 401, { error: "Invalid login credentials." }); return; }
+      input = await body(req);
+    } catch {
+      json(res, 400, { error: "Invalid JSON login request." }); return;
+    }
+    const password = (input as unknown as { password?: unknown }).password;
+    let valid = false;
+    try {
+      valid = typeof password === "string" && await verifyPassword(password, verifier);
+    } catch {
+      json(res, 503, { error: "Owner authentication is temporarily unavailable." }); return;
+    }
+    if (!valid) { json(res, 401, { error: "Invalid login credentials." }); return; }
+    try {
       const token = createSessionToken();
       const expiresAt = sessionExpiry();
       await storeOwnerSession(token, expiresAt);
       const secure = new URL(origin).protocol === "https:";
       res.setHeader("Set-Cookie", sessionCookie(token, secure, OWNER_SESSION_MAX_AGE_SECONDS));
       json(res, 200, { authenticated: true, expiresAt: expiresAt.toISOString() }); return;
-    } catch (error) {
-      json(res, 400, { error: error instanceof Error ? error.message : "Login failed." }); return;
+    } catch {
+      json(res, 503, { error: "Session storage is temporarily unavailable." }); return;
     }
   }
   if (req.method === "GET" && url.pathname === "/api/auth/session") {
