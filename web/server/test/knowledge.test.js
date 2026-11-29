@@ -1,6 +1,7 @@
 import test from "node:test";
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability } from "../dist/knowledge.js";
+import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, validateKnowledgeBackupItem, normalizeKnowledgeContent, knowledgeContentHash, previewKnowledgeBackupItems } from "../dist/knowledge.js";
 
 test("knowledge saving rejects unsafe source protocols before database access", async () => {
   await assert.rejects(
@@ -143,4 +144,156 @@ test("knowledge reliability score exposes transparent metadata factors and bound
   }, now);
   assert.ok(limited.score >= 0 && limited.score <= 100);
   assert.equal(limited.label, "limited signals");
+});
+
+
+test("contradiction detector flags polarity differences in overlapping claims", () => {
+  const result = detectPotentialContradiction(
+    "The system is safe for indoor use with normal ventilation.",
+    "The system is not safe for indoor use with normal ventilation."
+  );
+  assert.equal(result.flagged, true);
+  assert.ok(result.reasons.some(reason => reason.includes("polarity")));
+});
+
+test("contradiction detector flags differing numeric values in overlapping claims", () => {
+  const result = detectPotentialContradiction(
+    "The device supports maximum voltage 220 volts in standard mode.",
+    "The device supports maximum voltage 240 volts in standard mode."
+  );
+  assert.equal(result.flagged, true);
+  assert.ok(result.reasons.some(reason => reason.includes("numeric")));
+});
+
+test("contradiction detector avoids flagging unrelated text", () => {
+  const result = detectPotentialContradiction(
+    "The moon orbits the earth once each month.",
+    "Bananas contain potassium and dietary fiber."
+  );
+  assert.equal(result.flagged, false);
+});
+
+
+test("knowledge refresh schedules next review within bounded day range", () => {
+  const now = Date.parse("2026-11-29T00:00:00Z");
+  assert.equal(nextKnowledgeCheckDate(now).toISOString(), "2026-12-29T00:00:00.000Z");
+  assert.equal(nextKnowledgeCheckDate(now, 0).toISOString(), "2026-11-30T00:00:00.000Z");
+  assert.equal(nextKnowledgeCheckDate(now, 999).toISOString(), "2027-11-29T00:00:00.000Z");
+});
+
+test("source diversity counts distinct HTTP(S) hostnames, not URL paths", () => {
+  assert.equal(normalizeSourceDomain("https://www.example.com/a"), "example.com");
+  assert.equal(normalizeSourceDomain("https://example.com/b"), "example.com");
+  assert.equal(normalizeSourceDomain("https://news.example.org/story"), "news.example.org");
+  assert.equal(normalizeSourceDomain("javascript:alert(1)"), "");
+  assert.equal(countDistinctSourceDomains(["https://www.example.com/a", "https://example.com/b", "https://news.example.org/story"]), 2);
+});
+
+
+test("knowledge update detection requires same normalized title, different content and a newer candidate", () => {
+  const previous = { title:"Power supply voltage", content_hash:"old", created_at:"2026-01-01T00:00:00Z" };
+  assert.equal(isPotentialKnowledgeUpdate(previous, { title:"Power-supply voltage", content_hash:"new", created_at:"2026-02-01T00:00:00Z" }), true);
+  assert.equal(isPotentialKnowledgeUpdate(previous, { title:"Power supply voltage", content_hash:"old", created_at:"2026-02-01T00:00:00Z" }), false);
+  assert.equal(isPotentialKnowledgeUpdate(previous, { title:"Different topic entirely", content_hash:"new", created_at:"2026-02-01T00:00:00Z" }), false);
+  assert.equal(isPotentialKnowledgeUpdate(previous, { title:"Power supply voltage", content_hash:"new", created_at:"2025-12-01T00:00:00Z" }), false);
+});
+
+test("background refresh retry delay uses capped exponential backoff", () => {
+  assert.equal(refreshRetryDelayMinutes(1), 15);
+  assert.equal(refreshRetryDelayMinutes(2), 30);
+  assert.equal(refreshRetryDelayMinutes(8), 1440);
+  assert.equal(refreshRetryDelayMinutes(99), 1440);
+});
+
+
+test("duplicate detector normalizes punctuation and URL differences", () => {
+  assert.equal(normalizeKnowledgeContent("Hello, WORLD! https://example.com/page"), "hello world");
+  assert.equal(knowledgeContentSimilarity("The quick brown fox jumps over the lazy dog and runs quickly.", "The quick brown fox jumps over the lazy dog and runs quickly!"), 1);
+});
+
+test("duplicate detector flags near-identical text but not unrelated records", () => {
+  const items = [
+    {id:"a",title:"Guide A",content:"The electrical maintenance procedure requires checking motor insulation resistance before reconnecting power supply to the machine.",source_url:"https://a.example/a",source_name:"A",verification_status:"unverified",created_at:"2026-11-01"},
+    {id:"b",title:"Guide B",content:"The electrical maintenance procedure requires checking motor insulation resistance before reconnecting power supply to the equipment.",source_url:"https://b.example/b",source_name:"B",verification_status:"unverified",created_at:"2026-11-02"},
+    {id:"c",title:"Other",content:"Bananas are tropical fruits with potassium and fiber for a balanced diet.",source_url:"https://c.example",source_name:"C",verification_status:"unverified",created_at:"2026-11-03"}
+  ];
+  const candidates = findKnowledgeDuplicateCandidates(items, 0.8);
+  assert.equal(candidates.length, 1);
+  assert.equal(candidates[0].first.id, "a");
+  assert.equal(candidates[0].second.id, "b");
+  assert.equal(candidates[0].exact, false);
+});
+
+test("duplicate detector never deletes or mutates input records", () => {
+  const items = [{id:"a",title:"One",content:"Repeated useful source text repeated useful source text with enough tokens for detection.",source_url:"https://a.example",source_name:"A",verification_status:"unverified",created_at:"2026-11-01"}];
+  const before = JSON.stringify(items);
+  findKnowledgeDuplicateCandidates(items);
+  assert.equal(JSON.stringify(items), before);
+});
+
+
+test("knowledge source monitoring retry delay uses bounded exponential backoff", () => {
+  assert.equal(refreshRetryDelayMinutes(1), 15);
+  assert.equal(refreshRetryDelayMinutes(2), 30);
+  assert.equal(refreshRetryDelayMinutes(4), 120);
+  assert.equal(refreshRetryDelayMinutes(99), 1440);
+  assert.equal(refreshRetryDelayMinutes(0), 15);
+});
+
+
+test("knowledge ranking prioritizes query relevance, verified review and freshness", () => {
+  const now = Date.parse("2026-11-29T00:00:00Z");
+  const items = [
+    {id:"old",title:"Electrical maintenance",content:"Motor maintenance and electrical inspection procedures.",verification_status:"verified",created_at:"2024-01-01"},
+    {id:"fresh",title:"Electrical motor maintenance guide",content:"Electrical motor maintenance and inspection procedure with current steps.",verification_status:"unverified",created_at:"2026-11-20"},
+    {id:"unrelated",title:"Garden planting guide",content:"How to grow tomatoes and herbs in a garden.",verification_status:"verified",created_at:"2026-11-25"},
+    {id:"rejected",title:"Electrical motor maintenance",content:"Electrical motor maintenance guide.",verification_status:"rejected",created_at:"2026-11-28"}
+  ];
+  const ranked = rankKnowledgeItems(items,"electrical motor maintenance",now);
+  assert.equal(ranked.some(item=>item.id==="rejected"),false);
+  assert.equal(ranked[0].id,"fresh");
+  assert.ok(ranked.find(item=>item.id==="old").relevance_score >= 0);
+  assert.ok(ranked[0].relevance_score > ranked.find(item=>item.id==="unrelated").relevance_score);
+});
+
+
+test("knowledge backup validator accepts valid records and rejects unsafe or malformed records", () => {
+  const valid = { title:"A useful source", content:"This is a sufficiently long source record for safe backup and restoration.", source_url:"https://example.com/article", source_name:"Example", verification_status:"verified", created_at:"2026-11-01T10:00:00.000Z" };
+  assert.equal(validateKnowledgeBackupItem(valid), true);
+  assert.equal(validateKnowledgeBackupItem({...valid, source_url:"javascript:alert(1)"}), false);
+  assert.equal(validateKnowledgeBackupItem({...valid, verification_status:"approved"}), false);
+  assert.equal(validateKnowledgeBackupItem({...valid, created_at:"not-a-date"}), false);
+  assert.equal(validateKnowledgeBackupItem({...valid, content:"short"}), false);
+});
+
+test("knowledge content normalization removes URLs and collapses whitespace", () => {
+  assert.equal(normalizeKnowledgeContent("A useful SOURCE https://example.com/path\\nwith   spaces!"), "a useful source with spaces");
+});
+
+
+test("backup restore uses the exact canonical content hash used by normal knowledge saves", () => {
+  const title = "Example title";
+  const content = "A sufficiently long source excerpt.";
+  const url = "https://example.com/article";
+  const expected = createHash("sha256").update([title, content, new URL(url).toString()].join("\n")).digest("hex");
+  const actual = knowledgeContentHash(title, content, url);
+  assert.equal(actual, expected);
+  assert.equal(actual, knowledgeContentHash("Example title", "A sufficiently long source excerpt.", "https://example.com/article"));
+  assert.notEqual(actual, knowledgeContentHash("Example title", "A sufficiently long source excerpt.", "https://example.com/other"));
+});
+
+
+test("restore preview reports valid and invalid records without database mutation", () => {
+  const good = { title:"A useful source", content:"This is a sufficiently long source record for safe backup and restoration.", source_url:"https://example.com/article", source_name:"Example", verification_status:"verified", created_at:"2026-11-01T10:00:00.000Z" };
+  const preview = previewKnowledgeBackupItems([good, {...good, source_url:"javascript:alert(1)"}, {...good, verification_status:"unknown"}]);
+  assert.equal(preview.received, 3);
+  assert.equal(preview.valid, 1);
+  assert.equal(preview.invalid, 2);
+  assert.equal(preview.statuses.verified, 1);
+  assert.deepEqual(preview.invalidSamples, [1,2]);
+});
+
+test("restore content hash matches normal knowledge save hash", () => {
+  const title=" Example title ", content="  This is enough source content to make a valid record.  ", url="https://example.com/path";
+  assert.equal(knowledgeContentHash(title,content,url), knowledgeContentHash(title.trim(),content.trim(),new URL(url).toString()));
 });
