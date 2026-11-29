@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge } from "../dist/knowledge.js";
+import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates } from "../dist/knowledge.js";
 
 test("knowledge saving rejects unsafe source protocols before database access", async () => {
   await assert.rejects(
@@ -67,4 +67,27 @@ test("knowledge management rejects invalid status before database access", async
 
 test("knowledge management rejects one-character search before database access", async () => {
   await assert.rejects(() => manageKnowledge({ query: "x", status: "all" }), /at least 2 characters/);
+});
+
+
+test("automatic learning requires both user opt-in and server opt-in", () => {
+  const results = [
+    { title: "Good source", url: "https://example.com/good", snippet: "A sufficiently detailed source snippet with more than forty characters.", source: "DuckDuckGo" },
+    { title: "Short", url: "https://example.com/short", snippet: "Too short.", source: "DuckDuckGo" },
+    { title: "Unsafe URL", url: "javascript:alert(1)", snippet: "A sufficiently detailed source snippet with more than forty characters.", source: "DuckDuckGo" }
+  ];
+  assert.equal(autoLearnCandidates(results, false, true).length, 0);
+  assert.equal(autoLearnCandidates(results, true, false).length, 0);
+  const chosen = autoLearnCandidates(results, true, true);
+  assert.equal(chosen.length, 1);
+  assert.equal(chosen[0].title, "Good source");
+});
+
+test("automatic learning is capped at three source snippets", () => {
+  const results = Array.from({ length: 8 }, (_, i) => ({
+    title: "Source " + i, url: "https://example.com/" + i,
+    snippet: "This is a sufficiently detailed source snippet with more than forty characters " + i,
+    source: "DuckDuckGo" as const
+  }));
+  assert.equal(autoLearnCandidates(results, true, true).length, 3);
 });
