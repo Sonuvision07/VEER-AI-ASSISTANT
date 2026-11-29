@@ -7,7 +7,7 @@ import { getSearchProviderConfig } from "../../lib/searchProvider.js";
 
 function authorized(req) {
   const expected = process.env.CRON_SECRET;
-  const supplied = /^Bearer ([\\x21-\\x7e]{1,4096})$/.exec(req.headers?.authorization || "")?.[1];
+  const supplied = /^Bearer ([\x21-\x7e]{1,4096})$/.exec(req.headers?.authorization || "")?.[1];
   if (!expected || expected.length < 24 || !supplied) return false;
   const a = Buffer.from(expected, "utf8"), b = Buffer.from(supplied, "utf8");
   return a.length === b.length && timingSafeEqual(a, b);
