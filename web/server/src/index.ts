@@ -98,6 +98,25 @@ const server = createServer(async (req, res) => {
       json(res, 503, { error: error instanceof Error ? error.message : "Knowledge update scan failed." }); return;
     }
   }
+  if (req.method === "GET" && url.pathname === "/api/knowledge/backup") {
+    if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
+    try {
+      const offset = Number(url.searchParams.get("offset") || 0);
+      const limit = Number(url.searchParams.get("limit") || 500);
+      if (!Number.isInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > 500) { json(res, 400, { error: "offset must be a non-negative integer and limit must be between 1 and 500." }); return; }
+      const page = await getKnowledgeBackupPage(offset, limit);
+      json(res, 200, page); return;
+    } catch (error) { json(res, 503, { error: error instanceof Error ? error.message : "Knowledge backup failed." }); return; }
+  }
+  if (req.method === "POST" && url.pathname === "/api/knowledge/restore") {
+    if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
+    try {
+      const input = await body(req) as any;
+      if (input.format !== "veer-knowledge-backup" || input.version !== 1 || !Array.isArray(input.items)) { json(res, 400, { error: "Unsupported backup format. Provide a VEER knowledge backup (version 1)." }); return; }
+      const result = await restoreKnowledgeBackupItems(input.items);
+      json(res, 200, result); return;
+    } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : "Knowledge restore failed." }); return; }
+  }
   if (req.method === "GET" && url.pathname === "/api/knowledge/duplicates") {
     if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
     try {
