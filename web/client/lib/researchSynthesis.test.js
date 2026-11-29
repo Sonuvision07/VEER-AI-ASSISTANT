@@ -195,3 +195,31 @@ test("provider connectivity probe reports generic failure when provider failures
   }), { status: 502, message: "All configured research AI providers failed connectivity checks" });
   assert.equal(calls, 2);
 });
+
+
+test("research synthesis reports rate limiting only when every provider is rate limited", async () => {
+  await assert.rejects(synthesizeResearch({ query: "q", sources: [source] }, {
+    env: { GEMINI_API_KEY: "gemini-secret", GROQ_API_KEY: "groq-secret" },
+    fetchImpl: async () => ({ ok: false, status: 429 }),
+  }), { status: 429, message: "All configured research AI providers are rate limited" });
+});
+
+test("research synthesis reports timeout only when every provider times out", async () => {
+  await assert.rejects(synthesizeResearch({ query: "q", sources: [source] }, {
+    env: { GEMINI_API_KEY: "gemini-secret", GROQ_API_KEY: "groq-secret" },
+    fetchImpl: async () => { const error = new Error("aborted"); error.name = "AbortError"; throw error; },
+  }), { status: 504, message: "All configured research AI providers timed out" });
+});
+
+test("research synthesis uses generic failure for mixed provider failure causes", async () => {
+  let calls = 0;
+  await assert.rejects(synthesizeResearch({ query: "q", sources: [source] }, {
+    env: { GEMINI_API_KEY: "gemini-secret", GROQ_API_KEY: "groq-secret" },
+    fetchImpl: async () => {
+      calls += 1;
+      if (calls === 1) return { ok: false, status: 429 };
+      return { ok: false, status: 401 };
+    },
+  }), { status: 502, message: "All configured research AI providers failed" });
+  assert.equal(calls, 2);
+});
