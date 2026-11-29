@@ -136,3 +136,27 @@ test("source fetch accepts plain text and XHTML media types", async () => {
     assert.equal(result.title, "Supported");
   }
 });
+
+
+test("source fetch rejects mixed public and private DNS answers", async () => {
+  let fetchCalled = false;
+  await assert.rejects(fetchResearchSource("https://mixed.example", {
+    lookupImpl: async () => [
+      { address: "93.184.216.34", family: 4 },
+      { address: "10.0.0.8", family: 4 },
+    ],
+    fetchImpl: async () => { fetchCalled = true; },
+  }), { status: 400, message: "Source resolves to a restricted address" });
+  assert.equal(fetchCalled, false);
+});
+
+test("source fetch rejects IPv6 loopback and IPv4-mapped IPv6 DNS answers", async () => {
+  for (const address of ["::1", "::ffff:127.0.0.1"]) {
+    let fetchCalled = false;
+    await assert.rejects(fetchResearchSource("https://ipv6.example", {
+      lookupImpl: async () => [{ address, family: 6 }],
+      fetchImpl: async () => { fetchCalled = true; },
+    }), { status: 400 });
+    assert.equal(fetchCalled, false);
+  }
+});
