@@ -20,6 +20,26 @@ export async function evaluateSavedKnowledgeEvidence({ claim, evidence }, {
   if (!Array.isArray(result?.citations) || result.citations.length === 0) {
     throw new KnowledgeLearningSchedulerError("Evidence evaluator returned no source citations", 502);
   }
+  const evidenceUrls = new Set((Array.isArray(evidence) ? evidence : [])
+    .map(source => {
+      try {
+        const url = new URL(source?.url);
+        return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password
+          ? url.href
+          : null;
+      } catch { return null; }
+    })
+    .filter(Boolean));
+  const hasGroundedCitation = result.citations.some(citation => {
+    try {
+      const url = new URL(citation?.url);
+      return ["http:", "https:"].includes(url.protocol) &&
+        !url.username && !url.password && evidenceUrls.has(url.href);
+    } catch { return false; }
+  });
+  if (!hasGroundedCitation) {
+    throw new KnowledgeLearningSchedulerError("Evidence evaluator citations do not match supplied sources", 502);
+  }
   const text = String(result.answer || "");
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
