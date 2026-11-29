@@ -26,3 +26,12 @@ The UI shows the score factors and labels it as a heuristic, not a truth score. 
 Knowledge Manager includes a protected contradiction scan. It compares saved records with matching normalized titles and flags only cautious text signals such as differing negation/polarity markers or numeric values in otherwise overlapping text. The UI displays both excerpts, source links, and reasons for review.
 
 These are heuristic flags, not semantic proof. Context, units, dates, populations, and source quality can explain differences. The scan never edits verification status or deletes records. Access requires the VEER cloud bearer token and configured database.
+
+
+## Step 20 — Knowledge freshness and manual recheck
+
+The knowledge table now tracks `last_checked_at`, `next_check_at`, and `refresh_attempts`. Existing databases receive these columns with safe `ADD COLUMN IF NOT EXISTS` migrations.
+
+In Connections → Knowledge Manager → Check knowledge quality, records older than 180 days show their saved date, last check, and next scheduled check. Use **Recheck sources** to run a fresh web search for that record's title. Up to three sufficiently long, different source snippets can be saved as new records; every new record remains `unverified`.
+
+The original record is never overwritten or auto-approved. A successful refresh schedules the next check 30 days later. Refresh is manual and requires a working web-search connection and configured database; no background scheduler is enabled in this step.
