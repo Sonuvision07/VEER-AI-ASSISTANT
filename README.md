@@ -108,3 +108,8 @@ Restore now rejects checksum metadata unless it declares SHA-256 and provides ex
 ## Step 28 — Checksum validation regression tests
 
 The browser restore flow now uses a shared checksum-metadata validator, with automated tests for valid SHA-256 digests, uppercase hexadecimal, wrong algorithms, missing or non-object metadata, invalid characters, and digest lengths other than 64 characters. This keeps the format gate independently testable and prevents accidental weakening during future restore changes. The checksum remains an integrity check, not proof of backup authenticity.
+
+
+## Step 28 — Case-insensitive checksum comparison
+
+Checksum metadata validation accepts hexadecimal digests in either letter case. Restore now compares the computed SHA-256 digest case-insensitively, so a valid uppercase digest is not incorrectly rejected. Unit tests cover lowercase and uppercase matches, mismatches, invalid algorithms, malformed lengths, and invalid metadata types.
