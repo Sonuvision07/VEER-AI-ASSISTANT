@@ -176,7 +176,7 @@ export async function updateKnowledgeReview(owner, knowledgeId, reviewStatus, { 
   if (typeof owner !== "string" || !owner.trim() || owner.length > 200) {
     throw new KnowledgeStoreError("Knowledge owner is invalid", 401);
   }
-  if (typeof knowledgeId !== "string" || !/^[0-9a-f-]{36}$/i.test(knowledgeId)) {
+  if (typeof knowledgeId !== "string" || !UUID_PATTERN.test(knowledgeId)) {
     throw new KnowledgeStoreError("Knowledge ID is invalid");
   }
   if (reviewStatus !== "verified" && reviewStatus !== "needs_review") {
