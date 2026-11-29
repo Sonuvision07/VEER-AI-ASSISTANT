@@ -19,6 +19,16 @@ export function configuredProviders(): ProviderConfig[] {
   });
 }
 
+export function decryptProviderCredential(encryptedHex: string, ivHex: string, authTagHex: string, encryptionSecret: string): string {
+  if (!/^[a-fA-F0-9]{64}$/.test(encryptionSecret)) throw new Error("Invalid credential encryption key.");
+  if (!/^(?:[a-fA-F0-9]{2})+$/.test(encryptedHex)) throw new Error("Invalid encrypted credential payload.");
+  if (!/^[a-fA-F0-9]{24}$/.test(ivHex)) throw new Error("Invalid credential IV.");
+  if (!/^[a-fA-F0-9]{32}$/.test(authTagHex)) throw new Error("Invalid credential authentication tag.");
+  const decipher = createDecipheriv("aes-256-gcm", Buffer.from(encryptionSecret, "hex"), Buffer.from(ivHex, "hex"));
+  decipher.setAuthTag(Buffer.from(authTagHex, "hex"));
+  return Buffer.concat([decipher.update(Buffer.from(encryptedHex, "hex")), decipher.final()]).toString("utf8");
+}
+
 export async function configuredProvidersWithVault(): Promise<ProviderConfig[]> {
   const available = configuredProviders();
   const databaseUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
@@ -32,9 +42,7 @@ export async function configuredProvidersWithVault(): Promise<ProviderConfig[]> 
     const saved = new Map<ProviderId,string>();
     for (const row of rows) {
       if (!["gemini","groq","openrouter","openai","xai"].includes(row.provider)) continue;
-      const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(row.iv, "hex"));
-      decipher.setAuthTag(Buffer.from(row.auth_tag, "hex"));
-      const plain = Buffer.concat([decipher.update(Buffer.from(row.encrypted_data, "hex")), decipher.final()]).toString("utf8");
+      const plain = decryptProviderCredential(row.encrypted_data, row.iv, row.auth_tag, encryptionSecret);
       if (plain) saved.set(row.provider as ProviderId, plain);
     }
     return definitions.flatMap(definition => {
