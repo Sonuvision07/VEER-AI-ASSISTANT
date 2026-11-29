@@ -56,3 +56,14 @@ The job runs daily at 03:00 UTC and can also be started manually from Actions. E
 ## Step 23 — Knowledge duplicate detection
 
 The Knowledge Manager can scan up to the 300 most recently saved records for exact normalized-content matches and high Jaccard token similarity (default threshold 0.90). Candidate pairs include both original source links and review statuses. The scan is read-only: it does not merge, delete, rewrite, or approve records. Similarity is a triage hint, not proof that two records are interchangeable; review source, date, context, and meaning before taking action. The endpoint requires the VEER cloud bearer token.
+
+## Step 23 — Automatic knowledge source monitoring
+
+A protected `POST /api/knowledge/monitor` endpoint claims up to five due records and rechecks their titles against web search. New source snippets are saved as unverified records; existing records are not overwritten or auto-approved. Failed checks receive bounded exponential retry scheduling.
+
+The Knowledge Manager also provides a manual **Run due source checks** action. For daily automation, the repository workflow `.github/workflows/knowledge-source-monitor.yml` runs at 03:17 UTC and can also be started manually from GitHub Actions. Configure these repository Actions secrets:
+
+- `VEER_CLOUD_API_URL`: the deployed VEER server base URL (for example, your HTTPS deployment origin; no trailing slash required).
+- `VEER_CLOUD_API_TOKEN`: the same bearer token configured as `VEER_CLOUD_API_TOKEN` on the server.
+
+The workflow does not contain API credentials. Monitoring requires the server deployment, database, web-search availability, and both GitHub secrets. Scheduled workflows can be delayed by GitHub; use the manual run or Knowledge Manager button for an immediate check. Each run checks at most five due records.
