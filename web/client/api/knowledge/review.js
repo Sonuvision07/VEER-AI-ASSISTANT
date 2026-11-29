@@ -2,7 +2,7 @@ import { authenticate, CloudTaskError, sendJson, setCors } from "../../lib/cloud
 import { KnowledgeStoreError, updateKnowledgeReview } from "../../lib/knowledgeStore.js";
 
 const MAX_BODY_BYTES = 2 * 1024;
-const UUID = /^[0-9a-f-]{36}$/i;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function parseBody(req) {
   let body = req.body;
