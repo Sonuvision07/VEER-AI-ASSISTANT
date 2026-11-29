@@ -2,7 +2,8 @@ import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
 import { configuredProvidersWithVault, selectedProvider, streamCompatibleProvider, streamGeminiProvider, providerFallbackOrder, isRetryableProviderError, runWithProviderTimeout, providerCircuitStatus, acquirePersistentProviderAttempt, recordPersistentProviderSuccess, recordPersistentProviderFailure, persistentProviderHealth } from "./providers.js";
-import { listExternalConnections, connectionReadiness } from "./connectionEngine.js";\nimport { authorizeKnowledgeRequest, saveKnowledge, searchKnowledge } from "./knowledge.js";
+import { listExternalConnections, connectionReadiness } from "./connectionEngine.js";
+import { authorizeKnowledgeRequest, saveKnowledge, searchKnowledge } from "./knowledge.js";
 
 const port = Number(process.env.PORT || 8787);
 const origin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
@@ -24,7 +25,8 @@ async function body(req: IncomingMessage) {
   return JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
     prompt?: string; messages?: Array<{ role: string; content: string }>;
     attachments?: Array<{ mimeType: string; data: string }>;
-    preferences?: { style?: string; length?: string; language?: string; beginnerMode?: boolean };\n    title?: string; content?: string; sourceType?: string; sourceRef?: string; tags?: string[]; status?: "unverified"|"verified"|"rejected"; provider?: "gemini"|"groq"|"openrouter"|"openai"|"xai";
+    preferences?: { style?: string; length?: string; language?: string; beginnerMode?: boolean };
+    title?: string; content?: string; sourceType?: string; sourceRef?: string; tags?: string[]; status?: "unverified"|"verified"|"rejected"; provider?: "gemini"|"groq"|"openrouter"|"openai"|"xai";
   };
 }
 const server = createServer(async (req, res) => {
