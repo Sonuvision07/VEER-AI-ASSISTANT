@@ -195,6 +195,28 @@ export async function getKnowledgeSourceComparison() {
   });
 }
 
+export type KnowledgeReliabilityInput = { sourceCount: number; verificationStatus: string; createdAt: string | Date; contentLength: number };
+export function calculateKnowledgeReliability(input: KnowledgeReliabilityInput, now = Date.now()): { score: number; label: "stronger signals" | "mixed signals" | "limited signals"; factors: string[] } {
+  const sourceCount = Math.max(0, Math.floor(input.sourceCount || 0));
+  const timestamp = new Date(input.createdAt).getTime();
+  const ageDays = Number.isFinite(timestamp) ? Math.max(0, now - timestamp) / 86400000 : Infinity;
+  let score = 35;
+  const factors: string[] = [];
+  if (sourceCount >= 3) { score += 25; factors.push("3+ distinct source URLs for matching titles"); }
+  else if (sourceCount === 2) { score += 15; factors.push("2 distinct source URLs for matching titles"); }
+  else factors.push("Limited cross-source coverage");
+  if (input.verificationStatus === "verified") { score += 20; factors.push("Human-reviewed status"); }
+  else if (input.verificationStatus === "rejected") { score -= 30; factors.push("Rejected during human review"); }
+  else factors.push("Not yet human-reviewed");
+  if (input.contentLength >= 200) { score += 10; factors.push("More substantial saved source text"); }
+  else factors.push("Short source text");
+  if (ageDays <= 30) { score += 10; factors.push("Saved within 30 days"); }
+  else if (ageDays <= 180) { score += 5; factors.push("Saved within 180 days"); }
+  else { score -= 10; factors.push("Older than 180 days; re-check freshness"); }
+  score = Math.max(0, Math.min(100, score));
+  return { score, label: score >= 75 ? "stronger signals" : score >= 45 ? "mixed signals" : "limited signals", factors };
+}
+
 export async function getKnowledgeQualityReport() {
   const sql = await ensureKnowledgeTable();
   const possibleConflicts = await sql`SELECT a.id AS first_id, a.title AS first_title, a.content AS first_content,
@@ -252,8 +274,20 @@ export async function getKnowledgeQualityReport() {
             lower(regexp_replace(item.title, '[^a-zA-Z0-9]+', '', 'g'))) >= 3 THEN 1
       ELSE 2 END, item.created_at ASC
     LIMIT 40`;
+  const reliabilityRows = await sql`SELECT item.id,item.title,item.source_url,item.source_name,item.content,
+      item.verification_status,item.created_at,
+      (SELECT COUNT(DISTINCT related.source_url)::int FROM veer_knowledge_items related
+        WHERE lower(regexp_replace(related.title, '[^a-zA-Z0-9]+', '', 'g')) =
+          lower(regexp_replace(item.title, '[^a-zA-Z0-9]+', '', 'g'))) AS source_count
+    FROM veer_knowledge_items item ORDER BY item.created_at DESC LIMIT 40`;
+  const reliabilityItems = reliabilityRows.map((item: any) => ({
+    id: item.id, title: item.title, source_url: item.source_url, source_name: item.source_name,
+    verification_status: item.verification_status, created_at: item.created_at,
+    ...calculateKnowledgeReliability({ sourceCount: Number(item.source_count), verificationStatus: item.verification_status,
+      createdAt: item.created_at, contentLength: String(item.content || "").length })
+  }));
   return {
-    possibleConflicts, staleItems, sourceComparisons, reviewQueue,
+    possibleConflicts, staleItems, sourceComparisons, reviewQueue, reliabilityItems,
     policy: "Source counts and review priority are triage hints only. Multiple URLs do not prove independence or correctness; matching titles with different content are not necessarily contradictions. Stale means older than 180 days."
   };
 }
