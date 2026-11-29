@@ -124,7 +124,19 @@ export async function searchWeb(body, { env = process.env, fetchImpl = fetch, no
         response?.status === 429 ? 429 : 502,
       );
     }
-    const raw = await readBoundedResponse(response);
+    // The fetch deadline must also cover streamed response-body consumption.
+    let abortListener;
+    const abortPromise = new Promise((_, reject) => {
+      abortListener = () => reject(new ResearchSearchError("Web search provider timed out", 504));
+      if (controller.signal.aborted) abortListener();
+      else controller.signal.addEventListener("abort", abortListener, { once: true });
+    });
+    let raw;
+    try {
+      raw = await Promise.race([readBoundedResponse(response), abortPromise]);
+    } finally {
+      if (abortListener) controller.signal.removeEventListener("abort", abortListener);
+    }
     let payload;
     try { payload = JSON.parse(raw); } catch {
       throw new ResearchSearchError("Search provider returned invalid JSON", 502);
