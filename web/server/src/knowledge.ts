@@ -80,6 +80,7 @@ async function ensureKnowledgeTable() {
   )`;
   await sql`ALTER TABLE veer_knowledge_restore_audits ADD COLUMN IF NOT EXISTS item_batch_count INTEGER`;
   await sql`ALTER TABLE veer_knowledge_restore_audits ADD COLUMN IF NOT EXISTS link_batch_count INTEGER`;
+  await sql`ALTER TABLE veer_knowledge_restore_audits ADD COLUMN IF NOT EXISTS audit_digest TEXT`;
   return sql;
 }
 
@@ -796,15 +797,38 @@ export async function recordKnowledgeRestoreAudit(input: {
   }
   const sql = await ensureKnowledgeTable();
   const id = randomUUID();
+  const auditFields = { id, checksum: input.checksum.toLowerCase(), item_count: input.itemCount, inserted: input.inserted,
+    skipped: input.skipped, invalid: input.invalid, links_restored: input.linksRestored ?? 0,
+    links_skipped: input.linksSkipped ?? 0, links_invalid: input.linksInvalid ?? 0,
+    item_batch_count: input.itemBatchCount, link_batch_count: input.linkBatchCount };
+  const auditDigest = buildKnowledgeRestoreAuditDigest(auditFields);
   const rows = await sql`INSERT INTO veer_knowledge_restore_audits
-    (id,checksum,item_count,inserted,skipped,invalid,links_restored,links_skipped,links_invalid,item_batch_count,link_batch_count)
+    (id,checksum,item_count,inserted,skipped,invalid,links_restored,links_skipped,links_invalid,item_batch_count,link_batch_count,audit_digest)
     VALUES (${id},${input.checksum.toLowerCase()},${input.itemCount},${input.inserted},${input.skipped},${input.invalid},
-      ${input.linksRestored ?? 0},${input.linksSkipped ?? 0},${input.linksInvalid ?? 0},${input.itemBatchCount},${input.linkBatchCount})
-    RETURNING id,checksum,item_count,inserted,skipped,invalid,links_restored,links_skipped,links_invalid,item_batch_count,link_batch_count,created_at`;
+      ${input.linksRestored ?? 0},${input.linksSkipped ?? 0},${input.linksInvalid ?? 0},${input.itemBatchCount},${input.linkBatchCount},${auditDigest})
+    RETURNING id,checksum,item_count,inserted,skipped,invalid,links_restored,links_skipped,links_invalid,item_batch_count,link_batch_count,audit_digest,created_at`;
   return rows[0];
 }
 
+export function buildKnowledgeRestoreAuditDigest(audit: Record<string, unknown>) {
+  const fields = ["id","checksum","item_count","inserted","skipped","invalid","links_restored","links_skipped","links_invalid","item_batch_count","link_batch_count"] as const;
+  const payload: Record<string, unknown> = {};
+  for (const field of fields) payload[field] = audit[field] ?? null;
+  return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
+}
 export function verifyKnowledgeRestoreAuditRecord(audit: Record<string, any>, checkpoints: unknown[]) {
+  if (typeof audit.audit_digest !== "string" || !/^[a-f0-9]{64}$/i.test(audit.audit_digest)) {
+    return { status: "legacy_unverified" as const, reason: "This older audit has no integrity fingerprint." };
+  }
+  const expectedDigest = buildKnowledgeRestoreAuditDigest(audit);
+  const actual = Buffer.from(audit.audit_digest.toLowerCase(), "hex");
+  const expected = Buffer.from(expectedDigest, "hex");
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
+    return { status: "tampered" as const, reason: "The saved audit fields no longer match their original integrity fingerprint." };
+  }
+  if (!Number.isSafeInteger(audit.item_batch_count) || !Number.isSafeInteger(audit.link_batch_count)) {
+    return { status: "legacy_unverified" as const, reason: "This older audit does not contain expected batch counts." };
+  }
   if (!Number.isSafeInteger(audit.item_batch_count) || !Number.isSafeInteger(audit.link_batch_count)) {
     return { status: "legacy_unverified" as const, reason: "This older audit does not contain expected batch counts." };
   }
@@ -822,7 +846,7 @@ export async function listKnowledgeRestoreAudits(limit = 20) {
   const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
   const sql = await ensureKnowledgeTable();
   const audits = await sql`SELECT id,checksum,item_count,inserted,skipped,invalid,links_restored,links_skipped,links_invalid,
-      item_batch_count,link_batch_count,created_at
+      item_batch_count,link_batch_count,audit_digest,created_at
     FROM veer_knowledge_restore_audits ORDER BY created_at DESC,id DESC LIMIT ${safeLimit}`;
   const verified = [];
   for (const audit of audits) {
