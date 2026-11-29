@@ -801,22 +801,57 @@ export function validateKnowledgeRestoreBatchInput(input: {
   return true;
 }
 
-export async function recordKnowledgeRestoreBatch(input: {
-  checksum: string; kind: "items" | "links"; batchIndex: number;
-  inserted?: number; skipped?: number; invalid?: number; linked?: number;
-}) {
-  if (!validateKnowledgeRestoreBatchInput(input)) throw new Error("Restore checkpoint identity or counts are invalid.");
+export function validateKnowledgeRestoreBatchInput(value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Restore checkpoint input must be an object.");
+  }
+  const input = value as Record<string, unknown>;
+  if (typeof input.checksum !== "string" || !/^[a-f0-9]{64}$/i.test(input.checksum)
+    || (input.kind !== "items" && input.kind !== "links")
+    || !Number.isSafeInteger(input.batchIndex) || (input.batchIndex as number) < 0 || (input.batchIndex as number) > 10000) {
+    throw new Error("Restore checkpoint identity is invalid.");
+  }
+  const countKeys = ["inserted", "skipped", "invalid", "linked"] as const;
+  const counts = Object.fromEntries(countKeys.map(key => {
+    const value = input[key] ?? 0;
+    if (!Number.isSafeInteger(value) || (value as number) < 0) {
+      throw new Error("Restore checkpoint counts must be non-negative integers.");
+    }
+    return [key, value as number];
+  })) as Record<(typeof countKeys)[number], number>;
+  if (input.kind === "items" && counts.linked !== 0) {
+    throw new Error("Item checkpoints cannot contain link counts.");
+  }
+  if (input.kind === "links" && (counts.inserted !== 0 || counts.invalid !== 0)) {
+    throw new Error("Link checkpoints can only contain linked and skipped counts.");
+  }
+  return {
+    checksum: input.checksum.toLowerCase(),
+    kind: input.kind,
+    batchIndex: input.batchIndex as number,
+    ...counts
+  };
+}
+
+export async function recordKnowledgeRestoreBatch(value: unknown) {
+  const input = validateKnowledgeRestoreBatchInput(value);
   const sql = await ensureKnowledgeTable();
   const rows = await sql`INSERT INTO veer_knowledge_restore_batches
     (checksum,batch_kind,batch_index,inserted,skipped,invalid,linked)
-    VALUES (${input.checksum.toLowerCase()},${input.kind},${input.batchIndex},${input.inserted ?? 0},${input.skipped ?? 0},${input.invalid ?? 0},${input.linked ?? 0})
+    VALUES (${input.checksum},${input.kind},${input.batchIndex},${input.inserted},${input.skipped},${input.invalid},${input.linked})
     ON CONFLICT (checksum,batch_kind,batch_index) DO NOTHING
     RETURNING checksum,batch_kind,batch_index,inserted,skipped,invalid,linked,created_at`;
   if (rows.length) return rows[0];
   const existing = await sql`SELECT checksum,batch_kind,batch_index,inserted,skipped,invalid,linked,created_at
-    FROM veer_knowledge_restore_batches WHERE checksum = ${input.checksum.toLowerCase()}
+    FROM veer_knowledge_restore_batches WHERE checksum = ${input.checksum}
     AND batch_kind = ${input.kind} AND batch_index = ${input.batchIndex} LIMIT 1`;
-  return existing[0] ?? null;
+  const checkpoint = existing[0];
+  if (!checkpoint) return null;
+  if (Number(checkpoint.inserted) !== input.inserted || Number(checkpoint.skipped) !== input.skipped
+    || Number(checkpoint.invalid) !== input.invalid || Number(checkpoint.linked) !== input.linked) {
+    throw new Error("A restore checkpoint already exists with different counts.");
+  }
+  return checkpoint;
 }
 
 export async function listKnowledgeRestoreBatches(checksum: string) {
