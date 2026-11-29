@@ -1,4 +1,5 @@
 import { resolveOwnerContext, type OwnerContext, type OwnerSessionLookup } from "./ownerContext.js";
+import { findOwnerSession } from "./sessionStore.js";
 
 export type KnowledgeRouteAccess =
   | { scope: "owner"; owner: OwnerContext }
@@ -12,7 +13,7 @@ export type KnowledgeRouteAccess =
 export async function resolveKnowledgeRouteAccess(
   cookieHeader: string | undefined,
   authorization: string | undefined,
-  lookup: OwnerSessionLookup,
+  lookup: OwnerSessionLookup = findOwnerSession,
   isAdministrator: (header: string | undefined) => boolean
 ): Promise<KnowledgeRouteAccess | null> {
   let owner: OwnerContext | null = null;
