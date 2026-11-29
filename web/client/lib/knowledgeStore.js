@@ -83,8 +83,16 @@ export async function ensureKnowledgeSchema(sql) {
   // Migrate existing installations safely. Search snippets and AI synthesis are
   // evidence, not human verification; old records therefore require review too.
   await sql`ALTER TABLE veer_knowledge ADD COLUMN IF NOT EXISTS review_status TEXT NOT NULL DEFAULT 'needs_review'`;
-  await sql`ALTER TABLE veer_knowledge ALTER COLUMN last_verified_at DROP NOT NULL`;
-  await sql`UPDATE veer_knowledge SET last_verified_at = NULL WHERE review_status = 'needs_review'`;
+  await sql`CREATE TABLE IF NOT EXISTS veer_schema_migrations (
+    migration_id TEXT PRIMARY KEY,
+    applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`;
+  const migration = await sql`INSERT INTO veer_schema_migrations(migration_id)
+    VALUES('knowledge_review_status_v1') ON CONFLICT DO NOTHING RETURNING migration_id`;
+  if (migration.length) {
+    await sql`ALTER TABLE veer_knowledge ALTER COLUMN last_verified_at DROP NOT NULL`;
+    await sql`UPDATE veer_knowledge SET last_verified_at = NULL WHERE review_status = 'needs_review'`;
+  }
   await sql`CREATE INDEX IF NOT EXISTS veer_knowledge_owner_updated_idx ON veer_knowledge(owner, updated_at DESC)`;
   await sql`CREATE INDEX IF NOT EXISTS veer_knowledge_search_idx ON veer_knowledge USING GIN (to_tsvector('simple', topic || ' ' || summary))`;
 }
