@@ -127,3 +127,8 @@ Before a restore preview can begin, the Knowledge Manager now sends the complete
 ## Step 29 — Server-side backup integrity verification tests
 
 Added server regression tests for valid SHA-256 verification, valid/invalid record counts, corrupted content, missing checksum metadata, unsupported algorithms, malformed digests, non-array input, and the 10,000-record verification limit. The authenticated verification endpoint checks the checksum before the restore preview; checksum validation is an integrity check, not a signature or proof of source authenticity.
+
+
+## Step 27 — Knowledge backup preserves duplicate relationships
+
+New exports use backup version 2 and include each record's optional `duplicate_of` relationship. Version 1 backups remain accepted. Restore first adds records using the same deterministic content hash as normal knowledge saves, then applies duplicate relationships in a separate pass so canonical records can appear on later backup pages. Only existing, unlinked duplicate records can be linked to existing canonical records that are not themselves duplicates. Self-links, malformed IDs, missing targets, and already-linked records are skipped; records are never merged, overwritten, or deleted. The UI reports how many links were restored or skipped. The backup checksum continues to cover the complete serialized item list, including relationship fields. The checksum detects accidental changes but is not an authenticity signature.
