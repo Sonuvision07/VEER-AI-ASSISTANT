@@ -73,3 +73,50 @@ test("review endpoint rejects oversized request bodies", async () => {
     else process.env.VEER_CLOUD_API_TOKEN = previous;
   }
 });
+
+import { createKnowledgeReviewHandler } from "./review.js";
+
+const validReviewBody = {
+  knowledge_id: "123e4567-e89b-12d3-a456-426614174000",
+  review_status: "verified",
+};
+
+test("review endpoint returns not found when record does not belong to authenticated owner", async () => {
+  const calls = [];
+  const reviewHandler = createKnowledgeReviewHandler({
+    authenticateRequest: () => "owner-authenticated",
+    updateReviewRecord: async (...args) => { calls.push(args); return null; },
+  });
+  const res = mockResponse();
+  await reviewHandler({ method: "POST", headers: {}, body: validReviewBody }, res);
+  assert.equal(res.statusCode, 404);
+  assert.equal(JSON.parse(res.body).error, "Knowledge item not found");
+  assert.deepEqual(calls, [["owner-authenticated", validReviewBody.knowledge_id, "verified"]]);
+});
+
+test("review endpoint returns the updated record for the authenticated owner", async () => {
+  const reviewHandler = createKnowledgeReviewHandler({
+    authenticateRequest: () => "owner-authenticated",
+    updateReviewRecord: async (owner, id, status) => ({
+      knowledge_id: id, owner, review_status: status, last_verified_at: "2026-11-29T05:00:00.000Z",
+    }),
+  });
+  const res = mockResponse();
+  await reviewHandler({ method: "POST", headers: {}, body: validReviewBody }, res);
+  assert.equal(res.statusCode, 200);
+  const payload = JSON.parse(res.body);
+  assert.equal(payload.knowledge.owner, "owner-authenticated");
+  assert.equal(payload.knowledge.review_status, "verified");
+});
+
+test("review endpoint hides unexpected database errors from clients", async () => {
+  const reviewHandler = createKnowledgeReviewHandler({
+    authenticateRequest: () => "owner-authenticated",
+    updateReviewRecord: async () => { throw new Error("sensitive database details"); },
+  });
+  const res = mockResponse();
+  await reviewHandler({ method: "POST", headers: {}, body: validReviewBody }, res);
+  assert.equal(res.statusCode, 500);
+  assert.equal(JSON.parse(res.body).error, "Knowledge review is temporarily unavailable");
+  assert.doesNotMatch(res.body, /sensitive database details/);
+});
