@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { getDatabase } from "./cloudTaskStore.js";
 import { ensureKnowledgeSchema } from "./knowledgeStore.js";
 import { verifyKnowledgeClaim } from "./knowledgeVerification.js";
-import { searchWeb } from "./researchSearch.js";
 import { synthesizeResearch } from "./researchSynthesis.js";
 
 /**
@@ -13,8 +12,8 @@ export async function evaluateSavedKnowledgeEvidence({ claim, evidence }, {
   synthesize = synthesizeResearch,
 } = {}) {
   const result = await synthesize({
-    query: "Evaluate this saved claim. Topic: " + claim.topic + "\\nSaved claim: " + claim.summary +
-      "\\nReturn ONLY JSON with keys verdict (supported/refuted/mixed/inconclusive), confidence (0..1), rationale (string). " +
+    query: "Evaluate this saved claim. Topic: " + claim.topic + "\nSaved claim: " + claim.summary +
+      "\nReturn ONLY JSON with keys verdict (supported/refuted/mixed/inconclusive), confidence (0..1), rationale (string). " +
       "Use only the evidence and be conservative. Cite supporting evidence using [S1], [S2] markers.",
     sources: evidence,
   });
@@ -48,7 +47,6 @@ const MAX_BATCH = 50;
 const DEFAULT_BATCH = 10;
 const DEFAULT_REVIEW_DAYS = 30;
 const MAX_REVIEW_DAYS = 365;
-const LEASE_MINUTES = 10;
 
 export class KnowledgeLearningSchedulerError extends Error {
   constructor(message, status = 400) {
