@@ -150,6 +150,27 @@ export function buildRetrievedContext(
 }
 
 
+
+export async function getKnowledgeQualityReport() {
+  const sql = await ensureKnowledgeTable();
+  const possibleConflicts = await sql`SELECT a.id AS first_id, a.title AS first_title, a.content AS first_content,
+      a.source_url AS first_source_url, a.source_name AS first_source_name, a.verification_status AS first_status,
+      b.id AS second_id, b.title AS second_title, b.content AS second_content,
+      b.source_url AS second_source_url, b.source_name AS second_source_name, b.verification_status AS second_status
+    FROM veer_knowledge_items a
+    JOIN veer_knowledge_items b
+      ON lower(regexp_replace(a.title, '[^a-zA-Z0-9]+', '', 'g')) = lower(regexp_replace(b.title, '[^a-zA-Z0-9]+', '', 'g'))
+      AND a.id < b.id
+      AND a.content_hash <> b.content_hash
+    WHERE length(regexp_replace(a.title, '[^a-zA-Z0-9]+', '', 'g')) >= 8
+    ORDER BY GREATEST(a.created_at, b.created_at) DESC LIMIT 20`;
+  const staleItems = await sql`SELECT id,title,source_url,source_name,verification_status,created_at
+    FROM veer_knowledge_items
+    WHERE created_at < NOW() - INTERVAL '180 days'
+    ORDER BY created_at ASC LIMIT 30`;
+  return { possibleConflicts, staleItems, policy: "Possible conflicts are matching-title records with different content; this is a review hint, not proof of contradiction. Stale means older than 180 days, not necessarily incorrect." };
+}
+
 export async function listKnowledgeForReview(limit = 20) {
   const sql = await ensureKnowledgeTable();
   const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
