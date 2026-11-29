@@ -7,6 +7,7 @@ import {
   ensureCloudSchema,
   parsePayload,
   taskPayloadHash,
+  setCors,
 } from "../lib/cloudTaskStore.js";
 
 test("cloud bearer token requires a configured high-entropy secret", () => {
@@ -44,4 +45,27 @@ test("schema setup creates durable task table and lookup index", async () => {
   assert.equal(statements.length, 2);
   assert.match(statements[0], /CREATE TABLE IF NOT EXISTS veer_cloud_tasks/);
   assert.match(statements[1], /CREATE INDEX IF NOT EXISTS veer_cloud_tasks_state_created_idx/);
+});
+
+
+test("CORS allows only the explicitly configured frontend origin", () => {
+  const previous = process.env.CLIENT_ORIGIN;
+  process.env.CLIENT_ORIGIN = "https://veer.example";
+  const headers = {};
+  const res = { setHeader: (name, value) => { headers[name] = value; } };
+  setCors({ headers: { origin: "https://veer.example" } }, res);
+  assert.equal(headers["Access-Control-Allow-Origin"], "https://veer.example");
+
+  const blockedHeaders = {};
+  setCors({ headers: { origin: "https://attacker.example" } }, {
+    setHeader: (name, value) => { blockedHeaders[name] = value; },
+  });
+  assert.equal(blockedHeaders["Access-Control-Allow-Origin"], undefined);
+
+  const nativeHeaders = {};
+  setCors({ headers: {} }, { setHeader: (name, value) => { nativeHeaders[name] = value; } });
+  assert.equal(nativeHeaders["Access-Control-Allow-Origin"], undefined);
+
+  if (previous === undefined) delete process.env.CLIENT_ORIGIN;
+  else process.env.CLIENT_ORIGIN = previous;
 });
