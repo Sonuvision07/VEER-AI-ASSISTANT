@@ -604,3 +604,22 @@ export async function restoreKnowledgeBackupItems(values: unknown[]) {
   return { inserted, skipped, invalid, received: values.length,
     note: "Restore is additive only. Existing records are never overwritten or deleted; imported review statuses are preserved from the backup." };
 }
+
+
+export function previewKnowledgeBackupItems(values: unknown[]) {
+  if (!Array.isArray(values) || values.length > 500) throw new Error("Preview accepts at most 500 records per request.");
+  let valid = 0, invalid = 0;
+  const statuses = { unverified: 0, verified: 0, rejected: 0 };
+  const invalidSamples: number[] = [];
+  values.forEach((value, index) => {
+    if (!validateKnowledgeBackupItem(value)) {
+      invalid++;
+      if (invalidSamples.length < 10) invalidSamples.push(index);
+      return;
+    }
+    valid++;
+    statuses[value.verification_status]++;
+  });
+  return { received: values.length, valid, invalid, statuses, invalidSamples,
+    policy: "Preview validates format and fields only. It does not verify whether source content is factually correct or whether records already exist." };
+}
