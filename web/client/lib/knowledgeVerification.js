@@ -24,6 +24,24 @@ function validKnowledgeId(id) {
   }
 }
 
+function isPrivateEvidenceHost(hostname) {
+  const host = hostname.toLowerCase().replace(/\\.$/, "").replace(/^\\[|\\]$/g, "");
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
+      host.endsWith(".internal") || host.endsWith(".onion")) return true;
+  if (host.includes(":")) {
+    if (host === "::" || host === "::1" || /^(fc|fd)/i.test(host) ||
+        /^fe[89ab]/i.test(host) || host.startsWith("::ffff:")) return true;
+    return false;
+  }
+  const octets = host.split(".");
+  if (octets.length !== 4 || octets.some(part => !/^\\d{1,3}$/.test(part))) return false;
+  const [a, b] = octets.map(Number);
+  if (octets.some(part => Number(part) > 255)) return true;
+  return a === 0 || a === 10 || a === 127 || a >= 224 ||
+    (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168);
+}
+
 function normalizeEvidence(results) {
   if (!Array.isArray(results)) return [];
   return results.slice(0, MAX_EVIDENCE).flatMap(item => {
@@ -31,7 +49,8 @@ function normalizeEvidence(results) {
         typeof item.snippet !== "string" || !item.snippet.trim()) return [];
     let url;
     try { url = new URL(item.url); } catch { return []; }
-    if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) return [];
+    if (!["https:", "http:"].includes(url.protocol) || url.username || url.password ||
+        isPrivateEvidenceHost(url.hostname)) return [];
     return [{
       title: item.title.slice(0, 300),
       url: url.href.slice(0, 2048),
