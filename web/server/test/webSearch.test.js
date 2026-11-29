@@ -4,7 +4,8 @@ import {
   shouldSearchLiveWeb,
   normalizeLiveWebResults,
   buildLiveWebContext,
-  fitLiveWebResults
+  fitLiveWebResults,
+  createWebCitationStreamFilter
 } from "../dist/webSearch.js";
 
 test("live search intent detects current and Hindi freshness queries", () => {
@@ -48,4 +49,13 @@ test("source allowlist can be restricted to context that actually fits", () => {
   assert.equal(fitted.length, 1);
   assert.equal(fitted[0].id, "1");
   assert.equal(buildLiveWebContext(fitted, 1600).includes("[WEB_SOURCE:2]"), false);
+});
+
+
+test("stream filter preserves allowed split citations and strips fabricated split tokens", () => {
+  const filter = createWebCitationStreamFilter(new Set(["[[VEER_WEB_SOURCE:w1]]"]));
+  assert.equal(filter.push("Answer [[VEER_WEB_"), "Answer ");
+  assert.equal(filter.push("SOURCE:w1]] and [[VEER_WEB_SOURCE:w9"), " [[VEER_WEB_SOURCE:w1]] and ");
+  assert.equal(filter.push("]] end"), " end");
+  assert.equal(filter.flush(), "");
 });
