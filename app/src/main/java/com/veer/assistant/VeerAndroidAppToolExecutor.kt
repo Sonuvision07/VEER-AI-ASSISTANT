@@ -1,15 +1,18 @@
 package com.veer.assistant
 
 /**
- * Production adapter for the first Android agent capability.
+ * Production adapter for VEER's Android and read-only web-search tools.
  *
- * The supplied handler must be the app's existing approved-action dispatcher.
- * VeerAgentBrain invokes execute() only after AgentApprovalGate approves the
- * exact call. This adapter independently revalidates the closed argument schema.
+ * App launch remains approval-gated by VeerAgentBrain and independently
+ * revalidated here. Web search is read-only, bounded, and uses VEER's existing
+ * authenticated cloud research client through the injected callback.
  */
 internal class VeerAndroidAppToolExecutor(
     private val outcomeVerifier: (AgentToolCall, String) -> AgentToolOutcome = { _, _ ->
         AgentToolOutcome.uncertain("No independent Android postcondition verifier is configured.")
+    },
+    private val webSearch: (String) -> String = {
+        "VEER Web Search is not configured. Set the VEER Cloud URL and API token in Settings."
     },
     private val dispatchApprovedAction: (String) -> String
 ) : AgentToolExecutor {
@@ -20,9 +23,19 @@ internal class VeerAndroidAppToolExecutor(
         VeerAgentToolPolicy.riskFor(name)
 
     override fun execute(call: AgentToolCall): String {
-        val action = VeerAgentToolPolicy.toPendingAppAction(call)
-            ?: throw SecurityException("VEER blocked an invalid Android app action.")
-        return dispatchApprovedAction(action)
+        return when (call.name) {
+            VeerAgentToolPolicy.WEB_SEARCH -> {
+                val query = VeerAgentToolPolicy.toWebSearchQuery(call)
+                    ?: throw SecurityException("VEER blocked an invalid web search request.")
+                webSearch(query).take(4_000)
+            }
+            VeerAgentToolPolicy.ANDROID_LAUNCH_APP -> {
+                val action = VeerAgentToolPolicy.toPendingAppAction(call)
+                    ?: throw SecurityException("VEER blocked an invalid Android app action.")
+                dispatchApprovedAction(action)
+            }
+            else -> throw SecurityException("VEER blocked an unsupported tool.")
+        }
     }
 
     override fun verifyOutcome(call: AgentToolCall, dispatchResult: String): AgentToolOutcome =

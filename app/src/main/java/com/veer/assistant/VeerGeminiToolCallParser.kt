@@ -56,7 +56,7 @@ internal object VeerGeminiToolCallParser {
                 return AgentDecision("VEER ne tool request ko trusted allowlist se verify nahi kiya; action block kar diya.")
             }
             AgentDecision(
-                message = "Boss, " + arguments["app"] + " open karne ke liye aapki permission chahiye.",
+                message = if (name == VeerAgentToolPolicy.WEB_SEARCH) "Boss, main web par current sources search kar raha hoon." else "Boss, " + arguments["app"] + " open karne ke liye aapki permission chahiye.",
                 toolCall = call,
                 finished = false
             )

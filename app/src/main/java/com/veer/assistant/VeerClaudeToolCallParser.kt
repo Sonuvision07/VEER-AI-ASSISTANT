@@ -69,7 +69,7 @@ internal object VeerClaudeToolCallParser {
             }
 
             AgentDecision(
-                "Boss, ${args["app"]} open karne ke liye permission chahiye.",
+                if (name == VeerAgentToolPolicy.WEB_SEARCH) "Boss, main web par current sources search kar raha hoon." else if (name == VeerAgentToolPolicy.WEB_SEARCH) "Boss, main web par current sources search kar raha hoon." else "Boss, ${args["app"]} open karne ke liye permission chahiye.",
                 call,
                 false,
                 replay.toString(),

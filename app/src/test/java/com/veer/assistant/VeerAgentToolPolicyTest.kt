@@ -11,6 +11,21 @@ class VeerAgentToolPolicyTest {
         risk: AgentRisk = AgentRisk.DEVICE_CHANGE
     ) = AgentToolCall(name, arguments, risk)
 
+    @Test fun acceptsOnlyBoundedReadOnlyWebSearchQueries() {
+        val valid = call(
+            name = VeerAgentToolPolicy.WEB_SEARCH,
+            arguments = mapOf("query" to "latest Android security update"),
+            risk = AgentRisk.READ_ONLY
+        )
+        assertTrue(VeerAgentToolPolicy.supports(VeerAgentToolPolicy.WEB_SEARCH))
+        assertTrue(VeerAgentToolPolicy.isValid(valid))
+        assertTrue(VeerAgentToolPolicy.toWebSearchQuery(valid) == "latest Android security update")
+        assertFalse(VeerAgentToolPolicy.isValid(valid.copy(risk = AgentRisk.DEVICE_CHANGE)))
+        assertFalse(VeerAgentToolPolicy.isValid(valid.copy(arguments = mapOf("query" to "x".repeat(501)))))
+        assertFalse(VeerAgentToolPolicy.isValid(valid.copy(arguments = mapOf("query" to "ok", "url" to "https://evil.example"))))
+        assertFalse(VeerAgentToolPolicy.isValid(valid.copy(arguments = mapOf("query" to "bad\nquery"))))
+    }
+
     @Test fun acceptsOnlyKnownAppLaunchRequest() {
         assertTrue(VeerAgentToolPolicy.supports(VeerAgentToolPolicy.ANDROID_LAUNCH_APP))
         assertTrue(VeerAgentToolPolicy.isValid(call()))

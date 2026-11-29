@@ -70,6 +70,43 @@ class VeerAndroidAppToolExecutorTest {
         assertTrue(outcome.evidenceSummary!!.contains("No independent"))
     }
 
+    @Test fun webSearchUsesOnlyValidatedQueryAndNeverCallsAppDispatcher() {
+        var searched: String? = null
+        var dispatched: String? = null
+        val executor = VeerAndroidAppToolExecutor(
+            webSearch = { query -> searched = query; "source result" },
+            dispatchApprovedAction = { dispatched = it; "app launched" }
+        )
+        val call = AgentToolCall(
+            VeerAgentToolPolicy.WEB_SEARCH,
+            mapOf("query" to "current weather forecast"),
+            AgentRisk.READ_ONLY
+        )
+
+        val result = executor.execute(call)
+
+        assertEquals("current weather forecast", searched)
+        assertEquals("source result", result)
+        assertEquals(null, dispatched)
+        assertEquals(AgentRisk.READ_ONLY, executor.riskFor(VeerAgentToolPolicy.WEB_SEARCH))
+    }
+
+    @Test fun invalidWebSearchNeverReachesSearchCallback() {
+        var searchCount = 0
+        val executor = VeerAndroidAppToolExecutor(
+            webSearch = { searchCount += 1; "unexpected" },
+            dispatchApprovedAction = { "unused:$it" }
+        )
+        val invalid = AgentToolCall(
+            VeerAgentToolPolicy.WEB_SEARCH,
+            mapOf("query" to "valid", "url" to "https://evil.example"),
+            AgentRisk.READ_ONLY
+        )
+
+        assertThrows(SecurityException::class.java) { executor.execute(invalid) }
+        assertEquals(0, searchCount)
+    }
+
     @Test fun invalidCallNeverReachesDispatcher() {
         var dispatchCount = 0
         val executor = VeerAndroidAppToolExecutor {

@@ -51,6 +51,30 @@ class VeerAndroidAgentRuntimeTest {
         assertEquals(AgentTaskStatus.COMPLETED, runtime.taskLifecycle.snapshots().single().status)
     }
 
+    @Test fun readOnlyWebSearchRunsWithoutApprovalAndReturnsSourcesToModel() {
+        val responses = ArrayDeque(
+            listOf(
+                """{"candidates":[{"content":{"parts":[{"functionCall":{"name":"web.search","args":{"query":"latest Android security update"}}}]}}]}""",
+                """{"candidates":[{"content":{"parts":[{"text":"Here are the latest source results."}]}}]}"""
+            )
+        )
+        var searched: String? = null
+        val runtime = VeerAndroidAgentRuntime(
+            apiKeyProvider = { "test-key" },
+            dispatchApprovedAction = { error("Read-only web search must not dispatch an app action: $it") },
+            webSearch = { query -> searched = query; "Source A\\nhttps://example.com\\nSource B\\nhttps://example.org" },
+            transport = VeerGeminiAgentTransport { _, _ -> responses.removeFirst() }
+        )
+
+        val result = runtime.brain.run(AgentTurn("Search for current Android security update", emptyList(), emptyList()))
+
+        assertEquals("latest Android security update", searched)
+        assertEquals(1, result.steps)
+        assertFalse(result.stoppedForApproval)
+        assertTrue(result.message.contains("Here are the latest source results."))
+        assertEquals(AgentTaskStatus.COMPLETED, result.taskStatus)
+    }
+
     @Test fun fallsBackToOpenAiStructuredAdapterWhenGeminiHasTransientFailure() {
         var geminiAttempts = 0
         var openAiKey: String? = null
