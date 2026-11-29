@@ -1,7 +1,7 @@
 import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
-import { configuredProvidersWithVault, selectedProvider, streamCompatibleProvider } from "./providers.js";
+import { configuredProvidersWithVault, providerVaultHealth, selectedProvider, streamCompatibleProvider } from "./providers.js";
 
 const port = Number(process.env.PORT || 8787);
 const origin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
@@ -36,7 +36,8 @@ const server = createServer(async (req, res) => {
   if (req.method === "GET" && url.pathname === "/api/health") {
     const providers = await configuredProvidersWithVault();
     const active = selectedProvider(providers);
-    json(res, 200, { ok: true, model: active?.model || model, aiConfigured: providers.length > 0, activeProvider: active?.id || null, configuredProviders: providers.map(p => p.id) }); return;
+    const vault = await providerVaultHealth();
+    json(res, 200, { ok: true, model: active?.model || model, aiConfigured: providers.length > 0, activeProvider: active?.id || null, configuredProviders: providers.map(p => p.id), vault }); return;
   }
   if (req.method !== "POST" || url.pathname !== "/api/chat") { json(res, 404, { error: "Route not found" }); return; }
   const ip = req.socket.remoteAddress || "unknown", now = Date.now(), bucket = rate.get(ip) || { start: now, count: 0 };
@@ -55,7 +56,7 @@ const server = createServer(async (req, res) => {
       json(res, 400, { error: "Invalid request. Prompt limit is 100,000 characters and history limit is 30 messages." }); return;
     }
     const availableProviders = await configuredProvidersWithVault();
-    const provider = input.provider ? availableProviders.find(p => p.id === input.provider) : selectedProvider();
+    const provider = input.provider ? availableProviders.find(p => p.id === input.provider) : selectedProvider(availableProviders);
     if (!provider) { json(res, 503, { error: input.provider ? "Selected AI provider is not configured on the server." : "No AI provider is configured. Add a provider API key to the server environment." }); return; }
     const apiKey = provider.id === "gemini" ? provider.key : "";
     const parts: Array<Record<string, unknown>> = [{ text: input.prompt }];
