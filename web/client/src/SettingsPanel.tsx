@@ -11,6 +11,7 @@ export default function SettingsPanel({knowledgeToken,useKnowledgeBrain,onKnowle
 
 
  async function loadKnowledge(){
+  if(!useKnowledgeBrain){setKnowledgeError("Enable VEER Knowledge Brain first.");return}
   if(!knowledgeToken.trim()){setKnowledgeError("Enter the cloud token above first.");return}
   const requestId=++knowledgeRequestId.current;setKnowledgeBusy(true);setKnowledgeError("");
   try{const response=await fetch("/api/knowledge/list",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+knowledgeToken},body:"{}"});
@@ -21,6 +22,7 @@ export default function SettingsPanel({knowledgeToken,useKnowledgeBrain,onKnowle
   finally{if(requestId===knowledgeRequestId.current)setKnowledgeBusy(false)}
  }
  async function reviewKnowledge(item:KnowledgeItem,status:"verified"|"needs_review"){
+  if(!useKnowledgeBrain){setKnowledgeError("Enable VEER Knowledge Brain first.");return}
   if(!knowledgeToken.trim()){setKnowledgeError("Enter the cloud token above first.");return}
   const requestId=++knowledgeRequestId.current;setKnowledgeBusy(true);setKnowledgeError("");
   try{const response=await fetch("/api/knowledge/review",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+knowledgeToken},body:JSON.stringify({knowledge_id:item.id,review_status:status})});
@@ -39,14 +41,15 @@ export default function SettingsPanel({knowledgeToken,useKnowledgeBrain,onKnowle
    <section className="setting-field knowledge-review-panel">
     <span>Knowledge review</span>
     <small>Load your saved knowledge, check its sources, then explicitly approve reliable entries. Approval records the review time.</small>
-    <button type="button" onClick={()=>void loadKnowledge()} disabled={knowledgeBusy||!knowledgeToken.trim()}>{knowledgeBusy?"Working…":"Load saved knowledge"}</button>
+    {!useKnowledgeBrain&&<small>Enable VEER Knowledge Brain above to load or review saved entries.</small>}
+    <button type="button" onClick={()=>void loadKnowledge()} disabled={knowledgeBusy||!useKnowledgeBrain||!knowledgeToken.trim()}>{knowledgeBusy?"Working…":"Load saved knowledge"}</button>
     {knowledgeError&&<small role="alert">{knowledgeError}</small>}
     {knowledge.map(item=><article className="knowledge-review-item" key={item.id}>
       <strong>{item.topic}</strong>
       <small>{item.review_status==="verified"?"Verified":"Needs review"}{item.stale?" · Review due":""}</small>
       <p>{item.summary}</p>
       {item.sources?.length? <ul className="knowledge-review-sources">{item.sources.map((source,index)=><li key={`${item.id}-source-${index}`}>{/^https?:\/\//i.test(source.url)?<a href={source.url} target="_blank" rel="noopener noreferrer">{source.title||source.url}</a>:<span>{source.title||"Untrusted source URL"}</span>}{source.snippet&&<p>{source.snippet}</p>}</li>)}</ul>:<small>No source details were saved for this item.</small>}
-      <div><button type="button" disabled={knowledgeBusy||item.review_status==="verified"} onClick={()=>void reviewKnowledge(item,"verified")}>Approve</button><button type="button" disabled={knowledgeBusy||item.review_status!=="verified"} onClick={()=>void reviewKnowledge(item,"needs_review")}>Needs review</button></div>
+      <div><button type="button" disabled={knowledgeBusy||!useKnowledgeBrain||item.review_status==="verified"} onClick={()=>void reviewKnowledge(item,"verified")}>Approve</button><button type="button" disabled={knowledgeBusy||!useKnowledgeBrain||item.review_status!=="verified"} onClick={()=>void reviewKnowledge(item,"needs_review")}>Needs review</button></div>
     </article>)}
     {knowledgeLoaded&&knowledge.length===0&&!knowledgeBusy&&<small>No saved knowledge found.</small>}{!knowledgeLoaded&&<small>Load the library to see entries awaiting review.</small>}
    </section>
