@@ -89,3 +89,8 @@ Use **Restore from JSON backup** to import a version 1 VEER backup. Restore vali
 ## Step 25 — Backup restore hash integrity
 
 Backup restore now uses the same canonical SHA-256 content-hash function as normal knowledge saves. This ensures a record already present in VEER is recognized as a duplicate during restore rather than being inserted again because of a hash-format mismatch. The helper is covered by a unit test for stable hashes and source-URL differences. Restore remains additive; it does not overwrite or delete existing records.
+
+
+## Step 25 — Restore preview and import safety
+
+The Knowledge Manager now previews a selected JSON backup before importing it. The UI validates the backup in batches of 500 records, displays valid/invalid counts and review-status totals, and requires an explicit **Confirm restore** action. Cancelling the preview makes no database changes. Files larger than 10 MB or containing more than 10,000 records are rejected by the UI to avoid oversized mobile imports. The preview checks field shape and safe HTTP(S) URLs; it cannot establish factual accuracy or guarantee that a record is not already present. Restore remains additive and skips existing content hashes without overwriting them.
