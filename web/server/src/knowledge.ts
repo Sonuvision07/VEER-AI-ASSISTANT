@@ -185,7 +185,7 @@ export function buildRetrievedContext(
 
 
 export function normalizeKnowledgeContent(content: string): string {
-  return content.toLowerCase().replace(/https?:\\/\\/\\S+/g, " ").replace(/[^a-z0-9]+/g, " ").trim().replace(/\\s+/g, " ");
+  return content.toLowerCase().replace(/https?:\/\/\S+/g, " ").replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
 }
 
 export function knowledgeContentSimilarity(first: string, second: string): number {
@@ -520,4 +520,59 @@ export async function recordKnowledgeRefreshFailure(id: string) {
     SET last_checked_at = NOW(), refresh_attempts = refresh_attempts + 1,
         next_check_at = NOW() + ((${refreshRetryDelayMinutes(1)} * POWER(2, LEAST(refresh_attempts, 7))) * INTERVAL '1 minute')
     WHERE id = ${safeId} RETURNING id,refresh_attempts,next_check_at`;
+}
+
+
+export type KnowledgeBackupItem = {
+  id: string; title: string; content: string; source_url: string; source_name: string;
+  verification_status: "unverified" | "verified" | "rejected"; created_at: string;
+};
+
+export function validateKnowledgeBackupItem(value: unknown): value is KnowledgeBackupItem {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Record<string, unknown>;
+  if (typeof item.title !== "string" || item.title.trim().length < 2 || item.title.length > 300) return false;
+  if (typeof item.content !== "string" || item.content.trim().length < 20 || item.content.length > 12000) return false;
+  if (typeof item.source_name !== "string" || !item.source_name.trim() || item.source_name.length > 120) return false;
+  if (typeof item.source_url !== "string" || item.source_url.length > 2048) return false;
+  try {
+    const source = new URL(item.source_url);
+    if (source.protocol !== "https:" && source.protocol !== "http:") return false;
+  } catch { return false; }
+  if (!["unverified", "verified", "rejected"].includes(String(item.verification_status))) return false;
+  if (typeof item.created_at !== "string" || !Number.isFinite(Date.parse(item.created_at))) return false;
+  return true;
+}
+
+export async function getKnowledgeBackupPage(offset = 0, limit = 500) {
+  const safeOffset = Math.max(0, Math.min(1000000, Math.floor(offset)));
+  const safeLimit = Math.max(1, Math.min(500, Math.floor(limit)));
+  const sql = await ensureKnowledgeTable();
+  const countRows = await sql`SELECT COUNT(*)::int AS total FROM veer_knowledge_items`;
+  const items = await sql`SELECT id,title,content,source_url,source_name,verification_status,created_at
+    FROM veer_knowledge_items ORDER BY created_at ASC,id ASC LIMIT ${safeLimit} OFFSET ${safeOffset}`;
+  return { format: "veer-knowledge-backup", version: 1, exportedAt: new Date().toISOString(),
+    offset: safeOffset, limit: safeLimit, total: Number(countRows[0]?.total || 0),
+    hasMore: safeOffset + items.length < Number(countRows[0]?.total || 0), items };
+}
+
+export async function restoreKnowledgeBackupItems(values: unknown[]) {
+  if (!Array.isArray(values) || values.length > 500) throw new Error("Restore accepts at most 500 records per request.");
+  const sql = await ensureKnowledgeTable();
+  let inserted = 0, skipped = 0, invalid = 0;
+  for (const value of values) {
+    if (!validateKnowledgeBackupItem(value)) { invalid++; continue; }
+    const item = value;
+    const title = item.title.trim(), content = item.content.trim(), sourceUrl = new URL(item.source_url).toString();
+    const sourceName = item.source_name.trim();
+    const hash = createHash("sha256").update([title, content, sourceUrl].join("\\n")).digest("hex");
+    const id = hash.slice(0, 32);
+    const rows = await sql`INSERT INTO veer_knowledge_items
+      (id,title,content,source_url,source_name,content_hash,verification_status,created_at)
+      VALUES (${id},${title},${content},${sourceUrl},${sourceName},${hash},${item.verification_status},${new Date(item.created_at).toISOString()})
+      ON CONFLICT (content_hash) DO NOTHING RETURNING id`;
+    if (rows.length) inserted++; else skipped++;
+  }
+  return { inserted, skipped, invalid, received: values.length,
+    note: "Restore is additive only. Existing records are never overwritten or deleted; imported review statuses are preserved from the backup." };
 }
