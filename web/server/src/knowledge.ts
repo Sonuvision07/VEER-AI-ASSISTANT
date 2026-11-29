@@ -650,3 +650,22 @@ export function previewKnowledgeBackupItems(values: unknown[]) {
   return { received: values.length, valid, invalid, statuses, invalidSamples,
     policy: "Preview validates format and fields only. It does not verify whether source content is factually correct or whether records already exist." };
 }
+
+
+export function verifyKnowledgeBackupChecksum(items: unknown[], checksum: unknown) {
+  if (!Array.isArray(items) || items.length > 10000) throw new Error("Backup verification accepts at most 10,000 records.");
+  if (!checksum || typeof checksum !== "object" || Array.isArray(checksum)) throw new Error("Backup checksum metadata is required.");
+  const metadata = checksum as Record<string, unknown>;
+  if (metadata.algorithm !== "SHA-256" || typeof metadata.value !== "string" || !/^[a-f0-9]{64}$/i.test(metadata.value)) {
+    throw new Error("Unsupported backup checksum format.");
+  }
+  const actual = createHash("sha256").update(JSON.stringify(items)).digest("hex");
+  const expected = metadata.value.toLowerCase();
+  const actualBytes = Buffer.from(actual, "hex");
+  const expectedBytes = Buffer.from(expected, "hex");
+  if (!timingSafeEqual(actualBytes, expectedBytes)) throw new Error("Backup checksum mismatch. File may be corrupted or altered.");
+  let valid = 0;
+  for (const item of items) if (validateKnowledgeBackupItem(item)) valid++;
+  return { verified: true, algorithm: "SHA-256", itemCount: items.length, valid, invalid: items.length - valid,
+    note: "Checksum verifies file integrity only; it does not prove who created the backup or whether its claims are true." };
+}
