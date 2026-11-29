@@ -14,7 +14,8 @@ type PotentialContradiction = QualityConflict & { flagged:boolean; reasons:strin
 type QualitySource = { id:string; title:string; source_url:string; source_name:string; verification_status:string; created_at:string };
 type SourceComparison = { normalized_title:string; display_title:string; record_count:number; distinct_source_count:number; distinct_content_count:number; sources:QualitySource[] };
 type ReviewQueueItem = KnowledgeItem & { review_priority:"high"|"normal"|"low"; distinct_source_count?:number };
-type StaleKnowledgeItem = KnowledgeItem & { last_checked_at?:string|null; next_check_at?:string|null; refresh_attempts?:number };\ntype ReliabilityItem = { id:string; title:string; source_url:string; source_name:string; verification_status:string; created_at:string; score:number; label:string; factors:string[] };
+type StaleKnowledgeItem = KnowledgeItem & { last_checked_at?:string|null; next_check_at?:string|null; refresh_attempts?:number };
+type ReliabilityItem = { id:string; title:string; source_url:string; source_name:string; verification_status:string; created_at:string; score:number; label:string; factors:string[] };
 type QualityReport = { possibleConflicts:QualityConflict[]; staleItems:StaleKnowledgeItem[]; sourceComparisons:SourceComparison[]; reviewQueue:ReviewQueueItem[]; reliabilityItems:ReliabilityItem[]; policy:string };
 const providers: {id:ProviderId;name:string;detail:string;docs:string}[] = [
   { id:"gemini", name:"Google Gemini", detail:"Google AI models and multimodal APIs.", docs:"https://aistudio.google.com/app/apikey" },
