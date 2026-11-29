@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { collectKnowledgeBackupLinks } from "./backupRestore.js";
+import { collectKnowledgeBackupLinks, countKnowledgeBackupLinkIssues } from "./backupRestore.js";
 
 const duplicate = "a".repeat(32);
 const canonical = "b".repeat(32);
