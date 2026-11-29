@@ -40,3 +40,24 @@ Google Cloud Console settings and real OAuth consent are external setup requirem
 ## Acceptance still pending
 
 This step does not yet add a Drive connect button, make a live Google authorization request, or call the Drive API. Real consent, account identity, cancellation/denial, revoke, and reconnect must be verified on a physical Android device in later integration testing.
+
+
+## Android UI integration and connection troubleshooting
+
+The Android app now includes the Drive connect flow, metadata search, folder navigation, and selected-file content authorization/preview. Connection is verified by checking the Google userinfo email. OAuth access tokens remain in memory; the stored connected flag is not proof of a live session, so VEER now starts disconnected after app restart.
+
+If connect/search fails:
+1. Verify Google Drive API is enabled in the same Google Cloud project used for the Android OAuth client.
+2. Confirm package name `com.veer.assistant` and SHA-1 match the certificate that signed the installed APK (debug/CI/release SHA-1s may differ).
+3. Configure Google Auth Platform consent and allow the testing account if the app remains in Testing.
+4. Revoke the old Google grant, then reconnect and retry metadata search.
+5. If authorization succeeds but search returns an error, note the HTTP status and displayed message. CI cannot validate live Google account grants or project configuration.
+
+## Physical-device acceptance checklist
+
+- Connect opens official consent and asks for metadata-only scope initially.
+- Verified account email appears only after account verification succeeds.
+- Search returns file/folder metadata or a clear empty result.
+- Content access is requested separately for a user-selected supported file.
+- Denial/cancellation leaves the account disconnected.
+- Live device test remains required; CI does not verify the Cloud project setup.
