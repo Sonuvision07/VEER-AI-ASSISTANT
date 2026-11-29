@@ -26,4 +26,7 @@ test("compares valid checksum digests case-insensitively", () => {
   assert.equal(matchesKnowledgeBackupChecksum(actual, {algorithm:"SHA-256",value:actual.toUpperCase()}), true);
   assert.equal(matchesKnowledgeBackupChecksum(actual, {algorithm:"SHA-256",value:"0".repeat(64)}), false);
   assert.equal(matchesKnowledgeBackupChecksum(actual, {algorithm:"SHA-1",value:actual}), false);
+  assert.equal(matchesKnowledgeBackupChecksum("short", {algorithm:"SHA-256",value:"short"}), false);
+  assert.equal(matchesKnowledgeBackupChecksum("g".repeat(64), {algorithm:"SHA-256",value:"g".repeat(64)}), false);
+  assert.equal(matchesKnowledgeBackupChecksum(null, {algorithm:"SHA-256",value:actual}), false);
 });
