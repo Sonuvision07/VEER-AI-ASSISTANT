@@ -80,6 +80,18 @@ const server = createServer(async (req, res) => {
       json(res, 503, { error: error instanceof Error ? error.message : "Knowledge contradiction scan failed." }); return;
     }
   }
+  if (req.method === "POST" && url.pathname === "/api/knowledge/refresh") {
+    if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
+    try {
+      const input = await body(req);
+      if (typeof input.knowledgeId !== "string") { json(res, 400, { error: "Provide knowledgeId." }); return; }
+      const result = await refreshKnowledgeItem(input.knowledgeId);
+      if (!result) { json(res, 404, { error: "Knowledge item not found." }); return; }
+      json(res, 200, { ...result, note: "New search snippets are saved as unverified. Refreshing does not overwrite or auto-approve the original item." }); return;
+    } catch (error) {
+      json(res, 502, { error: error instanceof Error ? error.message : "Knowledge refresh failed." }); return;
+    }
+  }
   if (req.method === "GET" && url.pathname === "/api/knowledge/quality") {
     if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
     try {
