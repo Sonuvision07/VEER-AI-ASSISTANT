@@ -11,12 +11,16 @@ test("rejects malformed or excessive message history", () => {
   assert.equal(validateInput({ prompt: "x", messages: [{ role: "user", content: 7 }] }), false);
 });
 test("validates attachment structure", () => {
-  assert.equal(validateInput({ prompt: "x", messages: [], attachments: [{ mimeType: "image/png", data: "a" }] }), true);
+  assert.equal(validateInput({ prompt: "x", messages: [], attachments: [{ mimeType: "image/png", data: "YWJj" }] }), true);
   assert.equal(validateInput({ prompt: "x", messages: [], attachments: ["bad"] }), false);
+  assert.equal(validateInput({ prompt: "x", messages: [], attachments: [{ mimeType: "image/png", data: "not-base64!" }] }), false);
+  assert.equal(validateInput({ prompt: "x", messages: [], attachments: [{ mimeType: "image/svg+xml", data: "PHN2Zz4=" }] }), false);
+  assert.equal(validateInput({ prompt: "x", messages: [], attachments: Array(5).fill({ mimeType: "image/png", data: "YWJj" }) }), false);
 });
 test("accepts only supported image MIME and size", () => {
-  assert.equal(allowedImage("image/png", "abc"), true);
-  assert.equal(allowedImage("image/svg+xml", "abc"), false);
+  assert.equal(allowedImage("image/png", "YWJj"), true);
+  assert.equal(allowedImage("image/png", "bad!"), false);
+  assert.equal(allowedImage("image/svg+xml", "PHN2Zz4="), false);
   assert.equal(allowedImage("image/png", "x".repeat(12000000)), false);
 });
 
