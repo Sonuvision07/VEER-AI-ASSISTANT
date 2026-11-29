@@ -109,3 +109,77 @@ test("list and delete operations always scope SQL by authenticated owner", async
   assert.match(calls[1].statement, /WHERE owner = \? AND knowledge_id = \?/);
   assert.deepEqual(calls[1].params, ["owner-beta", "123e4567-e89b-12d3-a456-426614174000"]);
 });
+
+test("manual review updates are owner-scoped and only mark verified on explicit approval", async () => {
+  const calls = [];
+  const sql = async (strings, ...params) => {
+    const statement = strings.join("?");
+    if (/UPDATE veer_knowledge/.test(statement)) {
+      calls.push({ statement, params });
+      return [{ knowledge_id: params[0], review_status: statement.includes("'verified'") ? "verified" : "needs_review" }];
+    }
+    return [];
+  };
+  const { updateKnowledgeReview } = await import("./knowledgeStore.js");
+  const id = "123e4567-e89b-12d3-a456-426614174000";
+  const approved = await updateKnowledgeReview("owner-alpha", id, "verified", { sql });
+  assert.equal(approved.review_status, "verified");
+  assert.match(calls[0].statement, /review_status = 'verified', last_verified_at = NOW\(\)/);
+  assert.match(calls[0].statement, /review_after = NOW\(\) \+ INTERVAL '30 days'/);
+  assert.match(calls[0].statement, /RETURNING knowledge_id, topic, review_status, last_verified_at, review_after/);
+  assert.match(calls[0].statement, /WHERE owner = \? AND knowledge_id = \?/);
+  assert.deepEqual(calls[0].params, ["owner-alpha", id]);
+  const reverted = await updateKnowledgeReview("owner-beta", id, "needs_review", { sql });
+  assert.equal(reverted.review_status, "needs_review");
+  assert.match(calls[1].statement, /last_verified_at = NULL/);
+  assert.match(calls[1].statement, /RETURNING knowledge_id, topic, review_status, last_verified_at, review_after/);
+  assert.deepEqual(calls[1].params, ["owner-beta", id]);
+  await assert.rejects(updateKnowledgeReview("owner-alpha", id, "approved", { sql }), /verified or needs_review/);
+});
+
+test("manual review rejects malformed UUIDs before database access", async () => {
+  const sql = async () => { throw new Error("database should not be called"); };
+  const { updateKnowledgeReview } = await import("./knowledgeStore.js");
+  await assert.rejects(
+    updateKnowledgeReview("owner-alpha", "------------------------------------", "verified", { sql }),
+    /Knowledge ID is invalid/,
+  );
+});
+
+test("retrieval returns no records for a different owner and binds the owner filter", async () => {
+  const calls = [];
+  const sql = async (strings, ...params) => {
+    const statement = strings.join("?");
+    if (/SELECT knowledge_id/.test(statement)) calls.push({ statement, params });
+    return [];
+  };
+  const { retrieveKnowledge } = await import("./knowledgeStore.js");
+  const rows = await retrieveKnowledge("owner-b", "private topic", { sql, limit: 5 });
+  assert.deepEqual(rows, []);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].statement, /WHERE owner = \?/);
+  assert.equal(calls[0].params[1], "owner-b");
+});
+
+test("list, delete and review preserve not-found behavior for records owned by someone else", async () => {
+  const calls = [];
+  const sql = async (strings, ...params) => {
+    const statement = strings.join("?");
+    if (/SELECT knowledge_id|DELETE FROM veer_knowledge|UPDATE veer_knowledge/.test(statement)) {
+      calls.push({ statement, params });
+    }
+    return [];
+  };
+  const { listKnowledge, deleteKnowledge, updateKnowledgeReview } = await import("./knowledgeStore.js");
+  const id = "123e4567-e89b-12d3-a456-426614174000";
+  assert.deepEqual(await listKnowledge("owner-b", { sql }), []);
+  assert.equal(await deleteKnowledge("owner-b", id, { sql }), false);
+  assert.equal(await updateKnowledgeReview("owner-b", id, "verified", { sql }), null);
+  assert.equal(calls.length, 3);
+  assert.match(calls[0].statement, /WHERE owner=\?/);
+  assert.equal(calls[0].params[0], "owner-b");
+  assert.match(calls[1].statement, /WHERE owner = \? AND knowledge_id = \?/);
+  assert.deepEqual(calls[1].params, ["owner-b", id]);
+  assert.match(calls[2].statement, /WHERE owner = \? AND knowledge_id = \?/);
+  assert.deepEqual(calls[2].params, ["owner-b", id]);
+});
