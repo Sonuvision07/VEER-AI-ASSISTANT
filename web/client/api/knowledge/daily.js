@@ -5,8 +5,8 @@ import { getKnowledgeSettings } from "../../lib/knowledgeSettings.js";
 import { runKnowledgeLearningCycle, evaluateSavedKnowledgeEvidence } from "../../lib/knowledgeLearningScheduler.js";
 import { getSearchProviderConfig } from "../../lib/searchProvider.js";
 
-function authorized(req) {
-  const expected = process.env.CRON_SECRET;
+export function isAuthorizedCronRequest(req, env = process.env) {
+  const expected = env.CRON_SECRET;
   const supplied = /^Bearer ([\x21-\x7e]{1,4096})$/.exec(req.headers?.authorization || "")?.[1];
   if (!expected || expected.length < 24 || !supplied) return false;
   const a = Buffer.from(expected, "utf8"), b = Buffer.from(supplied, "utf8");
@@ -26,7 +26,7 @@ export default async function handler(req, res) {
     res.setHeader("Allow", "GET");
     return sendJson(res, 405, { ok: false, error: "Method not allowed" });
   }
-  if (!authorized(req)) return sendJson(res, 401, { ok: false, error: "Unauthorized scheduled task" });
+  if (!isAuthorizedCronRequest(req)) return sendJson(res, 401, { ok: false, error: "Unauthorized scheduled task" });
 
   const owner = process.env.VEER_CLOUD_OWNER_ID || "primary";
   try {
