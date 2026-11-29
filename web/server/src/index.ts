@@ -2,7 +2,7 @@ import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
 import { configuredProvidersWithVault, providerVaultHealth, selectedProvider, providerFallbackOrder, streamCompatibleProvider, streamGeminiProvider } from "./providers.js";
-import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, listKnowledgeForReview, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, getKnowledgeQualityReport } from "./knowledge.js";
+import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, listKnowledgeForReview, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, getKnowledgeQualityReport, getKnowledgeSourceComparison } from "./knowledge.js";
 
 const port = Number(process.env.PORT || 8787);
 const origin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
@@ -60,6 +60,15 @@ const server = createServer(async (req, res) => {
       const items = await manageKnowledge({ query: url.searchParams.get("q") || "", status: status as "all"|"unverified"|"verified"|"rejected", limit: 40 });
       json(res, 200, { items, status }); return;
     } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : "Knowledge management search failed." }); return; }
+  }
+  if (req.method === "GET" && url.pathname === "/api/knowledge/compare") {
+    if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
+    try {
+      const comparisons = await getKnowledgeSourceComparison();
+      json(res, 200, { comparisons, note: "Source count is a comparison aid, not proof of accuracy." }); return;
+    } catch (error) {
+      json(res, 503, { error: error instanceof Error ? error.message : "Knowledge source comparison failed." }); return;
+    }
   }
   if (req.method === "GET" && url.pathname === "/api/knowledge/quality") {
     if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
