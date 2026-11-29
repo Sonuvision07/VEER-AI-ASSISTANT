@@ -32,6 +32,7 @@ export default async function handler(req, res) {
     service: "veer-api",
     runtime: "vercel-functions",
     aiConfigured,
+    configuredProviders: aiConfigured ? ["gemini"] : [],
     databaseConfigured,
     databaseReachable,
     cloudAuthConfigured,
