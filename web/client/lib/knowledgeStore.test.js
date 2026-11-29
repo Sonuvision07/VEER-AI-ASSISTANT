@@ -59,8 +59,9 @@ test("retrieval rejects empty, oversized queries and invalid limits", async () =
 test("schema migration marks legacy records for review and allows null verification time", async () => {
   const statements = [];
   const sql = async (strings) => {
-    statements.push(strings.join(" "));
-    return [];
+    const statement = strings.join(" ");
+    statements.push(statement);
+    return /INSERT INTO veer_schema_migrations/.test(statement) ? [{ migration_id: "knowledge_review_status_v1" }] : [];
   };
   const { ensureKnowledgeSchema } = await import("./knowledgeStore.js");
   await ensureKnowledgeSchema(sql);
