@@ -58,9 +58,11 @@ async function ensureKnowledgeTable() {
     source_url TEXT NOT NULL,
     source_name TEXT NOT NULL,
     content_hash TEXT NOT NULL UNIQUE,
+    owner_id TEXT,
     verification_status TEXT NOT NULL DEFAULT 'unverified',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`;
+  await sql`ALTER TABLE veer_knowledge_items ADD COLUMN IF NOT EXISTS owner_id TEXT`;
   return sql;
 }
 
