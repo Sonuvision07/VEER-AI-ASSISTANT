@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createCipheriv, randomBytes } from "node:crypto";
-import { configuredProviders, configuredProvidersWithVault, selectedProvider, decryptProviderCredential, isRetryableProviderError, providerFallbackOrder, streamGeminiProvider, runWithProviderTimeout } from "../dist/providers.js";
+import { configuredProviders, configuredProvidersWithVault, selectedProvider, decryptProviderCredential, isRetryableProviderError, providerFallbackOrder, streamGeminiProvider, runWithProviderTimeout, providerCircuitStatus, providerCircuitAllowsAttempt, recordProviderSuccess, recordProviderFailure, resetProviderCircuitsForTests } from "../dist/providers.js";
 
 const envNames = ["GEMINI_API_KEY","GROQ_API_KEY","OPENROUTER_API_KEY","OPENAI_API_KEY","XAI_API_KEY","VEER_DEFAULT_PROVIDER","DATABASE_URL","POSTGRES_URL","VEER_CREDENTIAL_ENCRYPTION_KEY"];
 function cleanEnv(run) {
@@ -108,4 +108,28 @@ test("client cancellation is preserved and is not converted into a retryable tim
   }));
   parent.abort();
   await assert.rejects(pending, error => error.name === "AbortError" && !isRetryableProviderError(error));
+});
+
+
+test("provider circuit opens after three transient failures and recovers after cooldown", () => {
+  resetProviderCircuitsForTests();
+  const failure = new Error("Provider request failed (503): unavailable");
+  recordProviderFailure("groq", failure, 1000);
+  recordProviderFailure("groq", failure, 1100);
+  assert.equal(providerCircuitStatus("groq", 1100).state, "closed");
+  recordProviderFailure("groq", failure, 1200);
+  assert.equal(providerCircuitStatus("groq", 1200).state, "open");
+  assert.equal(providerCircuitAllowsAttempt("groq", 2000), false);
+  assert.equal(providerCircuitStatus("groq", 31200).state, "half_open");
+  assert.equal(providerCircuitAllowsAttempt("groq", 31200), true);
+});
+
+test("provider success resets circuit and non-retryable errors do not count", () => {
+  resetProviderCircuitsForTests();
+  recordProviderFailure("openai", new Error("Provider request failed (401): unauthorized"), 1000);
+  assert.equal(providerCircuitStatus("openai", 1000).consecutiveFailures, 0);
+  recordProviderFailure("openai", new Error("Provider request failed (503): unavailable"), 1100);
+  recordProviderSuccess("openai", 1200);
+  assert.equal(providerCircuitStatus("openai", 1200).state, "closed");
+  assert.equal(providerCircuitStatus("openai", 1200).consecutiveFailures, 0);
 });
