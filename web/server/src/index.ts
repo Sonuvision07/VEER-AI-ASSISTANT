@@ -1,7 +1,7 @@
 import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
-import { configuredProvidersWithVault, selectedProvider, streamCompatibleProvider, streamGeminiProvider, providerFallbackOrder, isRetryableProviderError, runWithProviderTimeout } from "./providers.js";
+import { configuredProvidersWithVault, selectedProvider, streamCompatibleProvider, streamGeminiProvider, providerFallbackOrder, isRetryableProviderError, runWithProviderTimeout, providerCircuitStatus, providerCircuitAllowsAttempt, recordProviderSuccess, recordProviderFailure } from "./providers.js";
 import { listExternalConnections, connectionReadiness } from "./connectionEngine.js";
 
 const port = Number(process.env.PORT || 8787);
@@ -39,7 +39,7 @@ const server = createServer(async (req, res) => {
   if (req.method === "GET" && url.pathname === "/api/health") {
     const providers = await configuredProvidersWithVault();
     const active = selectedProvider(providers);
-    json(res, 200, { ok: true, model: active?.model || model, aiConfigured: providers.length > 0, activeProvider: active?.id || null, configuredProviders: providers.map(p => p.id) }); return;
+    json(res, 200, { ok: true, model: active?.model || model, aiConfigured: providers.length > 0, activeProvider: active?.id || null, configuredProviders: providers.map(p => p.id), providerHealth: providers.map(p => providerCircuitStatus(p.id)) }); return;
   }
   if (req.method !== "POST" || url.pathname !== "/api/chat") { json(res, 404, { error: "Route not found" }); return; }
   const ip = req.socket.remoteAddress || "unknown", now = Date.now(), bucket = rate.get(ip) || { start: now, count: 0 };
