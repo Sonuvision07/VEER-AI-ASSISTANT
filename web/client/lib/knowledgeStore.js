@@ -8,6 +8,7 @@ const MAX_SOURCE_TITLE = 300;
 const MAX_SOURCE_URL = 2_048;
 const MAX_SOURCE_SNIPPET = 2_000;
 const MAX_CONFIDENCE = 1;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export class KnowledgeStoreError extends Error {
   constructor(message, status = 400) { super(message); this.status = status; }
@@ -154,7 +155,7 @@ export async function deleteKnowledge(owner, knowledgeId, { sql = getDatabase() 
   if (typeof owner !== "string" || !owner.trim() || owner.length > 200) {
     throw new KnowledgeStoreError("Knowledge owner is invalid", 401);
   }
-  if (typeof knowledgeId !== "string" || !/^[0-9a-f-]{36}$/i.test(knowledgeId)) {
+  if (typeof knowledgeId !== "string" || !UUID_PATTERN.test(knowledgeId)) {
     throw new KnowledgeStoreError("Knowledge ID is invalid");
   }
   await ensureKnowledgeSchema(sql);
