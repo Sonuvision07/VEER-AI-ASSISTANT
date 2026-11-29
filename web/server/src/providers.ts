@@ -57,6 +57,37 @@ export async function configuredProvidersWithVault(): Promise<ProviderConfig[]> 
   }
 }
 
+export type ProviderVaultHealth = {
+  status: "disabled" | "misconfigured" | "connected" | "error";
+  savedProviderCount: number;
+  message: string;
+};
+
+export async function providerVaultHealth(): Promise<ProviderVaultHealth> {
+  const databaseUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  const encryptionSecret = process.env.VEER_CREDENTIAL_ENCRYPTION_KEY || "";
+  if (!databaseUrl && !encryptionSecret) {
+    return { status: "disabled", savedProviderCount: 0, message: "Credential vault is not configured." };
+  }
+  if (!databaseUrl || !/^[a-fA-F0-9]{64}$/.test(encryptionSecret)) {
+    return { status: "misconfigured", savedProviderCount: 0, message: "Vault configuration is incomplete or invalid." };
+  }
+  try {
+    const sql = neon(databaseUrl);
+    const owner = process.env.VEER_CLOUD_OWNER_ID || "primary";
+    const rows = await sql`SELECT provider,encrypted_data,iv,auth_tag FROM veer_provider_credentials WHERE owner=${owner}`;
+    let validCount = 0;
+    for (const row of rows) {
+      if (!["gemini","groq","openrouter","openai","xai"].includes(row.provider)) continue;
+      decryptProviderCredential(row.encrypted_data, row.iv, row.auth_tag, encryptionSecret);
+      validCount++;
+    }
+    return { status: "connected", savedProviderCount: validCount, message: "Credential vault is reachable and encrypted records passed integrity checks." };
+  } catch {
+    return { status: "error", savedProviderCount: 0, message: "Vault could not be read or an encrypted record failed validation." };
+  }
+}
+
 export function selectedProvider(available: ProviderConfig[] = configuredProviders()): ProviderConfig | undefined {
   const requested = (process.env.VEER_DEFAULT_PROVIDER || "gemini").toLowerCase() as ProviderId;
   return available.find(p => p.id === requested) || available[0];
