@@ -1,5 +1,5 @@
 import { consumeOAuthTransaction } from "./oauthTransactionStore.js";
-import { createOAuthProviderAdapter } from "./oauthProviderAdapters.js";
+import { createOAuthProviderAdapter, getOAuthRedirectUri } from "./oauthProviderAdapters.js";
 import { saveOAuthConnection } from "./oauthTokenVault.js";
 
 const PROVIDERS = new Set(["github", "google"]);
@@ -15,7 +15,6 @@ export async function completeOAuthConnection({
   provider,
   state,
   code,
-  redirectUri,
   stateSecret,
   encryptionSecret,
   env = process.env,
@@ -28,7 +27,7 @@ export async function completeOAuthConnection({
     return { ok: false, error: "invalid_callback_parameters" };
   }
 
-  const transaction = await consumeOAuthTransaction({
+  let redirectUri;\n  try { redirectUri = getOAuthRedirectUri(provider, env); }\n  catch { return { ok: false, error: "oauth_redirect_not_configured" }; }\n\n  const transaction = await consumeOAuthTransaction({
     sql,
     state,
     ownerId: authenticatedOwnerId,
