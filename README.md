@@ -123,3 +123,7 @@ The Knowledge Manager can now explicitly mark one record as a duplicate of anoth
 ## Step 29 — Server-side backup integrity gate
 
 Before a restore preview can begin, the Knowledge Manager now sends the complete checksum-bearing backup to the authenticated server verification endpoint. The server independently recalculates SHA-256, uses a timing-safe digest comparison, and reports the item count plus field-validity totals. A missing or mismatched checksum blocks the restore flow; a checksum is an integrity check, not proof of authorship or factual accuracy. Legacy files without checksums must be re-exported before restoring through the current UI.
+
+## Step 29 — Server-side backup integrity verification tests
+
+Added server regression tests for valid SHA-256 verification, valid/invalid record counts, corrupted content, missing checksum metadata, unsupported algorithms, malformed digests, non-array input, and the 10,000-record verification limit. The authenticated verification endpoint checks the checksum before the restore preview; checksum validation is an integrity check, not a signature or proof of source authenticity.
