@@ -6,7 +6,12 @@ export type WebSearchResult = { title: string; url: string; snippet: string; sou
 function decodeHtml(value: string): string {
   return value.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'")
     .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ")
-    .replace(/&#(\d+);/g, (_match, code: string) => String.fromCodePoint(Number(code)))
+    .replace(/&#(x[0-9a-f]+|\d+);/gi, (_match, code: string) => {
+      const point = code[0].toLowerCase() === "x" ? Number.parseInt(code.slice(1), 16) : Number(code);
+      // Invalid Unicode scalar values must not crash search-result parsing.
+      if (!Number.isInteger(point) || point < 0 || point > 0x10ffff || (point >= 0xd800 && point <= 0xdfff)) return "\uFFFD";
+      return String.fromCodePoint(point);
+    })
     .replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 }
 
