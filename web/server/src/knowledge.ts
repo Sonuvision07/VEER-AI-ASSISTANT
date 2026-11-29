@@ -61,7 +61,40 @@ async function ensureKnowledgeTable() {
     verification_status TEXT NOT NULL DEFAULT 'unverified',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`;
+  await sql`ALTER TABLE veer_knowledge_items ADD COLUMN IF NOT EXISTS last_checked_at TIMESTAMPTZ`;
+  await sql`ALTER TABLE veer_knowledge_items ADD COLUMN IF NOT EXISTS next_check_at TIMESTAMPTZ`;
+  await sql`ALTER TABLE veer_knowledge_items ADD COLUMN IF NOT EXISTS refresh_attempts INTEGER NOT NULL DEFAULT 0`;
   return sql;
+}
+
+export function nextKnowledgeCheckDate(now = Date.now(), days = 30): Date {
+  const safeDays = Math.max(1, Math.min(365, Math.floor(days)));
+  return new Date(now + safeDays * 86400000);
+}
+
+export async function refreshKnowledgeItem(id: string) {
+  const safeId = id.trim().slice(0, 64);
+  if (!/^[a-f0-9]{32,64}$/i.test(safeId)) throw new Error("Invalid knowledge item ID.");
+  const sql = await ensureKnowledgeTable();
+  const found = await sql`SELECT id,title,content,source_url,source_name,verification_status,created_at
+    FROM veer_knowledge_items WHERE id = ${safeId} LIMIT 1`;
+  const item = found[0];
+  if (!item) return null;
+  const results = await searchWeb(String(item.title));
+  const saved = [];
+  for (const result of results.slice(0, 3)) {
+    const content = (result.snippet || "").trim();
+    if (content.length < 40 || result.url === item.source_url) continue;
+    try {
+      const record = await saveKnowledgeItem({ title: result.title, content, sourceUrl: result.url, sourceName: new URL(result.url).hostname });
+      if (record) saved.push(record);
+    } catch { /* One bad result must not stop the remaining refresh candidates. */ }
+  }
+  const rows = await sql`UPDATE veer_knowledge_items
+    SET last_checked_at = NOW(), next_check_at = NOW() + INTERVAL '30 days', refresh_attempts = refresh_attempts + 1
+    WHERE id = ${safeId}
+    RETURNING id,title,last_checked_at,next_check_at,refresh_attempts`;
+  return { item: rows[0], discovered: saved.length, saved };
 }
 
 export async function saveKnowledgeItem(input: { title: string; content: string; sourceUrl: string; sourceName: string }) {
