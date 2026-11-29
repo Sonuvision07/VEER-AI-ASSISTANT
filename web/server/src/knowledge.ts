@@ -874,8 +874,11 @@ export function summarizeKnowledgeRestoreProgress(checkpoints: unknown[], itemBa
     if (!maximum || !Number.isSafeInteger(index) || (index as number) < 0 || (index as number) >= maximum) continue;
     const key = kind + ":" + index;
     if (seen.has(key)) continue;
+    if (typeof row.batch_checksum !== "string" || !/^[a-f0-9]{64}$/i.test(row.batch_checksum)) continue;
     const fields = kind === "items" ? ["inserted", "skipped", "invalid"] : ["linked", "skipped"];
-    if (fields.some(field => !Number.isSafeInteger(Number(row[field])) || Number(row[field]) < 0)) continue;
+    if (fields.some(field => !Number.isSafeInteger(row[field]) || (row[field] as number) < 0)) continue;
+    if (kind === "items" && Number(row.linked ?? 0) !== 0) continue;
+    if (kind === "links" && (Number(row.inserted ?? 0) !== 0 || Number(row.invalid ?? 0) !== 0)) continue;
     seen.add(key);
     completed[kind as "items" | "links"]++;
     if (kind === "items") {
