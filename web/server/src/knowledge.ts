@@ -269,6 +269,20 @@ export async function markKnowledgeDuplicate(duplicateId: string, canonicalId: s
   return rows[0];
 }
 
+export function isValidKnowledgeUnlink(duplicateId: string, canonicalId: string): boolean {
+  return isValidKnowledgeDuplicateLink(duplicateId, canonicalId);
+}
+
+export async function unlinkKnowledgeDuplicate(duplicateId: string, canonicalId: string) {
+  const duplicate = duplicateId.trim(), canonical = canonicalId.trim();
+  if (!isValidKnowledgeUnlink(duplicate, canonical)) throw new Error("Invalid duplicate relationship IDs.");
+  const sql = await ensureKnowledgeTable();
+  const rows = await sql`UPDATE veer_knowledge_items SET duplicate_of = NULL
+    WHERE id = ${duplicate} AND duplicate_of = ${canonical} RETURNING id`;
+  if (!rows.length) throw new Error("The expected duplicate relationship was not found; nothing was changed.");
+  return rows[0];
+}
+
 export async function listKnowledgeDuplicateLinks() {
   const sql = await ensureKnowledgeTable();
   return sql`SELECT item.id,item.title,item.source_url,item.verification_status,item.duplicate_of, canonical.title AS canonical_title,canonical.source_url AS canonical_source_url FROM veer_knowledge_items item JOIN veer_knowledge_items canonical ON canonical.id = item.duplicate_of ORDER BY item.created_at DESC LIMIT 100`;
