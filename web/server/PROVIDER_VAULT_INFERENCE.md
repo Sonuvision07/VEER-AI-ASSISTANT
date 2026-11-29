@@ -223,3 +223,11 @@ No conversation is stored when learning is omitted/false, the answer is too shor
 - A restore writes the selected prior title/content as a new update, always returns the item to `unverified`, and is itself captured by migration 014's audit trigger. The current version remains preserved in history.
 - The UI asks for confirmation and refreshes the audit history after a successful restore. No direct database mutation or history deletion is exposed.
 - Apply migration 014 before relying on historical snapshots. Build, tests, CI and deployment remain unverified.
+
+
+## Step 30 — Audited knowledge version restore
+- Added authenticated owner-scoped `POST /api/knowledge/restore`. It restores title, content, source metadata and tags from an existing update snapshot, but always sets the restored record to `unverified`.
+- The fingerprint is recomputed server-side from the selected audit snapshot using the same NFKC/lowercase/whitespace normalization and SHA-256 algorithm as the knowledge store; client-supplied restore content is never trusted.
+- Restore uses the current item's `expectedUpdatedAt` as an optimistic concurrency guard. A stale item returns HTTP 409; a duplicate fingerprint returns HTTP 409 without overwriting another item.
+- The existing database audit trigger records the current-to-restored transition as a new audit event. The UI offers restore only for prior update snapshots and refreshes the displayed item/history after success.
+- Apply migration 014 before using restore. Build, tests, CI and deployment remain unverified.
