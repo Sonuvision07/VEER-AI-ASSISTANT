@@ -329,3 +329,29 @@ test("server backup verifier reports invalid records without treating checksum a
   assert.equal(result.valid, 0);
   assert.equal(result.invalid, 1);
 });
+
+
+test("server verifies valid SHA-256 backup checksums and reports record validation counts", () => {
+  const items = [
+    { title:"A useful source", content:"This is a sufficiently long source record for safe backup and restoration.", source_url:"https://example.com/article", source_name:"Example", verification_status:"verified", created_at:"2026-11-01T10:00:00.000Z" },
+    { title:"Invalid source", content:"short", source_url:"javascript:alert(1)", source_name:"Example", verification_status:"verified", created_at:"2026-11-01T10:00:00.000Z" }
+  ];
+  const checksum = createHash("sha256").update(JSON.stringify(items)).digest("hex");
+  const result = verifyKnowledgeBackupChecksum(items, {algorithm:"SHA-256",value:checksum});
+  assert.equal(result.verified, true);
+  assert.equal(result.itemCount, 2);
+  assert.equal(result.valid, 1);
+  assert.equal(result.invalid, 1);
+  assert.match(result.note, /does not prove who created the backup/);
+});
+
+test("server rejects altered backups and malformed checksum metadata", () => {
+  const items = [{title:"A useful source"}];
+  const checksum = createHash("sha256").update(JSON.stringify(items)).digest("hex");
+  assert.throws(() => verifyKnowledgeBackupChecksum(items, {algorithm:"SHA-256",value:"0".repeat(64)}), /checksum mismatch/);
+  assert.throws(() => verifyKnowledgeBackupChecksum(items, null), /required/);
+  assert.throws(() => verifyKnowledgeBackupChecksum(items, {algorithm:"SHA-1",value:checksum}), /Unsupported/);
+  assert.throws(() => verifyKnowledgeBackupChecksum(items, {algorithm:"SHA-256",value:"xyz"}), /Unsupported/);
+  assert.throws(() => verifyKnowledgeBackupChecksum("not-an-array", {algorithm:"SHA-256",value:checksum}), /at most 10,000/);
+  assert.throws(() => verifyKnowledgeBackupChecksum(Array(10001).fill({}), {algorithm:"SHA-256",value:checksum}), /at most 10,000/);
+});
