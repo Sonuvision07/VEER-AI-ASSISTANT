@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates } from "../dist/knowledge.js";
+import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, isKnowledgeStale } from "../dist/knowledge.js";
 
 test("knowledge saving rejects unsafe source protocols before database access", async () => {
   await assert.rejects(
@@ -90,4 +90,17 @@ test("automatic learning is capped at three source snippets", () => {
     source: "DuckDuckGo"
   }));
   assert.equal(autoLearnCandidates(results, true, true).length, 3);
+});
+
+
+test("knowledge title normalization detects formatting-only title variants", () => {
+  assert.equal(normalizeKnowledgeTitle("Gold ETF: How to Invest!"), normalizeKnowledgeTitle("gold etf how to invest"));
+  assert.notEqual(normalizeKnowledgeTitle("Gold ETF"), normalizeKnowledgeTitle("Gold loan"));
+});
+
+test("knowledge age warning starts after 180 days and ignores invalid dates", () => {
+  const now = Date.parse("2026-11-29T00:00:00Z");
+  assert.equal(isKnowledgeStale("2026-01-01T00:00:00Z", now), true);
+  assert.equal(isKnowledgeStale("2026-11-01T00:00:00Z", now), false);
+  assert.equal(isKnowledgeStale("not-a-date", now), false);
 });
