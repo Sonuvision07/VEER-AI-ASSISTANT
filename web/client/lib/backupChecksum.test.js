@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isValidKnowledgeBackupChecksum } from "./backupChecksum.js";
+import { isValidKnowledgeBackupChecksum, matchesKnowledgeBackupChecksum } from "./backupChecksum.js";
 
 const digest = "a".repeat(64);
 
@@ -18,4 +18,12 @@ test("rejects absent, primitive, and array checksum metadata", () => {
   for (const value of [undefined, null, "", 42, [], ["SHA-256",digest]]) {
     assert.equal(isValidKnowledgeBackupChecksum(value), false);
   }
+});
+
+test("compares valid checksum digests case-insensitively", () => {
+  const actual = "abcdef0123456789".repeat(4);
+  assert.equal(matchesKnowledgeBackupChecksum(actual, {algorithm:"SHA-256",value:actual}), true);
+  assert.equal(matchesKnowledgeBackupChecksum(actual, {algorithm:"SHA-256",value:actual.toUpperCase()}), true);
+  assert.equal(matchesKnowledgeBackupChecksum(actual, {algorithm:"SHA-256",value:"0".repeat(64)}), false);
+  assert.equal(matchesKnowledgeBackupChecksum(actual, {algorithm:"SHA-1",value:actual}), false);
 });
