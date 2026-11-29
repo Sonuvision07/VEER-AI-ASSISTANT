@@ -5,7 +5,7 @@ import { createPasswordVerifier, verifyPassword, createSessionToken, readCookie,
 import { storeOwnerSession, revokeOwnerSession, sessionExpiry, OWNER_SESSION_MAX_AGE_SECONDS } from "./sessionStore.js";
 import { resolveOwnerContext } from "./ownerContext.js";
 import { configuredProvidersWithVault, providerVaultHealth, selectedProvider, providerFallbackOrder, streamCompatibleProvider, streamGeminiProvider } from "./providers.js";
-import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, listKnowledgeForReview, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, getKnowledgeQualityReport, getKnowledgeSourceComparison } from "./knowledge.js";
+import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, listKnowledgeForReview, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, getKnowledgeQualityReport, getKnowledgeSourceComparison, saveOwnerKnowledgeItem, searchOwnerKnowledge, listOwnerKnowledgeForReview, manageOwnerKnowledge, updateOwnerKnowledgeVerification, getOwnerKnowledgeQualityReport, getOwnerKnowledgeSourceComparison } from "./knowledge.js";
 
 const port = Number(process.env.PORT || 8787);
 const origin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
@@ -116,67 +116,92 @@ const server = createServer(async (req, res) => {
     }
   }
   if (req.method === "GET" && url.pathname === "/api/knowledge/search") {
-    if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
     try {
+      const owner = await resolveOwnerContext(req.headers.cookie).catch(() => null);
+      if (owner) {
+        const items = await searchOwnerKnowledge(owner.ownerId, url.searchParams.get("q") || "");
+        json(res, 200, { items, scope: "owner" }); return;
+      }
+      if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "Owner login or administrator bearer token is required." }); return; }
       const items = await searchKnowledge(url.searchParams.get("q") || "");
-      json(res, 200, { items }); return;
+      json(res, 200, { items, scope: "legacy-admin" }); return;
     } catch (error) {
       json(res, 503, { error: error instanceof Error ? error.message : "Knowledge search failed." }); return;
     }
   }
   if (req.method === "GET" && url.pathname === "/api/knowledge/manage") {
-    if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
     try {
+      const owner = await resolveOwnerContext(req.headers.cookie).catch(() => null);
       const status = url.searchParams.get("status") || "all";
       if (!["all", "unverified", "verified", "rejected"].includes(status)) { json(res, 400, { error: "Invalid status filter." }); return; }
-      const items = await manageKnowledge({ query: url.searchParams.get("q") || "", status: status as "all"|"unverified"|"verified"|"rejected", limit: 40 });
-      json(res, 200, { items, status }); return;
+      const filters = { query: url.searchParams.get("q") || "", status: status as "all"|"unverified"|"verified"|"rejected", limit: 40 };
+      if (owner) {
+        const items = await manageOwnerKnowledge(owner.ownerId, filters);
+        json(res, 200, { items, status, scope: "owner" }); return;
+      }
+      if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "Owner login or administrator bearer token is required." }); return; }
+      const items = await manageKnowledge(filters);
+      json(res, 200, { items, status, scope: "legacy-admin" }); return;
     } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : "Knowledge management search failed." }); return; }
   }
   if (req.method === "GET" && url.pathname === "/api/knowledge/compare") {
-    if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
     try {
-      const comparisons = await getKnowledgeSourceComparison();
-      json(res, 200, { comparisons, note: "Source count is a comparison aid, not proof of accuracy." }); return;
+      const owner = await resolveOwnerContext(req.headers.cookie).catch(() => null);
+      if (!owner && !validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "Owner login or administrator bearer token is required." }); return; }
+      const comparisons = owner ? await getOwnerKnowledgeSourceComparison(owner.ownerId) : await getKnowledgeSourceComparison();
+      json(res, 200, { comparisons, scope: owner ? "owner" : "legacy-admin", note: "Source count is a comparison aid, not proof of accuracy." }); return;
     } catch (error) {
       json(res, 503, { error: error instanceof Error ? error.message : "Knowledge source comparison failed." }); return;
     }
   }
   if (req.method === "GET" && url.pathname === "/api/knowledge/quality") {
-    if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
     try {
-      const report = await getKnowledgeQualityReport();
-      json(res, 200, report); return;
+      const owner = await resolveOwnerContext(req.headers.cookie).catch(() => null);
+      if (!owner && !validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "Owner login or administrator bearer token is required." }); return; }
+      const report = owner ? await getOwnerKnowledgeQualityReport(owner.ownerId) : await getKnowledgeQualityReport();
+      json(res, 200, { ...report, scope: owner ? "owner" : "legacy-admin" }); return;
     } catch (error) {
       json(res, 503, { error: error instanceof Error ? error.message : "Knowledge quality report failed." }); return;
     }
   }
   if (req.method === "GET" && url.pathname === "/api/knowledge/review") {
-    if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
-    try { const items = await listKnowledgeForReview(); json(res, 200, { items }); return; }
-    catch (error) { json(res, 503, { error: error instanceof Error ? error.message : "Knowledge review failed." }); return; }
+    try {
+      const owner = await resolveOwnerContext(req.headers.cookie).catch(() => null);
+      if (owner) {
+        const items = await listOwnerKnowledgeForReview(owner.ownerId);
+        json(res, 200, { items, scope: "owner" }); return;
+      }
+      if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "Owner login or administrator bearer token is required." }); return; }
+      const items = await listKnowledgeForReview();
+      json(res, 200, { items, scope: "legacy-admin" }); return;
+    } catch (error) { json(res, 503, { error: error instanceof Error ? error.message : "Knowledge review failed." }); return; }
   }
   if (req.method === "POST" && url.pathname === "/api/knowledge/review") {
-    if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
     try {
+      const owner = await resolveOwnerContext(req.headers.cookie).catch(() => null);
+      if (!owner && !validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "Owner login or administrator bearer token is required." }); return; }
       const input = await body(req);
       if (typeof input.knowledgeId !== "string" || (input.verificationStatus !== "verified" && input.verificationStatus !== "rejected")) {
         json(res, 400, { error: "Provide knowledgeId and verificationStatus (verified or rejected)." }); return;
       }
-      const item = await updateKnowledgeVerification(input.knowledgeId, input.verificationStatus);
+      const item = owner
+        ? await updateOwnerKnowledgeVerification(owner.ownerId, input.knowledgeId, input.verificationStatus)
+        : await updateKnowledgeVerification(input.knowledgeId, input.verificationStatus);
       if (!item) { json(res, 404, { error: "Unverified knowledge item not found." }); return; }
-      json(res, 200, { item }); return;
+      json(res, 200, { item, scope: owner ? "owner" : "legacy-admin" }); return;
     } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : "Could not update knowledge status." }); return; }
   }
   if (req.method === "POST" && url.pathname === "/api/knowledge/learn") {
-    if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required to save knowledge." }); return; }
     try {
+      const owner = await resolveOwnerContext(req.headers.cookie).catch(() => null);
+      if (!owner && !validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "Owner login or administrator bearer token is required to save knowledge." }); return; }
       const input = await body(req);
       if (!input.title || !input.content || !input.sourceUrl || !input.sourceName) {
         json(res, 400, { error: "title, content, sourceUrl, and sourceName are required." }); return;
       }
-      const item = await saveKnowledgeItem({ title: input.title, content: input.content, sourceUrl: input.sourceUrl, sourceName: input.sourceName });
-      json(res, 201, { item, note: "Saved as unverified source material. Verify it against reliable independent sources before treating it as fact." }); return;
+      const record = { title: input.title, content: input.content, sourceUrl: input.sourceUrl, sourceName: input.sourceName };
+      const item = owner ? await saveOwnerKnowledgeItem(owner.ownerId, record) : await saveKnowledgeItem(record);
+      json(res, 201, { item, scope: owner ? "owner" : "legacy-admin", note: "Saved as unverified source material. Verify it against reliable independent sources before treating it as fact." }); return;
     } catch (error) {
       json(res, 400, { error: error instanceof Error ? error.message : "Knowledge item could not be saved." }); return;
     }
@@ -226,23 +251,25 @@ const server = createServer(async (req, res) => {
     // Retrieve saved notes on each normal chat; only call external search for current or explicitly requested topics.
     const wantsWeb = shouldSearchWeb(input.prompt || "", input.webSearch === true);
     const hasDatabase = Boolean(process.env.DATABASE_URL || process.env.POSTGRES_URL);
-    // The current shared bearer token is an administrator credential, not a per-user identity.
-    // Fail closed: public chat requests must never read the shared knowledge table.
+    // Owner sessions access only their own Knowledge records. The admin bearer token remains
+    // a separate legacy/admin path and is never treated as an owner identity.
     const sharedKnowledgeAccess = hasDatabase && validKnowledgeToken(req.headers.authorization);
-    const savedKnowledgeTask = sharedKnowledgeAccess
-      ? searchKnowledge((input.prompt || "").slice(0, 200)).catch(() => [])
-      : Promise.resolve([]);
+    const ownerKnowledgeAccess = hasDatabase && Boolean(ownerContext);
+    const knowledgeQuery = (input.prompt || "").slice(0, 200);
+    const savedKnowledgeTask = ownerKnowledgeAccess
+      ? searchOwnerKnowledge(ownerContext!.ownerId, knowledgeQuery).catch(() => [])
+      : sharedKnowledgeAccess ? searchKnowledge(knowledgeQuery).catch(() => []) : Promise.resolve([]);
     const webSearchTask = wantsWeb
       ? searchWeb(input.prompt || "", AbortSignal.any([controller.signal, AbortSignal.timeout(12000)])).catch(() => [])
       : Promise.resolve([]);
     const [savedKnowledge, webResults] = await Promise.all([savedKnowledgeTask, webSearchTask]);
-    // Auto-learning is doubly opt-in: the user must enable both composer toggles and the server owner must enable VEER_AUTO_LEARN.
-    // Only source snippets are stored, at most three per request, and saveKnowledgeItem always marks them unverified.
-    const learnableResults = autoLearnCandidates(webResults, sharedKnowledgeAccess && input.webSearch === true && input.autoLearn === true, process.env.VEER_AUTO_LEARN === "true");
-    if (hasDatabase && learnableResults.length) {
-      await Promise.allSettled(learnableResults.map(item => saveKnowledgeItem({
-        title: item.title, content: item.snippet, sourceUrl: item.url, sourceName: item.source
-      })));
+    // Learning remains opt-in at both user and server levels. Owner sessions write only to
+    // their own namespace; the legacy bearer token can write only to the admin namespace.
+    const learnableResults = autoLearnCandidates(webResults, (ownerKnowledgeAccess || sharedKnowledgeAccess) && input.webSearch === true && input.autoLearn === true, process.env.VEER_AUTO_LEARN === "true");
+    if (learnableResults.length) {
+      await Promise.allSettled(learnableResults.map(item => ownerKnowledgeAccess
+        ? saveOwnerKnowledgeItem(ownerContext!.ownerId, { title: item.title, content: item.snippet, sourceUrl: item.url, sourceName: item.source })
+        : saveKnowledgeItem({ title: item.title, content: item.snippet, sourceUrl: item.url, sourceName: item.source })));
     }
     const retrievedContext = buildRetrievedContext(savedKnowledge, webResults);
     const sourceRefs = [
