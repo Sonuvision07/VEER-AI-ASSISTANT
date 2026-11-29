@@ -99,6 +99,7 @@ export function providerFallbackOrder(available: ProviderConfig[], preferred?: P
     ? available.find(provider => provider.id === preferred)
     : selectedProvider(available);
   if (!first) return [];
+  if (preferred) return [first];
   return [first, ...available.filter(provider => provider.id !== first.id)];
 }
 
