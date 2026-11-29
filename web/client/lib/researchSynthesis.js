@@ -197,6 +197,10 @@ export async function checkResearchProvider({ env = process.env, fetchImpl = fet
   for (const provider of providers) {
     try {
       const response = await requestProvider(provider, prompt, { fetchImpl, env });
+      if (response.trim() !== "VEER_PROVIDER_OK") {
+        failures.push({ provider: provider.name, status: 502, reason: "unexpected_probe_response" });
+        continue;
+      }
       return { ok: true, provider: provider.name, fallback_used: failures.length > 0 };
     } catch (error) {
       failures.push({ provider: provider.name, status: error?.status || 502 });
