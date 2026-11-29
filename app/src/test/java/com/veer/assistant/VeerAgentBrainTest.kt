@@ -356,7 +356,7 @@ class VeerAgentBrainTest {
 
         assertEquals(null, result.provider)
         assertEquals(0, result.steps)
-        assertTrue(result.message.contains("AI engine"))
+        assertTrue(result.message.contains("provider se connect nahi kar paya"))
     }
 
     @Test fun approvalCheckFailureStopsActionWithoutExecutingIt() {
@@ -1067,7 +1067,7 @@ class VeerAgentBrainTest {
 
         assertEquals(1, attempts)
         assertEquals(null, result.provider)
-        assertTrue(result.message.contains("AI engine"))
+        assertTrue(result.message.contains("provider se connect nahi kar paya"))
     }
 
     @Test fun fallsBackAfterProviderRetryBudgetIsExhausted() {
