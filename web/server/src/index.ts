@@ -45,6 +45,7 @@ const server = createServer(async (req, res) => {
     }
   }
   if (req.method === "GET" && url.pathname === "/api/knowledge/search") {
+    if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
     try {
       const items = await searchKnowledge(url.searchParams.get("q") || "");
       json(res, 200, { items }); return;
@@ -150,7 +151,10 @@ const server = createServer(async (req, res) => {
     // Retrieve saved notes on each normal chat; only call external search for current or explicitly requested topics.
     const wantsWeb = shouldSearchWeb(input.prompt || "", input.webSearch === true);
     const hasDatabase = Boolean(process.env.DATABASE_URL || process.env.POSTGRES_URL);
-    const savedKnowledgeTask = hasDatabase
+    // The current shared bearer token is an administrator credential, not a per-user identity.
+    // Fail closed: public chat requests must never read the shared knowledge table.
+    const sharedKnowledgeAccess = hasDatabase && validKnowledgeToken(req.headers.authorization);
+    const savedKnowledgeTask = sharedKnowledgeAccess
       ? searchKnowledge((input.prompt || "").slice(0, 200)).catch(() => [])
       : Promise.resolve([]);
     const webSearchTask = wantsWeb
@@ -159,7 +163,7 @@ const server = createServer(async (req, res) => {
     const [savedKnowledge, webResults] = await Promise.all([savedKnowledgeTask, webSearchTask]);
     // Auto-learning is doubly opt-in: the user must enable both composer toggles and the server owner must enable VEER_AUTO_LEARN.
     // Only source snippets are stored, at most three per request, and saveKnowledgeItem always marks them unverified.
-    const learnableResults = autoLearnCandidates(webResults, input.webSearch === true && input.autoLearn === true, process.env.VEER_AUTO_LEARN === "true");
+    const learnableResults = autoLearnCandidates(webResults, sharedKnowledgeAccess && input.webSearch === true && input.autoLearn === true, process.env.VEER_AUTO_LEARN === "true");
     if (hasDatabase && learnableResults.length) {
       await Promise.allSettled(learnableResults.map(item => saveKnowledgeItem({
         title: item.title, content: item.snippet, sourceUrl: item.url, sourceName: item.source
