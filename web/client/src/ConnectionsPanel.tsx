@@ -10,6 +10,7 @@ type ProviderId = "gemini" | "groq" | "openrouter" | "openai" | "xai";
 type Credential = { provider: ProviderId; updatedAt: string };
 type KnowledgeItem = { id:string; title:string; content:string; source_url:string; source_name:string; verification_status:string; created_at:string };
 type QualityConflict = { first_id:string; first_title:string; first_content:string; first_source_url:string; first_source_name:string; first_status:string; second_id:string; second_title:string; second_content:string; second_source_url:string; second_source_name:string; second_status:string };
+type PotentialContradiction = QualityConflict & { flagged:boolean; reasons:string[] };
 type QualitySource = { id:string; title:string; source_url:string; source_name:string; verification_status:string; created_at:string };
 type SourceComparison = { normalized_title:string; display_title:string; record_count:number; distinct_source_count:number; distinct_content_count:number; sources:QualitySource[] };
 type ReviewQueueItem = KnowledgeItem & { review_priority:"high"|"normal"|"low"; distinct_source_count?:number };
@@ -115,6 +116,19 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
     } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not refresh knowledge."); }
     finally { setKnowledgeBusy(false); }
   }
+  async function scanContradictions() {
+    setKnowledgeBusy(true); setKnowledgeMessage("");
+    try {
+      if (!adminToken.trim()) throw new Error("Enter the VEER cloud access token first.");
+      const response = await fetch("/api/knowledge/contradictions", { headers: { "Authorization":"Bearer " + adminToken.trim() }, cache:"no-store" });
+      const data = await response.json().catch(()=>({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "Contradiction scan failed ("+response.status+").");
+      setContradictions(Array.isArray(data.contradictions)?data.contradictions:[]);
+      setContradictionPolicy(typeof data.policy === "string" ? data.policy : "");
+      setKnowledgeMessage("Potential contradiction scan complete. Compare original sources before deciding.");
+    } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not scan for contradictions."); }
+    finally { setKnowledgeBusy(false); }
+  }
   async function reviewKnowledge(knowledgeId:string, verificationStatus:"verified"|"rejected") {
     setKnowledgeBusy(true); setKnowledgeMessage("");
     try {
@@ -214,6 +228,18 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
         </div>
         {qualityReport && <div className="knowledge-quality-report" role="status">
           <p>{qualityReport.policy}</p>
+          <div className="knowledge-toolbar">
+            <button disabled={knowledgeBusy} onClick={()=>void scanContradictions()}>{knowledgeBusy?"Scanning…":"Scan potential contradictions"}</button>
+            {contradictions.length>0 && <span>{contradictions.length} potential flags</span>}
+          </div>
+          {contradictionPolicy && <p>{contradictionPolicy}</p>}
+          {contradictions.length>0 ? contradictions.map(item=><article className="knowledge-item" key={item.first_id+item.second_id}>
+            <b>{item.first_title}</b>
+            <p>{item.first_source_name}: {item.first_content.slice(0,220)}</p>
+            <p>{item.second_source_name}: {item.second_content.slice(0,220)}</p>
+            <small>{item.reasons.join(" ")}</small>
+            <p><a href={item.first_source_url} target="_blank" rel="noopener noreferrer">Compare first source ↗</a> · <a href={item.second_source_url} target="_blank" rel="noopener noreferrer">Compare second source ↗</a></p>
+          </article>) : <p>No potential contradictions flagged yet. Run a scan to check.</p>}
           <b>Possible same-title conflicts</b>
           {qualityReport.possibleConflicts.length ? qualityReport.possibleConflicts.map((item,i)=><article className="knowledge-item" key={item.first_id+item.second_id}>
             <b>{item.first_title}</b>
