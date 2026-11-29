@@ -2,7 +2,7 @@ import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
 import { configuredProvidersWithVault, providerVaultHealth, selectedProvider, providerFallbackOrder, streamCompatibleProvider, streamGeminiProvider } from "./providers.js";
-import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, listKnowledgeForReview, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, getKnowledgeQualityReport, getKnowledgeSourceComparison, getKnowledgeContradictions, getKnowledgeUpdateCandidates, refreshKnowledgeItem, claimDueKnowledgeItems, recordKnowledgeRefreshFailure, getKnowledgeBackupPage, restoreKnowledgeBackupItems, getKnowledgeDuplicateCandidates, previewKnowledgeBackupItems } from "./knowledge.js";
+import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, listKnowledgeForReview, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, getKnowledgeQualityReport, getKnowledgeSourceComparison, getKnowledgeContradictions, getKnowledgeUpdateCandidates, refreshKnowledgeItem, claimDueKnowledgeItems, recordKnowledgeRefreshFailure, getKnowledgeBackupPage, restoreKnowledgeBackupItems, getKnowledgeDuplicateCandidates, markKnowledgeDuplicate, listKnowledgeDuplicateLinks, previewKnowledgeBackupItems } from "./knowledge.js";
 
 const port = Number(process.env.PORT || 8787);
 const origin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
@@ -134,6 +134,20 @@ const server = createServer(async (req, res) => {
     } catch (error) {
       json(res, 503, { error: error instanceof Error ? error.message : "Knowledge duplicate scan failed." }); return;
     }
+  }
+  if (req.method === "GET" && url.pathname === "/api/knowledge/duplicates/linked") {
+    if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
+    try { const links = await listKnowledgeDuplicateLinks(); json(res, 200, { links }); return; }
+    catch (error) { json(res, 503, { error: error instanceof Error ? error.message : "Could not list duplicate links." }); return; }
+  }
+  if (req.method === "POST" && url.pathname === "/api/knowledge/duplicates/mark") {
+    if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
+    try {
+      const input = await body(req) as any;
+      if (typeof input.duplicateId !== "string" || typeof input.canonicalId !== "string") { json(res, 400, { error: "duplicateId and canonicalId are required." }); return; }
+      const link = await markKnowledgeDuplicate(input.duplicateId, input.canonicalId);
+      json(res, 200, { link, note: "The duplicate record is now excluded from chat knowledge retrieval. Both source records remain stored and can be restored by a future unlink action." }); return;
+    } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : "Could not mark duplicate." }); return; }
   }
   if (req.method === "GET" && url.pathname === "/api/knowledge/contradictions") {
     if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
