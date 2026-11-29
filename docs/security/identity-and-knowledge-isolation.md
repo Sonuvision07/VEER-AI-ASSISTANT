@@ -51,8 +51,8 @@ Before enabling the browser UI, audit every route in `index.ts` and provider vau
 
 ## Implementation sequence
 
-1. Add auth configuration validation, session table, scrypt verifier, token hashing, cookie parsing/setting, Origin checks, and unit tests.
-2. Add login/session/logout endpoints with brute-force rate limits and expiry/revocation tests.
+1. Add auth configuration validation, session table, scrypt verifier, token hashing, cookie parsing/setting, Origin checks, and unit tests. (Foundation added.)
+2. Add login/session/logout endpoints with database-backed hashed sessions, seven-day expiry, HttpOnly cookie delivery, Origin checks, and a basic per-IP login throttle. (API foundation added; database integration still needs a live DATABASE_URL test.)
 3. Add a minimal login screen and session bootstrap; keep secrets out of localStorage and frontend bundles.
 4. Add owner identity to knowledge storage and all SQL operations; add a nullable migration and owner-scoped deduplication.
 5. Protect provider credential vault endpoints and chat knowledge retrieval with the same server-derived owner identity.
