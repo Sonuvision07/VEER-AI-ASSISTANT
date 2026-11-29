@@ -1,0 +1,38 @@
+name: VEER Knowledge Source Monitor
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: veer-knowledge-source-monitor
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check configured secrets
+        shell: bash
+        env:
+          VEER_CLOUD_API_URL: ${{ secrets.VEER_CLOUD_API_URL }}
+          VEER_CLOUD_API_TOKEN: ${{ secrets.VEER_CLOUD_API_TOKEN }}
+        run: |
+          test -n "$VEER_CLOUD_API_URL" || { echo "Missing VEER_CLOUD_API_URL secret"; exit 1; }
+          test -n "$VEER_CLOUD_API_TOKEN" || { echo "Missing VEER_CLOUD_API_TOKEN secret"; exit 1; }
+      - name: Run due knowledge source checks
+        shell: bash
+        env:
+          VEER_CLOUD_API_URL: ${{ secrets.VEER_CLOUD_API_URL }}
+          VEER_CLOUD_API_TOKEN: ${{ secrets.VEER_CLOUD_API_TOKEN }}
+        run: |
+          BASE="${VEER_CLOUD_API_URL%/}"
+          curl --fail-with-body --silent --show-error \
+            --request POST "$BASE/api/knowledge/monitor" \
+            --header "Authorization: Bearer $VEER_CLOUD_API_TOKEN" \
+            --header "Content-Type: application/json"
