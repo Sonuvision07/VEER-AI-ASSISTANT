@@ -111,3 +111,24 @@ Remaining verification:
 - Database integration tests are still needed for save/dedupe/search/review/update/quality/comparison across two owners.
 - Provider-vault management routes and the owner identity flow for all provider credential operations still need a separate complete audit.
 - No live migration, live DB integration test, or CI result is claimed by this step.
+
+
+## Step 15 authorization-policy tests (2026-11-29)
+
+Added a shared, testable owner-mutation Origin policy in `web/server/src/ownerContext.ts` and used it in both owner-cookie mutation routes:
+- `POST /api/knowledge/review`
+- `POST /api/knowledge/learn`
+
+Added tests in `web/server/test/owner-context.test.js` for:
+- Exact configured Origin accepted for owner mutations.
+- Missing or attacker-controlled Origin rejected for owner mutations.
+- Owner resolver obtains identity only from the session cookie and server-side lookup; no request-body/query owner ID is accepted.
+- The owner-only Origin policy does not impose a cookie-origin requirement on the separate administrator bearer path.
+
+Test scope is deliberately described as authorization-policy/helper coverage, **not full HTTP route integration**. The current server module creates and listens on its HTTP server at import time, and its database/provider dependencies are not injected; a proper route integration harness requires extracting an injectable request handler/server factory. No two-owner database isolation test has been run.
+
+Still outstanding:
+- Extract an injectable HTTP handler and add real HTTP tests for anonymous 401, valid/expired/revoked sessions, Origin enforcement, write-gate behavior, and admin-token separation.
+- Add two-owner Postgres integration tests for every owner-scoped query and write.
+- Run server build and test suite in CI or a verified local environment.
+- Apply and verify migrations 001 and 002 before enabling owner Knowledge writes.
