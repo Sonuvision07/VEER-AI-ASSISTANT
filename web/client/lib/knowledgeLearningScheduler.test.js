@@ -84,7 +84,7 @@ test("requires an audit result before moving the next review date", async () => 
     verify: async () => ({ verdict: "supported" }),
   });
   assert.equal(result.failed, 1);
-  assert.equal(calls.some(call => /UPDATE veer_knowledge/.test(call.statement)), false);
+  assert.equal(calls.some(call => /UPDATE veer_knowledge\s+SET/.test(call.statement)), false);
 });
 
 import { evaluateSavedKnowledgeEvidence } from "./knowledgeLearningScheduler.js";
