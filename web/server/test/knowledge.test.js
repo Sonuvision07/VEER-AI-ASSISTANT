@@ -572,7 +572,7 @@ test("restore audit history distinguishes verified, mismatched, and legacy recor
   ];
   assert.equal(verifyKnowledgeRestoreAuditRecord(audit,checkpoints).status,"verified");
   assert.equal(verifyKnowledgeRestoreAuditRecord(audit,[{...checkpoints[0],inserted:1},checkpoints[1]]).status,"mismatch");
-  assert.equal(verifyKnowledgeRestoreAuditRecord({...audit,item_batch_count:null},checkpoints).status,"legacy_unverified");
+  assert.equal(verifyKnowledgeRestoreAuditRecord({...audit,item_batch_count:null,audit_digest:undefined},checkpoints).status,"legacy_unverified");
 });
 
 test("restore audit integrity fingerprints detect edited counters and preserve legacy handling", () => {
