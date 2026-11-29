@@ -35,3 +35,7 @@ The knowledge table now tracks `last_checked_at`, `next_check_at`, and `refresh_
 In Connections → Knowledge Manager → Check knowledge quality, records older than 180 days show their saved date, last check, and next scheduled check. Use **Recheck sources** to run a fresh web search for that record's title. Up to three sufficiently long, different source snippets can be saved as new records; every new record remains `unverified`.
 
 The original record is never overwritten or auto-approved. A successful refresh schedules the next check 30 days later. Refresh is manual and requires a working web-search connection and configured database; no background scheduler is enabled in this step.
+
+## Step 22 — Source domain diversity
+
+Knowledge source comparison and reliability/review-priority signals count distinct HTTP(S) hostnames rather than treating multiple paths on the same website as separate sources. The Knowledge Manager labels this as distinct domains. This is still only a rough diversity signal: subdomains may share ownership, and different domains may syndicate the same material. It does not prove independent corroboration or factual accuracy. Unit tests cover hostname normalization, `www` handling, invalid protocols, and duplicate paths on one host.
