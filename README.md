@@ -113,3 +113,8 @@ The browser restore flow now uses a shared checksum-metadata validator, with aut
 ## Step 28 — Case-insensitive checksum comparison
 
 Checksum metadata validation accepts hexadecimal digests in either letter case. Restore now compares the computed SHA-256 digest case-insensitively, so a valid uppercase digest is not incorrectly rejected. Unit tests cover lowercase and uppercase matches, mismatches, invalid algorithms, malformed lengths, and invalid metadata types.
+
+
+## Step 26 — Explicit duplicate relationship management
+
+The Knowledge Manager can now explicitly mark one record as a duplicate of another after comparing both original sources. The database stores this relationship in `duplicate_of`; both records remain stored and no merge or deletion occurs. Records marked as duplicates are excluded from saved-knowledge retrieval and from future duplicate-candidate scans. The action requires the VEER cloud bearer token and a deliberate user click; the chosen canonical record must exist and must not itself be marked as a duplicate. Similarity suggestions never create relationships automatically.
