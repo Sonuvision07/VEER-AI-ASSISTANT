@@ -78,6 +78,8 @@ export async function handleLoginStart(req,res,provider,{env=process.env,sql,now
     if(origin.protocol!=="https:"||origin.origin!==env.VEER_PUBLIC_URL||req.headers?.origin!==origin.origin)
       return sendJson(res,403,{ok:false,error:"Request origin is invalid."});
     sql ||= getDatabase();
+    const existingSession=await getUserSession({sql,sessionToken:getSessionToken(req),now});
+    if(existingSession)return sendJson(res,409,{ok:false,error:"Already signed in. Use account linking instead."});
     const clientId=env[config.clientIdEnv];
     if(typeof clientId!=="string"||!clientId.trim())return sendJson(res,503,{ok:false,error:"OAuth provider is not configured on the server."});
     const redirectUri=getOAuthRedirectUri(provider,env);
@@ -99,7 +101,7 @@ export async function handleOAuthCallback(req,res,provider,{env=process.env,sql,
     const cookies=parseCookies(req.headers?.cookie||"");
     const session=await getUserSession({sql,sessionToken:getSessionToken(req),now});
     if(!session){
-      if(query.error)return redirect(res,settingsUrl(env,"login_failed"));
+      if(query.error){appendCookie(res,loginCookie("",0));return redirect(res,settingsUrl(env,"login_failed"));}
       if(typeof query.code!=="string"||!query.code||query.code.length>2048||typeof query.state!=="string"||!query.state)
         return sendJson(res,400,{ok:false,error:"Invalid login callback."});
       const redirectUri=getOAuthRedirectUri(provider,env);
