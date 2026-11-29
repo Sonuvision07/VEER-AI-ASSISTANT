@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { normalizeWebSearchQuery, normalizeWebSearchResults, buildLiveWebContext } from "./liveWebSearch.js";
 
 test("search query is normalized and bounded", () => {
-  assert.equal(normalizeWebSearchQuery("  latest\\nAI   news "), "latest AI news");
+  assert.equal(normalizeWebSearchQuery("  latest\nAI   news "), "latest AI news");
   assert.equal(normalizeWebSearchQuery("x".repeat(500)).length, 400);
   assert.equal(normalizeWebSearchQuery(null), "");
 });
