@@ -1,5 +1,5 @@
 import { getDatabase, sendJson } from "../lib/cloudTaskStore.js";
-import { authenticateKnowledgeReview, parseKnowledgeId, parseKnowledgeLimit, parseKnowledgeStatus } from "../lib/knowledgeReview.js";
+import { authenticateKnowledgeReview, parseKnowledgeId, parseKnowledgeLimit, parseKnowledgeStatus, resolveKnowledgeEditStatus } from "../lib/knowledgeReview.js";
 
 export const config = { api: { bodyParser: { sizeLimit: "8kb" } } };
 function parseBody(body) {
@@ -42,8 +42,8 @@ export default async function handler(req, res) {
       const isEdit = hasTitle || hasContent;
       const status = hasStatus ? parseKnowledgeStatus(body?.status) : null;
       if (hasStatus && !status) return sendJson(res, 400, { ok: false, error: "Status must be unverified, verified, or rejected." });
-      if (isEdit && hasStatus) return sendJson(res, 400, { ok: false, error: "Edit content and change review status in separate requests. Every content edit resets the item to unverified." });
-      if (!isEdit && !hasStatus) return sendJson(res, 400, { ok: false, error: "Provide a status change or edited title/content." });
+      const editStatus = resolveKnowledgeEditStatus({ isEdit, hasStatus, requestedStatus: status });
+      if (!editStatus.ok) return sendJson(res, 400, { ok: false, error: editStatus.error });
       const title = hasTitle && typeof body.title === "string" ? body.title.trim() : null;
       const content = hasContent && typeof body.content === "string" ? body.content.trim() : null;
       if ((hasTitle && (!title || title.length > 240)) || (hasContent && (!content || content.length < 12 || content.length > 12000))) {
@@ -61,7 +61,7 @@ export default async function handler(req, res) {
         const rows = await sql`UPDATE veer_knowledge SET
           title = CASE WHEN ${hasTitle} THEN ${title} ELSE title END,
           content = CASE WHEN ${hasContent} THEN ${content} ELSE content END,
-          status = 'unverified',
+          status = ${editStatus.status},
           updated_at = NOW()
           WHERE id=${id}::bigint AND owner_id=${owner} AND updated_at=${body.expectedUpdatedAt}::timestamptz
           RETURNING id::text, title, content, source_type, source_ref, tags, status, created_at, updated_at`;
