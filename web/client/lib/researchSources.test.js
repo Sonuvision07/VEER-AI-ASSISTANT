@@ -191,3 +191,17 @@ test("source fetch enforces byte limit on non-streamed bodies without content le
   }), { status: 413, message: "Source page is too large" });
   assert.equal(bodyRead, true);
 });
+
+
+test("source retrieval timeout also covers a stalled buffered response body", async () => {
+  const started = Date.now();
+  await assert.rejects(fetchResearchSource("https://example.com/article", {
+    lookupImpl: async () => [{ address: "93.184.216.34", family: 4 }],
+    fetchImpl: async () => ({
+      ok: true,
+      headers: { get: (key) => key === "content-type" ? "text/html" : null },
+      text: async () => new Promise(() => {}),
+    }),
+  }), { status: 504, message: "Source retrieval timed out" });
+  assert.ok(Date.now() - started >= 7_000);
+});
