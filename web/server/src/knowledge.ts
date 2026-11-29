@@ -580,7 +580,7 @@ export async function recordKnowledgeRefreshFailure(id: string) {
 
 export type KnowledgeBackupItem = {
   id: string; title: string; content: string; source_url: string; source_name: string;
-  verification_status: "unverified" | "verified" | "rejected"; created_at: string;
+  verification_status: "unverified" | "verified" | "rejected"; created_at: string; duplicate_of?: string | null;
 };
 
 export function validateKnowledgeBackupItem(value: unknown): value is KnowledgeBackupItem {
@@ -596,6 +596,7 @@ export function validateKnowledgeBackupItem(value: unknown): value is KnowledgeB
   } catch { return false; }
   if (!["unverified", "verified", "rejected"].includes(String(item.verification_status))) return false;
   if (typeof item.created_at !== "string" || !Number.isFinite(Date.parse(item.created_at))) return false;
+  if (item.duplicate_of !== undefined && item.duplicate_of !== null && (typeof item.duplicate_of !== "string" || !/^[a-f0-9]{32,64}$/i.test(item.duplicate_of) || item.duplicate_of === item.id)) return false;
   return true;
 }
 
@@ -604,9 +605,9 @@ export async function getKnowledgeBackupPage(offset = 0, limit = 500) {
   const safeLimit = Math.max(1, Math.min(500, Math.floor(limit)));
   const sql = await ensureKnowledgeTable();
   const countRows = await sql`SELECT COUNT(*)::int AS total FROM veer_knowledge_items`;
-  const items = await sql`SELECT id,title,content,source_url,source_name,verification_status,created_at
+  const items = await sql`SELECT id,title,content,source_url,source_name,verification_status,created_at,duplicate_of
     FROM veer_knowledge_items ORDER BY created_at ASC,id ASC LIMIT ${safeLimit} OFFSET ${safeOffset}`;
-  return { format: "veer-knowledge-backup", version: 1, exportedAt: new Date().toISOString(),
+  return { format: "veer-knowledge-backup", version: 2, exportedAt: new Date().toISOString(),
     offset: safeOffset, limit: safeLimit, total: Number(countRows[0]?.total || 0),
     hasMore: safeOffset + items.length < Number(countRows[0]?.total || 0), items };
 }
@@ -632,6 +633,26 @@ export async function restoreKnowledgeBackupItems(values: unknown[]) {
     note: "Restore is additive only. Existing records are never overwritten or deleted; imported review statuses are preserved from the backup." };
 }
 
+
+export async function restoreKnowledgeDuplicateLinks(values: unknown[]) {
+  if (!Array.isArray(values) || values.length > 500) throw new Error("Restore accepts at most 500 duplicate links per request.");
+  const sql = await ensureKnowledgeTable();
+  let linked = 0, skipped = 0, invalid = 0;
+  for (const value of values) {
+    if (!value || typeof value !== "object") { invalid++; continue; }
+    const pair = value as Record<string, unknown>;
+    const duplicateId = typeof pair.duplicate_id === "string" ? pair.duplicate_id : "";
+    const canonicalId = typeof pair.canonical_id === "string" ? pair.canonical_id : "";
+    if (!isValidKnowledgeDuplicateLink(duplicateId, canonicalId)) { invalid++; continue; }
+    const canonical = await sql`SELECT id,duplicate_of FROM veer_knowledge_items WHERE id = ${canonicalId} LIMIT 1`;
+    if (!canonical.length || canonical[0].duplicate_of) { skipped++; continue; }
+    const rows = await sql`UPDATE veer_knowledge_items SET duplicate_of = ${canonicalId}
+      WHERE id = ${duplicateId} AND duplicate_of IS NULL RETURNING id`;
+    if (rows.length) linked++; else skipped++;
+  }
+  return { linked, skipped, invalid, received: values.length,
+    note: "Only existing records with no prior duplicate link are updated. Missing, self, malformed, or non-canonical relationships are skipped; records are never deleted or overwritten." };
+}
 
 export function previewKnowledgeBackupItems(values: unknown[]) {
   if (!Array.isArray(values) || values.length > 500) throw new Error("Preview accepts at most 500 records per request.");
