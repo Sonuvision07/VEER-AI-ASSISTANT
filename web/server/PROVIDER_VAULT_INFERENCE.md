@@ -56,4 +56,4 @@ No conversation is stored when learning is omitted/false, the answer is too shor
 - Added tests for disabled-by-default candidate creation, unverified metadata, input limits, fingerprinting and owner-scoped persistence.
 - Verification: commits are on the PR branch; build and test status remains pending until CI reports on the latest head.
 
-- The Vercel health function now reports `configuredProviders: ["gemini"]` only when `GEMINI_API_KEY` is configured, so the web UI can enable the Gemini provider selector accurately.
+- The Vercel health function now reports `configuredProviders: ["gemini"]` only when `GEMINI_API_KEY` is configured, and reports `knowledgeReady` only when the `veer_knowledge` table exists. The web UI enables the learning toggle only when Gemini and the knowledge table are both ready.
