@@ -36,3 +36,10 @@ Apply `migrations/013_veer_knowledge.sql` to the configured PostgreSQL database.
 The server exposes private `GET /api/knowledge?q=...` and `POST /api/knowledge` endpoints. Both require `Authorization: Bearer <VEER_KNOWLEDGE_API_TOKEN>`; configure a random token of at least 32 characters on the server and do not put it in browser code. Search returns verified entries by default. Add `includeUnverified=true` to include unverified entries; rejected entries are never returned. A caller with the private token can submit an explicit status, so keep the token restricted to trusted curator/admin workflows.
 
 This step provides storage and retrieval primitives only. Automatic learning from every chat, source verification, embeddings/semantic search, and user-facing memory controls are not yet implemented. The default owner `primary` is single-owner only until authenticated server-side identity is wired for multi-user use.
+
+
+## Opt-in conversation learning (Step 14)
+
+The chat request accepts `learn: true` and an optional `conversationId`. Learning is disabled unless the client explicitly sends `learn: true`. After a provider finishes streaming successfully, VEER stores the prompt and generated answer as one `conversation` knowledge candidate with `unverified` status and a `needs-review` tag. It is deduplicated by the existing content fingerprint. The private knowledge search excludes this candidate by default; curator workflows can request `includeUnverified=true`.
+
+No conversation is stored when learning is omitted/false, the answer is too short, or the provider stream fails. A knowledge database error does not interrupt a successful chat response. This is conversation capture, not independent fact-checking: VEER must not mark model-generated content verified without a trusted source review or explicit curator confirmation. Keep the knowledge API token server-only.
