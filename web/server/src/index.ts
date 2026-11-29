@@ -2,7 +2,7 @@ import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
 import { configuredProvidersWithVault, providerVaultHealth, selectedProvider, providerFallbackOrder, streamCompatibleProvider, streamGeminiProvider } from "./providers.js";
-import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, listKnowledgeForReview, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, getKnowledgeQualityReport, getKnowledgeSourceComparison } from "./knowledge.js";
+import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, listKnowledgeForReview, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, getKnowledgeQualityReport, getKnowledgeSourceComparison, getKnowledgeContradictions } from "./knowledge.js";
 
 const port = Number(process.env.PORT || 8787);
 const origin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
@@ -69,6 +69,15 @@ const server = createServer(async (req, res) => {
       json(res, 200, { comparisons, note: "Source count is a comparison aid, not proof of accuracy." }); return;
     } catch (error) {
       json(res, 503, { error: error instanceof Error ? error.message : "Knowledge source comparison failed." }); return;
+    }
+  }
+  if (req.method === "GET" && url.pathname === "/api/knowledge/contradictions") {
+    if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
+    try {
+      const contradictions = await getKnowledgeContradictions();
+      json(res, 200, { contradictions, policy: "These are heuristic review flags based on same-title text with polarity or numeric differences. They are not proof of a factual contradiction; compare original sources and context." }); return;
+    } catch (error) {
+      json(res, 503, { error: error instanceof Error ? error.message : "Knowledge contradiction scan failed." }); return;
     }
   }
   if (req.method === "GET" && url.pathname === "/api/knowledge/quality") {
