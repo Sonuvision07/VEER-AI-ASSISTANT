@@ -264,3 +264,13 @@ No conversation is stored when learning is omitted/false, the answer is too shor
 - Added source metadata guidance (conversation-derived, web reference, attached reference, or no reference). These labels do not certify source reliability or factual accuracy.
 - Added a Knowledge Review Center quality panel showing possible duplicates, similarity percentages and source guidance. It never changes status or auto-verifies content.
 - Build/tests/CI/deployment remain unverified.
+
+
+
+## Phase 11 — Step 33: authenticated knowledge backup export
+
+- Added `GET /api/knowledge/backup`, protected by the existing knowledge-review bearer token.
+- Export is scoped to the server-configured `VEER_CLOUD_OWNER_ID`; callers cannot select another owner. The JSON backup contains knowledge IDs, title/content, source metadata, tags, review status and timestamps, plus a format/version marker.
+- Responses use private no-store headers and an attachment filename. Export is capped at 5,000 records; larger stores fail explicitly rather than silently producing a partial backup.
+- This is an export-only safety feature. No import/restore endpoint or scheduled backup is enabled; keep downloaded backups in a secure location because they contain private knowledge content. Apply migration 013 and configure the review token.
+- Build, tests, CI and deployment remain unverified.
