@@ -12,7 +12,7 @@ export default async function handler(req,res) {
     const records=await listKnowledge(owner,{limit:20});
     return sendJson(res,200,{ok:true,knowledge:records.map(record=>({
       id:record.knowledge_id,topic:record.topic,summary:record.summary,sources:record.sources,
-      confidence:record.confidence,created_at:record.created_at,last_verified_at:record.last_verified_at,
+      confidence:record.confidence,created_at:record.created_at,last_verified_at:record.last_verified_at,review_status:record.review_status,
       review_after:record.review_after,stale:Boolean(record.stale)
     }))});
   } catch(error) {
