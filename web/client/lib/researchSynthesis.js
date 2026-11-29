@@ -207,8 +207,11 @@ export async function checkResearchProvider({ env = process.env, fetchImpl = fet
     }
   }
   const last = failures[failures.length - 1];
+  const status = last?.status === 429 ? 429 : last?.status === 504 ? 504 : 502;
   throw new ResearchSearchError(
-    last?.status === 429 ? "All configured research AI providers are rate limited" : "All configured research AI providers failed connectivity checks",
-    last?.status === 429 ? 429 : 502,
+    status === 429 ? "All configured research AI providers are rate limited" :
+      status === 504 ? "All configured research AI providers timed out" :
+        "All configured research AI providers failed connectivity checks",
+    status,
   );
 }
