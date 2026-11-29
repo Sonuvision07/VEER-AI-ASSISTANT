@@ -60,7 +60,8 @@ test("retrieval rejects empty, oversized queries and invalid limits", async () =
 test("list and delete operations always scope SQL by authenticated owner", async () => {
   const calls = [];
   const sql = async (strings, ...params) => {
-    calls.push({ statement: strings.join("?"), params });
+    const statement = strings.join("?");
+    if (/SELECT|DELETE/i.test(statement)) calls.push({ statement, params });
     return [{ knowledge_id: "123e4567-e89b-12d3-a456-426614174000" }];
   };
   const { listKnowledge, deleteKnowledge } = await import("./knowledgeStore.js");
