@@ -24,7 +24,8 @@ internal class VeerAndroidAgentRuntime(
     llamaTransport: VeerCompatibleChatAgentTransport = VeerCompatibleChatAgentHttpTransport(),
     grokTransport: VeerCompatibleChatAgentTransport = VeerCompatibleChatAgentHttpTransport(),
     museTransport: VeerMuseAgentTransport = VeerMuseHttpTransport(),
-    providerOrder: List<AiProvider> = defaultProviderOrder
+    providerOrder: List<AiProvider> = defaultProviderOrder,
+    webSearch: (String) -> String = { "VEER Web Search is not configured. Set the VEER Cloud URL and API token in Settings." }
 ) {
     internal val brain = VeerAgentBrain(
         gateway = VeerMultiProviderModelGateway(
@@ -43,7 +44,11 @@ internal class VeerAndroidAgentRuntime(
                 )
             )
         ),
-        tools = VeerAndroidAppToolExecutor(outcomeVerifier, dispatchApprovedAction),
+        tools = VeerAndroidAppToolExecutor(
+            outcomeVerifier = outcomeVerifier,
+            webSearch = webSearch,
+            dispatchApprovedAction = dispatchApprovedAction
+        ),
         approval = approvalSession,
         providerOrder = providerOrder,
         taskLifecycle = taskLifecycle
