@@ -95,10 +95,21 @@ test("vault health reports disabled without exposing configuration details", asy
   assert.equal(typeof health.message, "string");
 }));
 
-test("vault health reports incomplete configuration without querying the database", async () => withCleanEnvironment(async () => {
+test("vault health requires an authenticated owner before inspecting saved credentials", async () => withCleanEnvironment(async () => {
   process.env.DATABASE_URL = "postgres://not-used";
-  const health = await providerVaultHealth();
-  assert.equal(health.status, "misconfigured");
-  assert.equal(health.savedProviderCount, 0);
-  assert.equal(health.message.includes("postgres"), false);
+  const anonymous = await providerVaultHealth();
+  assert.equal(anonymous.status, "disabled");
+  assert.equal(anonymous.savedProviderCount, 0);
+  const owner = await providerVaultHealth("owner-123");
+  assert.equal(owner.status, "misconfigured");
+  assert.equal(owner.savedProviderCount, 0);
+  assert.equal(owner.message.includes("postgres"), false);
+}));
+
+test("provider vault does not load a saved owner credential without an owner identity", async () => withCleanEnvironment(async () => {
+  process.env.DATABASE_URL = "postgres://not-used";
+  process.env.GROQ_API_KEY = "environment-secret";
+  const providers = await configuredProvidersWithVault();
+  assert.deepEqual(providers.map(provider => provider.id), ["groq"]);
+  assert.equal(providers[0].key, "environment-secret");
 }));
