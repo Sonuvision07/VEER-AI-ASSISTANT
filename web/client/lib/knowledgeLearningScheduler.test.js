@@ -13,6 +13,7 @@ function makeSql({ due = [{ knowledge_id: id1 }, { knowledge_id: id2 }], lease =
     const statement = strings.join(" ").replace(/\s+/g, " ").trim();
     calls.push({ statement, values });
     if (/INSERT INTO veer_knowledge_review_leases/.test(statement)) return lease ? [{ lease_token: values[1] }] : [];
+    if (/UPDATE veer_knowledge_review_leases/.test(statement)) return [{ lease_token: values[1] ?? "renewed" }];
     if (/SELECT knowledge_id, topic, review_after/.test(statement)) return due;
     return [];
   };
@@ -156,4 +157,38 @@ test("releases the owner lease when due-record selection fails", async () => {
   assert.ok(release, "lease cleanup query should run after selection failure");
   assert.equal(release.values[0], owner);
   assert.ok(release.values[1], "lease cleanup must be scoped to the acquired token");
+});
+
+
+test("renews the owner lease before each record in a batch", async () => {
+  const { sql, calls } = makeSql({ due: [{ knowledge_id: id1 }, { knowledge_id: id2 }] });
+  const result = await runKnowledgeLearningCycle({
+    owner, sql, now, evaluateEvidence: async () => ({ verdict: "supported" }),
+    verify: async () => ({ verification_id: "saved-audit", verdict: "supported" }),
+  });
+  const renewals = calls.filter(call => /UPDATE veer_knowledge_review_leases/.test(call.statement));
+  assert.equal(renewals.length, 2);
+  assert.ok(renewals.every(call => /lease_token =/.test(call.statement)));
+  assert.equal(result.reviewed, 2);
+});
+
+test("stops the batch when its owner lease can no longer be renewed", async () => {
+  let verified = 0;
+  const calls = [];
+  const sql = async (strings, ...values) => {
+    const statement = strings.join(" ").replace(/\\s+/g, " ").trim();
+    calls.push({ statement, values });
+    if (/INSERT INTO veer_knowledge_review_leases/.test(statement)) return [{ lease_token: values[1] }];
+    if (/UPDATE veer_knowledge_review_leases/.test(statement)) return [];
+    if (/SELECT knowledge_id, topic, review_after/.test(statement)) return [{ knowledge_id: id1 }];
+    return [];
+  };
+  const result = await runKnowledgeLearningCycle({
+    owner, sql, now, evaluateEvidence: async () => ({ verdict: "supported" }),
+    verify: async () => { verified += 1; return { verification_id: "audit", verdict: "supported" }; },
+  });
+  assert.equal(verified, 0);
+  assert.equal(result.failed, 1);
+  assert.equal(result.results[0].status, "failed");
+  assert.ok(calls.some(call => /DELETE FROM veer_knowledge_review_leases/.test(call.statement)));
 });
