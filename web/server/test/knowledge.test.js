@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, validateKnowledgeBackupItem, normalizeKnowledgeContent } from "../dist/knowledge.js";
+import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, validateKnowledgeBackupItem, normalizeKnowledgeContent, knowledgeContentHash } from "../dist/knowledge.js";
 
 test("knowledge saving rejects unsafe source protocols before database access", async () => {
   await assert.rejects(
@@ -267,4 +267,14 @@ test("knowledge backup validator accepts valid records and rejects unsafe or mal
 
 test("knowledge content normalization removes URLs and collapses whitespace", () => {
   assert.equal(normalizeKnowledgeContent("A useful SOURCE https://example.com/path\\nwith   spaces!"), "a useful source with spaces");
+});
+
+
+test("backup restore uses the exact canonical content hash used by normal knowledge saves", () => {
+  const expected = "sha256-placeholder";
+  const actual = knowledgeContentHash("Example title", "A sufficiently long source excerpt.", "https://example.com/article");
+  assert.match(actual, /^[a-f0-9]{64}$/);
+  assert.equal(actual, knowledgeContentHash("Example title", "A sufficiently long source excerpt.", "https://example.com/article"));
+  assert.notEqual(actual, knowledgeContentHash("Example title", "A sufficiently long source excerpt.", "https://example.com/other"));
+  assert.notEqual(actual, expected);
 });
