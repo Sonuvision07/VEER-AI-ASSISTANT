@@ -76,3 +76,10 @@ Before enabling the browser UI, audit every route in `index.ts` and provider vau
 - No public self-service registration, email verification, password reset, OAuth, or multi-tenant SaaS in this phase.
 - No client-supplied API key or cloud admin token.
 - No automatic promotion of web snippets or imported legacy knowledge to verified status.
+
+
+## Step 10/11 implementation note (2026-11-29)
+
+A server-only `resolveOwnerContext` helper now parses the HttpOnly `veer_session` cookie, looks up the opaque token through the database-backed session store, and returns only the stored owner ID and expiry after validating both. It accepts no owner ID from request data. The session-status endpoint now uses this shared resolver. Unit tests cover valid resolution, malformed/missing cookies, expired sessions, invalid owner records, and session-store failures.
+
+This is an identity-resolution foundation only. Knowledge routes still use the legacy admin bearer token, and chat still keeps private Knowledge disabled for ordinary public requests. No Knowledge SQL function has yet been switched to owner-scoped access; no login UI should be enabled. The helper's DB lookup has not yet been tested against a live Neon/Postgres database.
