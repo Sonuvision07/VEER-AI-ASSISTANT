@@ -231,3 +231,12 @@ No conversation is stored when learning is omitted/false, the answer is too shor
 - Restore uses the current item's `expectedUpdatedAt` as an optimistic concurrency guard. A stale item returns HTTP 409; a duplicate fingerprint returns HTTP 409 without overwriting another item.
 - The existing database audit trigger records the current-to-restored transition as a new audit event. The UI offers restore only for prior update snapshots and refreshes the displayed item/history after success.
 - Apply migration 014 before using restore. Build, tests, CI and deployment remain unverified.
+
+
+### Phase 11 — Step 30: restore a previous knowledge version
+
+- Added a single “Restore this version” action to the expanded audit comparison for prior update snapshots. Deleted snapshots are displayed but are not offered as in-place restores because the knowledge row no longer exists.
+- Restore reuses the authenticated, owner-scoped PATCH /api/knowledge edit path with the previous title/content and the currently loaded updated_at value. The database audit trigger records the current version and the restored version as a new audit event; prior audit rows are not modified or deleted.
+- The normal edit API resets restored content to unverified, so restored facts must be reviewed again before they can enter verified knowledge retrieval. Verified-item confirmation and optimistic concurrency checks still apply.
+- Fixed a duplicate restore handler in the review panel; only the safe PATCH-based restore path remains.
+- Migration 014 must be applied. Build, tests, CI and deployment remain unverified.
