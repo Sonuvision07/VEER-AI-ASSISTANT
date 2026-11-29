@@ -78,6 +78,11 @@ const server = createServer(async (req, res) => {
     const beginnerGuide = preferences.beginnerMode === false ? "Do not simplify unnecessarily; match the user's level." : "Assume the user may be a beginner: explain simply, define technical terms, and use steps when helpful.";
     const systemInstruction = "You are VEER, a helpful personal AI. " + [styleGuide, lengthGuide, languageGuide, beginnerGuide, "Be honest about limitations; never fake actions. Never initiate payments, transfers, purchases, messages or other consequential actions without explicit user confirmation and an authorized integration."].join(" ");
     const maxOutputTokens = preferences.length === "short" ? 1024 : preferences.length === "detailed" ? 3072 : 2048;
+    const compatibleMessages = (input.messages ?? []).slice(-20).map((message, index, all) => ({
+      role: message.role === "assistant" ? "assistant" as const : "user" as const,
+      content: index === all.length - 1 ? input.prompt!.slice(0, 100000) : message.content.slice(0, 12000)
+    }));
+    if (!compatibleMessages.length) compatibleMessages.push({ role: "user", content: input.prompt!.slice(0, 100000) });
     if ((input.attachments || []).length && !providerOrder.some(provider => provider.id === "gemini")) {
       json(res, 400, { error: "Image attachments currently require Gemini. Configure Gemini to use image input." }); return;
     }
@@ -96,10 +101,7 @@ const server = createServer(async (req, res) => {
           await streamGeminiProvider(candidate, systemInstruction, contents, maxOutputTokens, controller.signal, onText);
         } else {
           await streamCompatibleProvider(candidate, systemInstruction,
-            (input.messages ?? []).slice(-20).map((m, i, all) => ({
-              role: m.role === "assistant" ? "assistant" as const : "user" as const,
-              content: i === all.length - 1 ? input.prompt!.slice(0, 100000) : m.content.slice(0, 12000)
-            })), maxOutputTokens, controller.signal, onText);
+            compatibleMessages, maxOutputTokens, controller.signal, onText);
         }
         completed = true;
         break;
