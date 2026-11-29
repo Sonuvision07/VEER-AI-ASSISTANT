@@ -60,7 +60,7 @@ export default async function handler(req, res) {
         const rows = await sql`UPDATE veer_knowledge SET
           title = CASE WHEN ${hasTitle} THEN ${title} ELSE title END,
           content = CASE WHEN ${hasContent} THEN ${content} ELSE content END,
-          status = CASE WHEN ${hasStatus} THEN ${status} ELSE status END,
+          status = CASE WHEN ${hasStatus} THEN ${status} WHEN ${current[0].status === "verified"} THEN 'unverified' ELSE status END,
           updated_at = NOW()
           WHERE id=${id}::bigint AND owner_id=${owner} AND updated_at=${body.expectedUpdatedAt}::timestamptz
           RETURNING id::text, title, content, source_type, source_ref, tags, status, created_at, updated_at`;
