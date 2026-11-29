@@ -4,7 +4,7 @@
 CREATE TABLE IF NOT EXISTS veer_knowledge_evidence (
   evidence_id bigserial PRIMARY KEY,
   owner_id text NOT NULL,
-  knowledge_id bigint NOT NULL REFERENCES veer_knowledge(id) ON DELETE CASCADE,
+  knowledge_id bigint NOT NULL, -- retain evidence history even if the knowledge row is later deleted
   source_url varchar(2000) NOT NULL,
   publisher varchar(240) NOT NULL,
   published_on date,
