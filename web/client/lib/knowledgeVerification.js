@@ -25,7 +25,7 @@ function validKnowledgeId(id) {
 }
 
 function isPrivateEvidenceHost(hostname) {
-  const host = hostname.toLowerCase().replace(/\\.$/, "").replace(/^\\[|\\]$/g, "");
+  const host = hostname.toLowerCase().replace(/\.$/, "").replace(/^\[|\]$/g, "");
   if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
       host.endsWith(".internal") || host.endsWith(".onion")) return true;
   if (host.includes(":")) {
@@ -34,7 +34,7 @@ function isPrivateEvidenceHost(hostname) {
     return false;
   }
   const octets = host.split(".");
-  if (octets.length !== 4 || octets.some(part => !/^\\d{1,3}$/.test(part))) return false;
+  if (octets.length !== 4 || octets.some(part => !/^\d{1,3}$/.test(part))) return false;
   const [a, b] = octets.map(Number);
   if (octets.some(part => Number(part) > 255)) return true;
   return a === 0 || a === 10 || a === 127 || a >= 224 ||
