@@ -1,6 +1,8 @@
 import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
+import { createPasswordVerifier, verifyPassword, createSessionToken, readCookie, sessionCookie, clearSessionCookie, isAllowedOrigin } from "./auth.js";
+import { storeOwnerSession, findOwnerSession, revokeOwnerSession, sessionExpiry, OWNER_SESSION_MAX_AGE_SECONDS } from "./sessionStore.js";
 import { configuredProvidersWithVault, providerVaultHealth, selectedProvider, providerFallbackOrder, streamCompatibleProvider, streamGeminiProvider } from "./providers.js";
 import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, listKnowledgeForReview, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, getKnowledgeQualityReport, getKnowledgeSourceComparison, getKnowledgeContradictions, getKnowledgeUpdateCandidates, refreshKnowledgeItem, claimDueKnowledgeItems, recordKnowledgeRefreshFailure, getKnowledgeBackupPage, restoreKnowledgeBackupItems, getKnowledgeDuplicateCandidates, previewKnowledgeBackupItems } from "./knowledge.js";
 
@@ -34,7 +36,58 @@ const server = createServer(async (req, res) => {
   res.setHeader("Vary", "Origin");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  res.setHeader("Access-Control-Allow-Credentials", "true");
   if (req.method === "OPTIONS") { res.writeHead(204); res.end(); return; }
+  if (req.method === "POST" && url.pathname === "/api/auth/login") {
+    const loginNow = Date.now();
+    const loginIp = req.socket.remoteAddress || "unknown";
+    const loginBucket = rate.get("login:" + loginIp) || { start: loginNow, count: 0 };
+    if (loginNow - loginBucket.start > 15 * 60 * 1000) { loginBucket.start = loginNow; loginBucket.count = 0; }
+    loginBucket.count++; rate.set("login:" + loginIp, loginBucket);
+    if (loginBucket.count > 8) { json(res, 429, { error: "Too many login attempts. Try again later." }); return; }
+    if (!isAllowedOrigin(req.headers.origin, origin)) { json(res, 403, { error: "Request origin is not allowed." }); return; }
+    const verifier = process.env.VEER_OWNER_PASSWORD_HASH || "";
+    if (!verifier || !(process.env.DATABASE_URL || process.env.POSTGRES_URL)) {
+      json(res, 503, { error: "Owner authentication is not configured on this server." }); return;
+    }
+    try {
+      const input = await body(req);
+      const password = (input as unknown as { password?: unknown }).password;
+      const valid = typeof password === "string" && await verifyPassword(password, verifier);
+      if (!valid) { json(res, 401, { error: "Invalid login credentials." }); return; }
+      const token = createSessionToken();
+      const expiresAt = sessionExpiry();
+      await storeOwnerSession(token, expiresAt);
+      const secure = new URL(origin).protocol === "https:";
+      res.setHeader("Set-Cookie", sessionCookie(token, secure, OWNER_SESSION_MAX_AGE_SECONDS));
+      json(res, 200, { authenticated: true, expiresAt: expiresAt.toISOString() }); return;
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : "Login failed." }); return;
+    }
+  }
+  if (req.method === "GET" && url.pathname === "/api/auth/session") {
+    const token = readCookie(req.headers.cookie, "veer_session");
+    if (!token) { json(res, 200, { authenticated: false }); return; }
+    try {
+      const session = await findOwnerSession(token);
+      json(res, 200, session ? { authenticated: true, expiresAt: session.expiresAt.toISOString() } : { authenticated: false });
+      return;
+    } catch {
+      json(res, 503, { error: "Session storage is unavailable." }); return;
+    }
+  }
+  if (req.method === "POST" && url.pathname === "/api/auth/logout") {
+    if (!isAllowedOrigin(req.headers.origin, origin)) { json(res, 403, { error: "Request origin is not allowed." }); return; }
+    const token = readCookie(req.headers.cookie, "veer_session");
+    try {
+      if (token) await revokeOwnerSession(token);
+      const secure = new URL(origin).protocol === "https:";
+      res.setHeader("Set-Cookie", clearSessionCookie(secure));
+      json(res, 200, { authenticated: false }); return;
+    } catch {
+      json(res, 503, { error: "Could not revoke the current session." }); return;
+    }
+  }
   if (req.method === "GET" && url.pathname === "/api/search") {
     const query = url.searchParams.get("q") || "";
     try {
