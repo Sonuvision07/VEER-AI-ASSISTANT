@@ -28,8 +28,7 @@ Required server-only environment values:
 
 - `VEER_PUBLIC_URL`: bare HTTPS origin, e.g. `https://your-deployed-domain.example`
 - `VEER_OAUTH_STATE_SECRET`: random secret with at least 32 bytes
-- `VEER_OAUTH_TRANSACTION_ENCRYPTION_KEY`: random secret with at least 32 bytes
-- `VEER_OAUTH_TOKEN_ENCRYPTION_KEY`: random secret with at least 32 bytes (used by the token vault)
+- `VEER_OAUTH_TRANSACTION_ENCRYPTION_KEY` (also used by the OAuth token vault): random secret with at least 32 bytes
 - `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` for GitHub
 - `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` for Google
 
