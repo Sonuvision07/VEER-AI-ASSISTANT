@@ -322,24 +322,48 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
     if (!restoreItems) return;
     setKnowledgeBusy(true); setKnowledgeMessage(""); setRestoreProgress("Starting restore…");
     try {
+      const checkpointResponse = await fetch("/api/knowledge/restore/checkpoints?checksum="+encodeURIComponent(restoreChecksum), {headers:{"Authorization":"Bearer "+adminToken.trim()},cache:"no-store"});
+      const checkpointData = await checkpointResponse.json().catch(()=>({}));
+      if (!checkpointResponse.ok) throw new Error(typeof checkpointData.error==="string"?checkpointData.error:"Could not load saved restore checkpoints.");
+      const savedCheckpoints = Array.isArray(checkpointData.checkpoints)?checkpointData.checkpoints:[];
+      const checkpointMap = new Map(savedCheckpoints.map((item:any)=>[item.batch_kind+":"+item.batch_index,item]));
       let inserted=0, skipped=0, invalid=0;
       const itemBatches=Math.ceil(restoreItems.length/500);
-      for (let offset=0; offset<restoreItems.length; offset+=500) {
-        const response = await fetch("/api/knowledge/restore", { method:"POST", headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"}, body:JSON.stringify({format:"veer-knowledge-backup",version:2,items:restoreItems.slice(offset,offset+500)}), cache:"no-store" });
-        const result = await response.json().catch(()=>({}));
-        if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "Restore failed ("+response.status+").");
-        inserted += Number(result.inserted||0); skipped += Number(result.skipped||0); invalid += Number(result.invalid||0);
-        setRestoreProgress("Knowledge records: batch "+(Math.floor(offset/500)+1)+"/"+itemBatches+" complete · "+(offset+Math.min(500,restoreItems.length-offset))+"/"+restoreItems.length+" processed");
+      for (let batchIndex=0; batchIndex<itemBatches; batchIndex++) {
+        const offset=batchIndex*500, batch=restoreItems.slice(offset,offset+500), key="items:"+batchIndex;
+        const saved:any=checkpointMap.get(key);
+        if (saved) {
+          inserted += Number(saved.inserted||0); skipped += Number(saved.skipped||0); invalid += Number(saved.invalid||0);
+        } else {
+          const response = await fetch("/api/knowledge/restore", { method:"POST", headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"}, body:JSON.stringify({format:"veer-knowledge-backup",version:2,items:batch}), cache:"no-store" });
+          const result = await response.json().catch(()=>({}));
+          if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "Restore failed ("+response.status+").");
+          const counts={inserted:Number(result.inserted||0),skipped:Number(result.skipped||0),invalid:Number(result.invalid||0)};
+          const savedResponse=await fetch("/api/knowledge/restore/checkpoint",{method:"POST",headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"},body:JSON.stringify({checksum:restoreChecksum,kind:"items",batchIndex,...counts}),cache:"no-store"});
+          const savedResult=await savedResponse.json().catch(()=>({}));
+          if(!savedResponse.ok) throw new Error(typeof savedResult.error==="string"?savedResult.error:"Batch was imported but its checkpoint could not be saved; retry is safe.");
+          inserted+=counts.inserted; skipped+=counts.skipped; invalid+=counts.invalid;
+        }
+        setRestoreProgress("Knowledge records: batch "+(batchIndex+1)+"/"+itemBatches+" complete · "+Math.min(offset+batch.length,restoreItems.length)+"/"+restoreItems.length+" processed (saved batches are skipped)");
       }
       const backupLinks = collectKnowledgeBackupLinks(restoreItems);
       let linked=0, linkSkipped=0, linkInvalid=0;
       const linkBatches=Math.ceil(backupLinks.length/500);
-      for (let offset=0; offset<backupLinks.length; offset+=500) {
-        setRestoreProgress("Restoring duplicate links: batch "+(Math.floor(offset/500)+1)+"/"+linkBatches+"…");
-        const response = await fetch("/api/knowledge/restore/links", {method:"POST",headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"},body:JSON.stringify({format:"veer-knowledge-backup",version:2,links:backupLinks.slice(offset,offset+500)}),cache:"no-store"});
-        const result = await response.json().catch(()=>({}));
-        if (!response.ok) throw new Error(typeof result.error==="string"?result.error:"Duplicate link restore failed ("+response.status+").");
-        linked += Number(result.linked||0); linkSkipped += Number(result.skipped||0); linkInvalid += Number(result.invalid||0);
+      for (let batchIndex=0; batchIndex<linkBatches; batchIndex++) {
+        const offset=batchIndex*500, batch=backupLinks.slice(offset,offset+500), key="links:"+batchIndex;
+        const saved:any=checkpointMap.get(key);
+        if (saved) { linked+=Number(saved.linked||0); linkSkipped+=Number(saved.skipped||0); }
+        else {
+          setRestoreProgress("Restoring duplicate links: batch "+(batchIndex+1)+"/"+linkBatches+"…");
+          const response = await fetch("/api/knowledge/restore/links", {method:"POST",headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"},body:JSON.stringify({format:"veer-knowledge-backup",version:2,links:batch}),cache:"no-store"});
+          const result = await response.json().catch(()=>({}));
+          if (!response.ok) throw new Error(typeof result.error==="string"?result.error:"Duplicate link restore failed ("+response.status+").");
+          const counts={linked:Number(result.linked||0),skipped:Number(result.skipped||0)};
+          const savedResponse=await fetch("/api/knowledge/restore/checkpoint",{method:"POST",headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"},body:JSON.stringify({checksum:restoreChecksum,kind:"links",batchIndex,...counts}),cache:"no-store"});
+          const savedResult=await savedResponse.json().catch(()=>({}));
+          if(!savedResponse.ok) throw new Error(typeof savedResult.error==="string"?savedResult.error:"Duplicate links were applied but their checkpoint could not be saved; retry is safe.");
+          linked+=counts.linked; linkSkipped+=counts.skipped;
+        }
       }
       let auditMessage = "Audit not saved.";
       try {
