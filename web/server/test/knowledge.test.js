@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, validateKnowledgeBackupItem, normalizeKnowledgeContent, knowledgeContentHash, previewKnowledgeBackupItems } from "../dist/knowledge.js";
+import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, validateKnowledgeBackupItem, normalizeKnowledgeContent, knowledgeContentHash, previewKnowledgeBackupItems, isValidKnowledgeDuplicateLink, knowledgeContentSimilarity, findKnowledgeDuplicateCandidates } from "../dist/knowledge.js";
 
 test("knowledge saving rejects unsafe source protocols before database access", async () => {
   await assert.rejects(
@@ -252,8 +252,12 @@ test("knowledge ranking prioritizes query relevance, verified review and freshne
   const ranked = rankKnowledgeItems(items,"electrical motor maintenance",now);
   assert.equal(ranked.some(item=>item.id==="rejected"),false);
   assert.equal(ranked[0].id,"fresh");
-  assert.ok(ranked.find(item=>item.id==="old").relevance_score >= 0);
-  assert.ok(ranked[0].relevance_score > ranked.find(item=>item.id==="unrelated").relevance_score);
+  const oldRanked = ranked.find(item=>item.id === "old");
+  const unrelatedRanked = ranked.find(item=>item.id === "unrelated");
+  assert.ok(oldRanked);
+  assert.ok(unrelatedRanked);
+  assert.ok(oldRanked.relevance_score >= 0);
+  assert.ok(ranked[0].relevance_score > unrelatedRanked.relevance_score);
 });
 
 
@@ -296,4 +300,13 @@ test("restore preview reports valid and invalid records without database mutatio
 test("restore content hash matches normal knowledge save hash", () => {
   const title=" Example title ", content="  This is enough source content to make a valid record.  ", url="https://example.com/path";
   assert.equal(knowledgeContentHash(title,content,url), knowledgeContentHash(title.trim(),content.trim(),new URL(url).toString()));
+});
+
+
+test("duplicate relationship validation requires distinct valid record IDs", () => {
+  const a="a".repeat(32), b="b".repeat(32);
+  assert.equal(isValidKnowledgeDuplicateLink(a,b),true);
+  assert.equal(isValidKnowledgeDuplicateLink(a,a),false);
+  assert.equal(isValidKnowledgeDuplicateLink("bad",b),false);
+  assert.equal(isValidKnowledgeDuplicateLink(a,""),false);
 });
