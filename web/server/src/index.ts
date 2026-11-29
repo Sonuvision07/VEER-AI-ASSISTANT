@@ -182,9 +182,10 @@ const server = createServer(async (req, res) => {
     }
   }
   if (req.method === "GET" && url.pathname === "/api/health") {
-    const providers = await configuredProvidersWithVault();
+    const ownerContext = await resolveOwnerContext(req.headers.cookie).catch(() => null);
+    const providers = await configuredProvidersWithVault(ownerContext?.ownerId);
     const active = selectedProvider(providers);
-    const vault = await providerVaultHealth();
+    const vault = await providerVaultHealth(ownerContext?.ownerId);
     json(res, 200, { ok: true, model: active?.model || model, aiConfigured: providers.length > 0, activeProvider: active?.id || null, configuredProviders: providers.map(p => p.id), vault }); return;
   }
   if (req.method !== "POST" || url.pathname !== "/api/chat") { json(res, 404, { error: "Route not found" }); return; }
@@ -203,7 +204,10 @@ const server = createServer(async (req, res) => {
     if (!validateInput(input)) {
       json(res, 400, { error: "Invalid request. Prompt limit is 100,000 characters and history limit is 30 messages." }); return;
     }
-    const availableProviders = await configuredProvidersWithVault();
+    // Saved provider credentials are available only to a validated owner session.
+    // Public chat can still use explicitly configured server environment providers.
+    const ownerContext = await resolveOwnerContext(req.headers.cookie).catch(() => null);
+    const availableProviders = await configuredProvidersWithVault(ownerContext?.ownerId);
     const explicitProvider = input.provider ? availableProviders.find(p => p.id === input.provider) : undefined;
     if (input.provider && !explicitProvider) { json(res, 503, { error: "Selected AI provider is not configured on the server." }); return; }
     const providerOrder = input.provider
