@@ -1,31 +1,34 @@
-import{useEffect,useState}from"react";
+import{useEffect,useRef,useState}from"react";
 type Props={knowledgeToken:string;useKnowledgeBrain:boolean;onKnowledgeTokenChange:(value:string)=>void;onUseKnowledgeBrainChange:(value:boolean)=>void;language:string;rate:number;voiceName:string;responseStyle:string;responseLength:string;responseLanguage:string;beginnerMode:boolean;onResponseStyleChange:(value:string)=>void;onResponseLengthChange:(value:string)=>void;onResponseLanguageChange:(value:string)=>void;onBeginnerModeChange:(value:boolean)=>void;onVoiceNameChange:(value:string)=>void;onLanguageChange:(value:string)=>void;onRateChange:(value:number)=>void};
 
 type KnowledgeItem={id:string;topic:string;summary:string;sources?:Array<{title:string;url:string;snippet?:string}>;review_status?:string;last_verified_at?:string|null;review_after?:string;stale:boolean};
 export default function SettingsPanel({knowledgeToken,useKnowledgeBrain,onKnowledgeTokenChange,onUseKnowledgeBrainChange,language,rate,voiceName,responseStyle,responseLength,responseLanguage,beginnerMode,onResponseStyleChange,onResponseLengthChange,onResponseLanguageChange,onBeginnerModeChange,onVoiceNameChange,onLanguageChange,onRateChange}:Props){
  const[open,setOpen]=useState(false),[voices,setVoices]=useState<SpeechSynthesisVoice[]>([]),[knowledge,setKnowledge]=useState<KnowledgeItem[]>([]),[knowledgeBusy,setKnowledgeBusy]=useState(false),[knowledgeError,setKnowledgeError]=useState(""),[knowledgeLoaded,setKnowledgeLoaded]=useState(false);
+ const knowledgeRequestId=useRef(0);
  useEffect(()=>{const synth=window.speechSynthesis;if(!synth)return;const refresh=()=>setVoices(synth.getVoices());refresh();synth.addEventListener("voiceschanged",refresh);return()=>synth.removeEventListener("voiceschanged",refresh)},[]);
  const matching=voices.filter(v=>v.lang.toLowerCase().startsWith(language.toLowerCase().split("-")[0]));
- useEffect(()=>{setKnowledge([]);setKnowledgeLoaded(false);setKnowledgeError("");},[knowledgeToken,useKnowledgeBrain]);
+ useEffect(()=>{knowledgeRequestId.current+=1;setKnowledge([]);setKnowledgeLoaded(false);setKnowledgeError("");setKnowledgeBusy(false);},[knowledgeToken,useKnowledgeBrain]);
 
 
  async function loadKnowledge(){
   if(!knowledgeToken.trim()){setKnowledgeError("Enter the cloud token above first.");return}
-  setKnowledgeBusy(true);setKnowledgeError("");
+  const requestId=++knowledgeRequestId.current;setKnowledgeBusy(true);setKnowledgeError("");
   try{const response=await fetch("/api/knowledge/list",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+knowledgeToken},body:"{}"});
    const data=await response.json();if(!response.ok||!data.ok)throw new Error(data.error||"Could not load knowledge");
+   if(requestId!==knowledgeRequestId.current)return;
    setKnowledge(Array.isArray(data.knowledge)?data.knowledge:[]);setKnowledgeLoaded(true);
-  }catch(error){setKnowledgeError(error instanceof Error?error.message:"Knowledge library unavailable")}
-  finally{setKnowledgeBusy(false)}
+  }catch(error){if(requestId===knowledgeRequestId.current)setKnowledgeError(error instanceof Error?error.message:"Knowledge library unavailable")}
+  finally{if(requestId===knowledgeRequestId.current)setKnowledgeBusy(false)}
  }
  async function reviewKnowledge(item:KnowledgeItem,status:"verified"|"needs_review"){
   if(!knowledgeToken.trim()){setKnowledgeError("Enter the cloud token above first.");return}
-  setKnowledgeBusy(true);setKnowledgeError("");
+  const requestId=++knowledgeRequestId.current;setKnowledgeBusy(true);setKnowledgeError("");
   try{const response=await fetch("/api/knowledge/review",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+knowledgeToken},body:JSON.stringify({knowledge_id:item.id,review_status:status})});
    const data=await response.json();if(!response.ok||!data.ok)throw new Error(data.error||"Could not update review status");
+   if(requestId!==knowledgeRequestId.current)return;
    setKnowledge(old=>old.map(row=>row.id===item.id?{...row,review_status:status,last_verified_at:data.knowledge.last_verified_at,review_after:data.knowledge.review_after,stale:status==="verified"?false:row.stale}:row));
-  }catch(error){setKnowledgeError(error instanceof Error?error.message:"Review update failed")}
-  finally{setKnowledgeBusy(false)}
+  }catch(error){if(requestId===knowledgeRequestId.current)setKnowledgeError(error instanceof Error?error.message:"Review update failed")}
+  finally{if(requestId===knowledgeRequestId.current)setKnowledgeBusy(false)}
  }
  function preview(){const synth=window.speechSynthesis;if(!synth)return;synth.cancel();const u=new SpeechSynthesisUtterance(language.startsWith("hi")?"Namaste! Main VEER hoon.":"Hello! I am VEER.");u.lang=language;u.rate=rate;const v=matching.find(x=>x.name===voiceName);if(v)u.voice=v;synth.speak(u)}
  return <section className="settings-panel">
