@@ -34,7 +34,7 @@ Branch: phase-11/owner-auth-architecture
 
 ## Required migration and implementation order
 
-1. Add an idempotent migration adding nullable `owner_id` to `veer_knowledge_items`; do not assign legacy NULL rows automatically.
+1. Preparatory migration `web/server/migrations/001_add_knowledge_owner_id.sql` now adds nullable `owner_id` and an owner/created-time index idempotently. It does not assign legacy NULL rows or change existing query behavior. This migration has been committed but has NOT been applied to a live database.
 2. Replace global `UNIQUE(content_hash)` with an owner-scoped unique index/constraint. Preserve legacy rows safely and verify duplicate handling before dropping the old constraint.
 3. Make owner ID a required server-side argument for every Knowledge read/write function. No default owner value inside the data layer.
 4. Scope all SQL paths in the inventory, including joins and correlated subqueries. For comparison queries, both joined aliases must be constrained to the same owner.
@@ -53,4 +53,4 @@ Branch: phase-11/owner-auth-architecture
 
 ## Verification status
 
-This is a source audit, not a runtime test. No database migration has been applied and no live database integration test has been run. CI for the current branch head has not yet been verified.
+The preparatory SQL migration is committed as `52606d3`. It has not been applied to a live database and is not yet used by application queries. This is a source audit, not a runtime test. No database migration has been applied and no live database integration test has been run. CI for the current branch head has not yet been verified.
