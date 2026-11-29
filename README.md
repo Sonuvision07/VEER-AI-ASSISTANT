@@ -118,3 +118,8 @@ Checksum metadata validation accepts hexadecimal digests in either letter case. 
 ## Step 26 — Explicit duplicate relationship management
 
 The Knowledge Manager can now explicitly mark one record as a duplicate of another after comparing both original sources. The database stores this relationship in `duplicate_of`; both records remain stored and no merge or deletion occurs. Records marked as duplicates are excluded from saved-knowledge retrieval and from future duplicate-candidate scans. The action requires the VEER cloud bearer token and a deliberate user click; the chosen canonical record must exist and must not itself be marked as a duplicate. Similarity suggestions never create relationships automatically.
+
+
+## Step 29 — Server-side backup integrity gate
+
+Before a restore preview can begin, the Knowledge Manager now sends the complete checksum-bearing backup to the authenticated server verification endpoint. The server independently recalculates SHA-256, uses a timing-safe digest comparison, and reports the item count plus field-validity totals. A missing or mismatched checksum blocks the restore flow; a checksum is an integrity check, not proof of authorship or factual accuracy. Legacy files without checksums must be re-exported before restoring through the current UI.
