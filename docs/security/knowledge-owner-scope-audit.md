@@ -145,3 +145,13 @@ Fixed before any live migration:
 - Added a static regression test that checks the SQL conflict predicate matches both partial indexes.
 
 This is a source/migration consistency fix only. Migration 002 has not been applied to a live database, and no PostgreSQL execution or two-owner integration test is claimed.
+
+
+## Step 17 anonymous HTTP route regression tests (2026-11-29)
+
+Added `web/server/test/knowledge-route-auth.test.js`. The test launches the built VEER HTTP server with database credentials and the administrator token unset, then checks that all seven Knowledge endpoints reject anonymous requests with HTTP 401:
+- GET search, manage, compare, quality, and review.
+- POST review and learn, including a forged `ownerId` in the request body.
+- A search request with a forged query owner ID and an invalid session cookie.
+
+This is real HTTP-level coverage for anonymous denial and client-supplied identity spoofing. It does **not** yet test valid owner sessions, expiry/revocation, wrong Origin under an authenticated owner session, or two-owner database isolation. The test has been committed but has not been executed in this session; it requires the server build first. Live database migrations remain unapplied and owner writes must remain disabled.
