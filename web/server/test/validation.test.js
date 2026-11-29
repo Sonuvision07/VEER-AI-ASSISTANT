@@ -19,3 +19,10 @@ test("accepts only supported image MIME and size", () => {
   assert.equal(allowedImage("image/svg+xml", "abc"), false);
   assert.equal(allowedImage("image/png", "x".repeat(12000000)), false);
 });
+
+
+test("webSearch accepts only a boolean when supplied", () => {
+  assert.equal(validateInput({ prompt: "hi", messages: [], webSearch: true }), true);
+  assert.equal(validateInput({ prompt: "hi", messages: [], webSearch: false }), true);
+  assert.equal(validateInput({ prompt: "hi", messages: [], webSearch: "yes" }), false);
+});
