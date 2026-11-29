@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { configuredProviders, configuredProvidersWithVault, selectedProvider } from "../dist/providers.js";
+import { createCipheriv, randomBytes } from "node:crypto";
+import { configuredProviders, configuredProvidersWithVault, selectedProvider, decryptProviderCredential } from "../dist/providers.js";
 
 const names = ["GEMINI_API_KEY","GROQ_API_KEY","OPENROUTER_API_KEY","OPENAI_API_KEY","XAI_API_KEY","VEER_DEFAULT_PROVIDER","DATABASE_URL","POSTGRES_URL","VEER_CREDENTIAL_ENCRYPTION_KEY"];
 function withCleanEnvironment(run) {
@@ -41,3 +42,28 @@ test("selected provider honors configured default and falls back when unavailabl
   process.env.VEER_DEFAULT_PROVIDER = "xai";
   assert.equal(selectedProvider(providers)?.id, "groq");
 }));
+
+test("vault credential decrypts only with the correct AES-GCM key and metadata", () => {
+  const secret = randomBytes(32);
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", secret, iv);
+  const encrypted = Buffer.concat([cipher.update("test-provider-secret", "utf8"), cipher.final()]);
+  const payload = encrypted.toString("hex");
+  const tag = cipher.getAuthTag().toString("hex");
+  assert.equal(
+    decryptProviderCredential(payload, iv.toString("hex"), tag, secret.toString("hex")),
+    "test-provider-secret"
+  );
+  const tamperedTag = (tag[0] === "0" ? "1" : "0") + tag.slice(1);
+  assert.throws(
+    () => decryptProviderCredential(payload, iv.toString("hex"), tamperedTag, secret.toString("hex"))
+  );
+});
+
+test("vault credential rejects malformed encryption metadata before decrypting", () => {
+  const secret = "a".repeat(64);
+  assert.throws(() => decryptProviderCredential("zz", "00".repeat(12), "00".repeat(16), secret), /payload/);
+  assert.throws(() => decryptProviderCredential("aa", "00", "00".repeat(16), secret), /IV/);
+  assert.throws(() => decryptProviderCredential("aa", "00".repeat(12), "00", secret), /authentication tag/);
+  assert.throws(() => decryptProviderCredential("aa", "00".repeat(12), "00".repeat(16), "short"), /encryption key/);
+});
