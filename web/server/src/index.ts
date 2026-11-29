@@ -1,7 +1,7 @@
 import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
-import { configuredProvidersWithVault, selectedProvider, streamCompatibleProvider, providerFallbackOrder, isRetryableProviderError } from "./providers.js";
+import { configuredProvidersWithVault, selectedProvider, streamCompatibleProvider, streamGeminiProvider, providerFallbackOrder, isRetryableProviderError } from "./providers.js";
 import { listExternalConnections, connectionReadiness } from "./connectionEngine.js";
 
 const port = Number(process.env.PORT || 8787);
@@ -77,60 +77,43 @@ const server = createServer(async (req, res) => {
     const beginnerGuide = preferences.beginnerMode === false ? "Do not simplify unnecessarily; match the user's level." : "Assume the user may be a beginner: explain simply, define technical terms, and use steps when helpful.";
     const systemInstruction = "You are VEER, a helpful personal AI. " + [styleGuide, lengthGuide, languageGuide, beginnerGuide, "Be honest about limitations; never fake actions. Never initiate payments, transfers, purchases, messages or other consequential actions without explicit user confirmation and an authorized integration."].join(" ");
     const maxOutputTokens = preferences.length === "short" ? 1024 : preferences.length === "detailed" ? 3072 : 2048;
-    if (provider.id !== "gemini") {
-      if ((input.attachments || []).length) { json(res, 400, { error: "Image attachments currently require Gemini. Set VEER_DEFAULT_PROVIDER=gemini for image input." }); return; }
-      const candidates = providerFallbackOrder(availableProviders, input.provider, !input.provider);
-      let lastError: unknown;
-      for (const candidate of candidates) {
-        let emitted = false;
-        try {
-          await streamCompatibleProvider(candidate, systemInstruction, (input.messages ?? []).slice(-20).map((m, i, all) => ({ role: m.role === "assistant" ? "assistant" as const : "user" as const, content: i === all.length - 1 ? input.prompt!.slice(0, 100000) : m.content.slice(0, 12000) })), maxOutputTokens, controller.signal, chunk => {
-            if (!disconnected && !res.destroyed) {
-              if (!res.headersSent) res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive" });
-              emitted = true;
-              res.write("data: " + JSON.stringify({ text: chunk, provider: candidate.id }) + "\n\n");
-            }
-          });
+    if ((input.attachments || []).length && provider.id !== "gemini") { json(res, 400, { error: "Image attachments currently require Gemini. Select Gemini for image input." }); return; }
+    const candidates = providerFallbackOrder(availableProviders, input.provider, !input.provider);
+    const compatibleMessages = (input.messages ?? []).slice(-20).map((m, i, all) => ({
+      role: m.role === "assistant" ? "assistant" as const : "user" as const,
+      content: i === all.length - 1 ? input.prompt!.slice(0, 100000) : m.content.slice(0, 12000)
+    }));
+    for (const candidate of candidates) {
+      let emitted = false;
+      try {
+        const emit = (chunk:string) => {
           if (!disconnected && !res.destroyed) {
             if (!res.headersSent) res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive" });
-            res.write("data: [DONE]\n\n"); res.end();
+            emitted = true;
+            res.write("data: " + JSON.stringify({ text: chunk, provider: candidate.id }) + "\n\n");
           }
-          return;
-        } catch (error) {
-          lastError = error;
-          // Never switch after user-visible output, on cancellation, or on auth/policy/client errors.
-          if (emitted || controller.signal.aborted || !isRetryableProviderError(error)) break;
+        };
+        if (candidate.id === "gemini") {
+          await streamGeminiProvider(candidate, systemInstruction, contents, maxOutputTokens, controller.signal, emit);
+        } else {
+          if ((input.attachments || []).length) throw new Error("Image attachments require Gemini.");
+          await streamCompatibleProvider(candidate, systemInstruction, compatibleMessages, maxOutputTokens, controller.signal, emit);
         }
-      }
-      if (!res.destroyed) {
-        if (!res.headersSent) json(res, 502, { error: "AI provider request failed. Check provider status or credentials and try again." });
-        else { res.write("data: " + JSON.stringify({ error: "AI provider stream interrupted; fallback was not attempted after output began." }) + "\n\n"); res.end(); }
-      }
-      return;
-    }
-    const upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" +
-      encodeURIComponent(provider.model) + ":streamGenerateContent?alt=sse&key=" + encodeURIComponent(apiKey), {
-      method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
-      body: JSON.stringify({ system_instruction: { parts: [{ text: systemInstruction }] },
-        contents, generationConfig: { temperature: .7, maxOutputTokens } })
-    });
-    if (!upstream.ok || !upstream.body) { json(res, 502, { error: "AI provider request failed. Please try again." }); return; }
-    res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive" });
-    const reader = upstream.body.getReader(), decoder = new TextDecoder(); let pending = "";
-    while (!disconnected) {
-      const { value, done } = await reader.read(); if (done) break;
-      pending += decoder.decode(value, { stream: true });
-      const events = pending.split("\n\n"); pending = events.pop() || "";
-      for (const event of events) for (const line of event.split("\n")) if (line.startsWith("data:")) {
-        try {
-          const packet = JSON.parse(line.slice(5).trim()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
-          const text = packet.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
-          if (text && !res.destroyed) res.write("data: " + JSON.stringify({ text }) + "\n\n");
-        } catch { /* ignore malformed provider events */ }
+        if (!disconnected && !res.destroyed) {
+          if (!res.headersSent) res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive" });
+          res.write("data: [DONE]\n\n"); res.end();
+        }
+        return;
+      } catch (error) {
+        // Retry only before any answer text reaches the client, and only for transient failures.
+        if (emitted || controller.signal.aborted || !isRetryableProviderError(error)) break;
       }
     }
-    if (!disconnected && !res.destroyed) { res.write("data: [DONE]\n\n"); res.end(); }
-    reader.releaseLock();
+    if (!res.destroyed) {
+      if (!res.headersSent) json(res, 502, { error: "AI provider request failed. Check provider status or credentials and try again." });
+      else { res.write("data: " + JSON.stringify({ error: "AI provider stream interrupted; fallback was not attempted after output began." }) + "\n\n"); res.end(); }
+    }
+    return;
   } catch (e) {
     if (!res.headersSent && !res.destroyed) json(res, controller.signal.aborted ? 504 : 400, { error: controller.signal.aborted ? "Request timed out or was cancelled." : e instanceof Error ? e.message : "Invalid request" });
     else if (!res.destroyed) res.end();
