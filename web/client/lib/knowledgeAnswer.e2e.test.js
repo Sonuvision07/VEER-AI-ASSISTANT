@@ -61,10 +61,16 @@ test("saved-knowledge answer retrieval is owner-isolated and preserves source ci
   assert.equal(alpha.citations[0].url, "https://example.com/electrical-safety");
   assert.match(alpha.answer, /\[S1\]/);
 
+  const beta = await answerFor("owner-beta");
+  assert.equal(beta.saved_knowledge_used, true);
+  assert.equal(beta.citations.length, 1);
+  assert.equal(beta.citations[0].url, "https://example.com/private-finance");
+  assert.notEqual(beta.citations[0].url, alpha.citations[0].url);
+
   await assert.rejects(answerFor("owner-gamma"), /No saved or web sources available/);
 
-  assert.equal(sqlCalls.length, 2);
-  assert.deepEqual(sqlCalls.map(call => call.params[1]), ["owner-alpha", "owner-gamma"]);
+  assert.equal(sqlCalls.length, 3);
+  assert.deepEqual(sqlCalls.map(call => call.params[1]), ["owner-alpha", "owner-beta", "owner-gamma"]);
   for (const call of sqlCalls) {
     assert.match(call.statement, /WHERE owner = \?/);
   }
