@@ -2,7 +2,7 @@ import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
 import { configuredProvidersWithVault, providerVaultHealth, selectedProvider, providerFallbackOrder, streamCompatibleProvider, streamGeminiProvider } from "./providers.js";
-import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext } from "./knowledge.js";
+import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, listKnowledgeForReview, updateKnowledgeVerification } from "./knowledge.js";
 
 const port = Number(process.env.PORT || 8787);
 const origin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
@@ -51,6 +51,23 @@ const server = createServer(async (req, res) => {
     } catch (error) {
       json(res, 503, { error: error instanceof Error ? error.message : "Knowledge search failed." }); return;
     }
+  }
+  if (req.method === "GET" && url.pathname === "/api/knowledge/review") {
+    if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
+    try { const items = await listKnowledgeForReview(); json(res, 200, { items }); return; }
+    catch (error) { json(res, 503, { error: error instanceof Error ? error.message : "Knowledge review failed." }); return; }
+  }
+  if (req.method === "POST" && url.pathname === "/api/knowledge/review") {
+    if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
+    try {
+      const input = await body(req);
+      if (typeof input.title !== "string" || !/^[a-f0-9]{32,64}$/i.test(input.title) || (input.sourceName !== "verified" && input.sourceName !== "rejected")) {
+        json(res, 400, { error: "Provide item ID as title and sourceName as verified or rejected." }); return;
+      }
+      const item = await updateKnowledgeVerification(input.title, input.sourceName);
+      if (!item) { json(res, 404, { error: "Unverified knowledge item not found." }); return; }
+      json(res, 200, { item }); return;
+    } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : "Could not update knowledge status." }); return; }
   }
   if (req.method === "POST" && url.pathname === "/api/knowledge/learn") {
     if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required to save knowledge." }); return; }
@@ -114,6 +131,10 @@ const server = createServer(async (req, res) => {
       : Promise.resolve([]);
     const [savedKnowledge, webResults] = await Promise.all([savedKnowledgeTask, webSearchTask]);
     const retrievedContext = buildRetrievedContext(savedKnowledge, webResults);
+    const sourceRefs = [
+      ...savedKnowledge.slice(0, 5).map(item => ({ title: String(item.title || "Saved knowledge").slice(0, 200), url: String(item.source_url || ""), kind: "saved" as const, status: String(item.verification_status || "unverified") })),
+      ...webResults.slice(0, 6).map(item => ({ title: item.title.slice(0, 200), url: item.url, kind: "web" as const }))
+    ].filter(item => { try { const parsed = new URL(item.url); return parsed.protocol === "https:" || parsed.protocol === "http:"; } catch { return false; } });
     const preferences = input.preferences ?? {};
     const styleGuide = preferences.style === "friendly" ? "Use a warm, friendly and respectful tone." : preferences.style === "professional" ? "Use a clear, professional and neutral tone." : "Use a natural, balanced tone.";
     const lengthGuide = preferences.length === "short" ? "Keep answers concise and focus on essentials." : preferences.length === "detailed" ? "Give thorough explanations with useful context and steps." : "Use a balanced level of detail.";
