@@ -252,7 +252,7 @@ export function calculateKnowledgeReliability(input: KnowledgeReliabilityInput, 
 
 const NEGATION_TERMS = new Set(["not","no","never","false","cannot","can't","isn't","aren't","without","doesn't","didn't"]);
 export function detectPotentialContradiction(first: string, second: string): { flagged: boolean; reasons: string[] } {
-  const tokenize = (value: string) => value.toLowerCase().match(/[a-z]+(?:'[a-z]+)?|\\d+(?:\\.\\d+)?%?/g) || [];
+  const tokenize = (value: string) => value.toLowerCase().match(/[a-z]+(?:'[a-z]+)?|\d+(?:\.\d+)?%?/g) || [];
   const a = tokenize(first), b = tokenize(second);
   const wordsA = new Set(a.filter(word => /^[a-z]/.test(word)));
   const wordsB = new Set(b.filter(word => /^[a-z]/.test(word)));
@@ -263,8 +263,8 @@ export function detectPotentialContradiction(first: string, second: string): { f
   const negB = b.some(word => NEGATION_TERMS.has(word));
   const reasons: string[] = [];
   if (negA !== negB) reasons.push("Opposite negation/polarity markers appear in otherwise overlapping text.");
-  const numsA = new Set(a.filter(word => /^\\d/.test(word)));
-  const numsB = new Set(b.filter(word => /^\\d/.test(word)));
+  const numsA = new Set(a.filter(word => /^\d/.test(word)));
+  const numsB = new Set(b.filter(word => /^\d/.test(word)));
   const differingNumbers = [...numsA].filter(value => !numsB.has(value)).length + [...numsB].filter(value => !numsA.has(value)).length;
   if (numsA.size && numsB.size && differingNumbers > 0) reasons.push("The claims contain different numeric values.");
   return { flagged: reasons.length > 0, reasons };
