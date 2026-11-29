@@ -253,7 +253,7 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
           <b>Cross-source comparison</b>
           {qualityReport.sourceComparisons?.length ? qualityReport.sourceComparisons.map(group=><article className="knowledge-item" key={group.normalized_title}>
             <b>{group.display_title}</b>
-            <small>{group.distinct_source_count} distinct URLs · {group.distinct_content_count} content versions</small>
+            <small>{group.distinct_source_count} distinct domains · {group.distinct_content_count} content versions</small>
             {group.sources.map(source=><p key={source.id}>{source.source_name} · {source.verification_status} · <a href={source.source_url} target="_blank" rel="noopener noreferrer">Open source ↗</a></p>)}
           </article>) : <p>No titles with multiple source URLs found.</p>}
           <b>Knowledge reliability signals (not a truth score)</b>
@@ -264,7 +264,7 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
             <small>Heuristic metadata only; does not validate factual accuracy or source independence.</small>
           </article>) : <p>No reliability data available.</p>}
           <b>Prioritized review queue</b>
-          {qualityReport.reviewQueue?.length ? qualityReport.reviewQueue.map(item=><p key={item.id}><span className={"knowledge-status status-"+item.review_priority}>{item.review_priority.toUpperCase()} priority</span> {item.title} · {item.source_name} · {item.distinct_source_count ?? 1} source URL(s)</p>) : <p>No items currently need review.</p>}
+          {qualityReport.reviewQueue?.length ? qualityReport.reviewQueue.map(item=><p key={item.id}><span className={"knowledge-status status-"+item.review_priority}>{item.review_priority.toUpperCase()} priority</span> {item.title} · {item.source_name} · {item.distinct_source_count ?? 1} source domain(s)</p>) : <p>No items currently need review.</p>}
           <b>Records older than 180 days</b>
           {qualityReport.staleItems.length ? qualityReport.staleItems.map(item=><p key={item.id}>{item.title} · {item.source_name} · saved {new Date(item.created_at).toLocaleDateString()} · last checked {item.last_checked_at ? new Date(item.last_checked_at).toLocaleDateString() : "never"} · next check {item.next_check_at ? new Date(item.next_check_at).toLocaleDateString() : "not scheduled"} <button disabled={knowledgeBusy} onClick={()=>void refreshKnowledgeItem(item.id)}>Recheck sources</button></p>) : <p>No records older than 180 days found.</p>}
         </div>}
