@@ -97,6 +97,11 @@ export async function refreshKnowledgeItem(id: string) {
   return { item: rows[0], discovered: saved.length, saved };
 }
 
+export function knowledgeContentHash(title: string, content: string, sourceUrl: string): string {
+  const normalizedSource = new URL(sourceUrl).toString();
+  return createHash("sha256").update([title.trim(), content.trim(), normalizedSource].join("\n")).digest("hex");
+}
+
 export async function saveKnowledgeItem(input: { title: string; content: string; sourceUrl: string; sourceName: string }) {
   const title = input.title.trim().slice(0, 300);
   const content = input.content.trim().slice(0, 12000);
@@ -104,7 +109,7 @@ export async function saveKnowledgeItem(input: { title: string; content: string;
   const source = new URL(input.sourceUrl);
   if (!["https:", "http:"].includes(source.protocol)) throw new Error("Only HTTP(S) source URLs are accepted.");
   if (title.length < 2 || content.length < 20 || !sourceName) throw new Error("A title, source name, and at least 20 characters of source content are required.");
-  const hash = createHash("sha256").update([title, content, source.toString()].join("\n")).digest("hex");
+  const hash = knowledgeContentHash(title, content, source.toString());
   const id = hash.slice(0, 32);
   const sql = await ensureKnowledgeTable();
   const rows = await sql`INSERT INTO veer_knowledge_items (id,title,content,source_url,source_name,content_hash,verification_status)
