@@ -179,3 +179,8 @@ New version-2 exports include a manifest with the item count, duplicate-link cou
 - Knowledge Manager can explicitly reload the saved duplicate relationship list after reopening the panel.
 - Unlinking remains conditional on the exact duplicate/canonical pair; it clears only that relationship and keeps the record.
 - The transition rule has a regression test. Database-backed behavior still requires a configured Neon database and runtime verification.
+
+
+## Step 32 — Resumable restore batch checkpoints
+
+Restore now stores a checkpoint after each successfully imported 500-record item batch and each duplicate-link batch. Checkpoints are keyed by the complete backup SHA-256, batch type, and batch index. If the app is interrupted, selecting the same backup again loads those checkpoints and skips completed batches while continuing the remaining work. A batch is only marked complete after its database operation and checkpoint write both succeed; if checkpoint writing fails after import, retrying is safe because record insertion and duplicate linking are idempotent. This is resumability at batch boundaries, not a single all-or-nothing transaction. Checkpoint history is tied to the exact backup checksum; changing the file creates a separate restore run.
