@@ -2,7 +2,7 @@ import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
 import { configuredProvidersWithVault, providerVaultHealth, selectedProvider, providerFallbackOrder, streamCompatibleProvider, streamGeminiProvider } from "./providers.js";
-import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, listKnowledgeForReview, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, getKnowledgeQualityReport, getKnowledgeSourceComparison, getKnowledgeContradictions, getKnowledgeUpdateCandidates, refreshKnowledgeItem, claimDueKnowledgeItems, recordKnowledgeRefreshFailure, getKnowledgeBackupPage, restoreKnowledgeBackupItems, getKnowledgeDuplicateCandidates, markKnowledgeDuplicate, listKnowledgeDuplicateLinks, previewKnowledgeBackupItems } from "./knowledge.js";
+import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, listKnowledgeForReview, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, getKnowledgeQualityReport, getKnowledgeSourceComparison, getKnowledgeContradictions, getKnowledgeUpdateCandidates, refreshKnowledgeItem, claimDueKnowledgeItems, recordKnowledgeRefreshFailure, getKnowledgeBackupPage, restoreKnowledgeBackupItems, getKnowledgeDuplicateCandidates, markKnowledgeDuplicate, listKnowledgeDuplicateLinks, previewKnowledgeBackupItems, verifyKnowledgeBackupChecksum } from "./knowledge.js";
 
 const port = Number(process.env.PORT || 8787);
 const origin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
@@ -107,6 +107,17 @@ const server = createServer(async (req, res) => {
       const page = await getKnowledgeBackupPage(offset, limit);
       json(res, 200, page); return;
     } catch (error) { json(res, 503, { error: error instanceof Error ? error.message : "Knowledge backup failed." }); return; }
+  }
+  if (req.method === "POST" && url.pathname === "/api/knowledge/backup/verify") {
+    if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
+    try {
+      const input = await body(req) as any;
+      if (input.format !== "veer-knowledge-backup" || input.version !== 1 || !Array.isArray(input.items)) {
+        json(res, 400, { error: "Unsupported backup format. Provide a VEER knowledge backup (version 1)." }); return;
+      }
+      const result = verifyKnowledgeBackupChecksum(input.items, input.checksum);
+      json(res, 200, result); return;
+    } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : "Backup integrity verification failed." }); return; }
   }
   if (req.method === "POST" && url.pathname === "/api/knowledge/restore/preview") {
     if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
