@@ -1,17 +1,23 @@
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
-import { promisify } from "node:util";
-
-const scrypt = promisify(scryptCallback);
 const PASSWORD_KEY_BYTES = 64;
 const SESSION_TOKEN_BYTES = 32;
 const SCRYPT_OPTIONS = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+
+function derivePasswordKey(password: string, salt: Buffer): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    scryptCallback(password, salt, PASSWORD_KEY_BYTES, SCRYPT_OPTIONS, (error, derived) => {
+      if (error) reject(error);
+      else resolve(derived as Buffer);
+    });
+  });
+}
 
 export async function createPasswordVerifier(password: string): Promise<string> {
   if (typeof password !== "string" || password.length < 12 || password.length > 1024) {
     throw new Error("Owner password must contain 12 to 1024 characters.");
   }
   const salt = randomBytes(16);
-  const derived = await scrypt(password, salt, PASSWORD_KEY_BYTES, SCRYPT_OPTIONS) as Buffer;
+  const derived = await derivePasswordKey(password, salt);
   return `scrypt$${salt.toString("hex")}$${derived.toString("hex")}`;
 }
 
@@ -21,7 +27,7 @@ export async function verifyPassword(password: string, verifier: string): Promis
   if (parts.length !== 3 || parts[0] !== "scrypt" || !/^[a-f0-9]{32}$/i.test(parts[1]) || !/^[a-f0-9]{128}$/i.test(parts[2])) return false;
   const salt = Buffer.from(parts[1], "hex");
   const expected = Buffer.from(parts[2], "hex");
-  const actual = await scrypt(password, salt, PASSWORD_KEY_BYTES, SCRYPT_OPTIONS) as Buffer;
+  const actual = await derivePasswordKey(password, salt);
   return timingSafeEqual(actual, expected);
 }
 
