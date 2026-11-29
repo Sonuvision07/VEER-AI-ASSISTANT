@@ -10,6 +10,21 @@ const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 const limit = 12 * 1024 * 1024;
 const rate = new Map<string, { start: number; count: number }>();
 
+function isRateLimited(req: IncomingMessage, scope: string, maximum = 20): boolean {
+  const ip = req.socket.remoteAddress || "unknown";
+  const key = scope + ":" + ip;
+  const now = Date.now();
+  const bucket = rate.get(key) || { start: now, count: 0 };
+  if (now - bucket.start > 60000) { bucket.start = now; bucket.count = 0; }
+  bucket.count++;
+  rate.set(key, bucket);
+  if (rate.size > 1000) {
+    for (const [entry, value] of rate) if (now - value.start > 10 * 60 * 1000) rate.delete(entry);
+    if (rate.size > 2000) rate.clear();
+  }
+  return bucket.count > maximum;
+}
+
 function json(res: ServerResponse, status: number, data: unknown) {
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
   res.end(JSON.stringify(data));
@@ -36,6 +51,7 @@ const server = createServer(async (req, res) => {
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
   if (req.method === "OPTIONS") { res.writeHead(204); res.end(); return; }
   if (req.method === "GET" && url.pathname === "/api/search") {
+    if (isRateLimited(req, "search")) { json(res, 429, { error: "Too many search requests. Please wait a minute and try again." }); return; }
     const query = url.searchParams.get("q") || "";
     try {
       const results = await searchWeb(query, AbortSignal.timeout(15000));
@@ -313,11 +329,7 @@ const server = createServer(async (req, res) => {
     json(res, 200, { ok: true, model: active?.model || model, aiConfigured: providers.length > 0, activeProvider: active?.id || null, configuredProviders: providers.map(p => p.id), vault }); return;
   }
   if (req.method !== "POST" || url.pathname !== "/api/chat") { json(res, 404, { error: "Route not found" }); return; }
-  const ip = req.socket.remoteAddress || "unknown", now = Date.now(), bucket = rate.get(ip) || { start: now, count: 0 };
-  if (now - bucket.start > 60000) { bucket.start = now; bucket.count = 0; }
-  bucket.count++; rate.set(ip, bucket);
-  if (rate.size > 1000) { for (const [key, value] of rate) if (now - value.start > 10 * 60 * 1000) rate.delete(key); if (rate.size > 2000) rate.clear(); }
-  if (bucket.count > 20) { json(res, 429, { error: "Too many requests. Please wait a minute and try again." }); return; }
+  if (isRateLimited(req, "chat")) { json(res, 429, { error: "Too many requests. Please wait a minute and try again." }); return; }
   if (!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] || "")) { json(res, 415, { error: "Content-Type must be application/json." }); return; }
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 90000);
