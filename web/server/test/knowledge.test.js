@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, isPotentialKnowledgeUpdate } from "../dist/knowledge.js";
+import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate } from "../dist/knowledge.js";
 
 test("knowledge saving rejects unsafe source protocols before database access", async () => {
   await assert.rejects(
@@ -195,4 +195,11 @@ test("knowledge update detection requires same normalized title, different conte
   assert.equal(isPotentialKnowledgeUpdate(previous, { title:"Power supply voltage", content_hash:"old", created_at:"2026-02-01T00:00:00Z" }), false);
   assert.equal(isPotentialKnowledgeUpdate(previous, { title:"Different topic entirely", content_hash:"new", created_at:"2026-02-01T00:00:00Z" }), false);
   assert.equal(isPotentialKnowledgeUpdate(previous, { title:"Power supply voltage", content_hash:"new", created_at:"2025-12-01T00:00:00Z" }), false);
+});
+
+test("background refresh retry delay uses capped exponential backoff", () => {
+  assert.equal(refreshRetryDelayMinutes(1), 15);
+  assert.equal(refreshRetryDelayMinutes(2), 30);
+  assert.equal(refreshRetryDelayMinutes(8), 1440);
+  assert.equal(refreshRetryDelayMinutes(99), 1440);
 });
