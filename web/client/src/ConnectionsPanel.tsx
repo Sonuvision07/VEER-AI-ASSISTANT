@@ -100,6 +100,21 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
     } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not load quality report."); }
     finally { setKnowledgeBusy(false); }
   }
+  async function refreshKnowledgeItem(knowledgeId:string) {
+    setKnowledgeBusy(true); setKnowledgeMessage("");
+    try {
+      const response = await fetch("/api/knowledge/refresh", {
+        method:"POST",
+        headers:{ "Authorization":"Bearer "+adminToken.trim(), "Content-Type":"application/json" },
+        body:JSON.stringify({knowledgeId}), cache:"no-store"
+      });
+      const data = await response.json().catch(()=>({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "Knowledge refresh failed ("+response.status+").");
+      setKnowledgeMessage("Refresh complete: "+(data.discovered ?? 0)+" new source record(s) saved as unverified. Recheck the quality report.");
+      await refreshQuality();
+    } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not refresh knowledge."); }
+    finally { setKnowledgeBusy(false); }
+  }
   async function reviewKnowledge(knowledgeId:string, verificationStatus:"verified"|"rejected") {
     setKnowledgeBusy(true); setKnowledgeMessage("");
     try {
@@ -222,7 +237,7 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
           <b>Prioritized review queue</b>
           {qualityReport.reviewQueue?.length ? qualityReport.reviewQueue.map(item=><p key={item.id}><span className={"knowledge-status status-"+item.review_priority}>{item.review_priority.toUpperCase()} priority</span> {item.title} · {item.source_name} · {item.distinct_source_count ?? 1} source URL(s)</p>) : <p>No items currently need review.</p>}
           <b>Records older than 180 days</b>
-          {qualityReport.staleItems.length ? qualityReport.staleItems.map(item=><p key={item.id}>{item.title} · {item.source_name} · {new Date(item.created_at).toLocaleDateString()}</p>) : <p>No records older than 180 days found.</p>}
+          {qualityReport.staleItems.length ? qualityReport.staleItems.map(item=><p key={item.id}>{item.title} · {item.source_name} · {new Date(item.created_at).toLocaleDateString()} <button disabled={knowledgeBusy} onClick={()=>void refreshKnowledgeItem(item.id)}>Recheck sources</button></p>) : <p>No records older than 180 days found.</p>}
         </div>}
         <div className="knowledge-controls">
           <input aria-label="Search saved knowledge" value={knowledgeQuery} onChange={event=>setKnowledgeQuery(event.target.value)} onKeyDown={event=>{if(event.key==="Enter")void refreshKnowledge();}} placeholder="Search title, content or source…" />
