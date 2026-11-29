@@ -13,7 +13,7 @@ const base = {
 function fakeSql() {
   const rows = new Map();
   const sql = async (parts, ...v) => {
-    const q = parts.join(" ").replace(/\\s+/g, " ").trim().toUpperCase();
+    const q = parts.join(" ").replace(/\s+/g, " ").trim().toUpperCase();
     if (q.startsWith("INSERT INTO VEER_OAUTH_CONNECTIONS")) {
       const [provider, subject, owner_id, token_ciphertext, token_iv, token_tag, scopes] = v;
       const key = provider + ":" + subject;
