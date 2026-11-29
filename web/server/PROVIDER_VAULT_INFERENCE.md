@@ -48,10 +48,12 @@ No conversation is stored when learning is omitted/false, the answer is too shor
 ### Phase 11 — Step 15: chat UI learning control
 
 - Added a **Learn from my conversations** checkbox in VEER Settings. It is off by default and its preference is saved locally in the browser.
-- The web chat sends `learn: true` and the active conversation ID only when the user has enabled learning and uses a server-connected provider.
+- The web chat sends `learn: true` and the active conversation ID only when the user has enabled learning and selected Gemini, the currently supported Vercel cloud chat route.
 - The Vercel `/api/chat` function now accumulates completed Gemini stream text and best-effort persists the prompt/answer to `veer_knowledge` only after a successful, non-disconnected response. The database write uses the same owner-scoped schema, normalized SHA-256 fingerprint deduplication, and always writes `unverified` with `needs-review`.
-- Puter chats are explicitly excluded because they use a direct browser SDK path and must not be sent to the cloud learning endpoint without a supported secure server route.
+- Puter chats and other provider selections are excluded from the learning toggle because they use a direct browser SDK path or are not yet routed through this Vercel chat handler.
 - Disabling the setting prevents future chat requests from asking for learning; it does not delete existing saved knowledge. Existing knowledge remains private and is not returned in chat responses.
 - The web Vercel route uses `DATABASE_URL` or `POSTGRES_URL` and `VEER_CLOUD_OWNER_ID` (default `primary`). Migration `013_veer_knowledge.sql` must be applied. Database errors are swallowed for this optional feature so normal chat streaming can still finish.
 - Added tests for disabled-by-default candidate creation, unverified metadata, input limits, fingerprinting and owner-scoped persistence.
 - Verification: commits are on the PR branch; build and test status remains pending until CI reports on the latest head.
+
+- The Vercel health function now reports `configuredProviders: ["gemini"]` only when `GEMINI_API_KEY` is configured, so the web UI can enable the Gemini provider selector accurately.
