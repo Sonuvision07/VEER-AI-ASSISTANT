@@ -14,7 +14,7 @@ function makeSql({ due = [{ knowledge_id: id1 }, { knowledge_id: id2 }], lease =
     calls.push({ statement, values });
     if (/INSERT INTO veer_knowledge_review_leases/.test(statement)) return lease ? [{ lease_token: values[1] }] : [];
     if (/UPDATE veer_knowledge_review_leases/.test(statement)) return [{ lease_token: values[1] ?? "renewed" }];
-    if (/SELECT lease_token\\s+FROM veer_knowledge_review_leases/.test(statement)) return [{ lease_token: values[1] }];
+    if (/SELECT lease_token\s+FROM veer_knowledge_review_leases/.test(statement)) return [{ lease_token: values[1] }];
     if (/SELECT knowledge_id, topic, review_after/.test(statement)) return due;
     return [];
   };
@@ -150,7 +150,7 @@ test("rejects malformed or out-of-range AI verdict JSON", async () => {
 test("releases the owner lease when due-record selection fails", async () => {
   const calls = [];
   const sql = async (strings, ...values) => {
-    const statement = strings.join(" ").replace(/\\s+/g, " ").trim();
+    const statement = strings.join(" ").replace(/\s+/g, " ").trim();
     calls.push({ statement, values });
     if (/INSERT INTO veer_knowledge_review_leases/.test(statement)) {
       return [{ lease_token: values[1] }];
@@ -189,7 +189,7 @@ test("stops the batch when its owner lease can no longer be renewed", async () =
   let verified = 0;
   const calls = [];
   const sql = async (strings, ...values) => {
-    const statement = strings.join(" ").replace(/\\s+/g, " ").trim();
+    const statement = strings.join(" ").replace(/\s+/g, " ").trim();
     calls.push({ statement, values });
     if (/INSERT INTO veer_knowledge_review_leases/.test(statement)) return [{ lease_token: values[1] }];
     if (/UPDATE veer_knowledge_review_leases/.test(statement)) return [];
@@ -217,7 +217,7 @@ test("preserves the primary scheduler error when lease cleanup also fails", asyn
   const primary = new Error("due-record query failed");
   const cleanup = new Error("lease cleanup failed");
   const sql = async (strings, ...values) => {
-    const statement = strings.join(" ").replace(/\\s+/g, " ").trim();
+    const statement = strings.join(" ").replace(/\s+/g, " ").trim();
     calls.push(statement);
     if (/INSERT INTO veer_knowledge_review_leases/.test(statement)) return [{ lease_token: values[1] }];
     if (/SELECT knowledge_id, topic, review_after/.test(statement)) throw primary;
@@ -232,7 +232,7 @@ test("preserves the primary scheduler error when lease cleanup also fails", asyn
 
 test("surfaces lease cleanup errors after an otherwise successful cycle", async () => {
   const sql = async (strings, ...values) => {
-    const statement = strings.join(" ").replace(/\\s+/g, " ").trim();
+    const statement = strings.join(" ").replace(/\s+/g, " ").trim();
     if (/INSERT INTO veer_knowledge_review_leases/.test(statement)) return [{ lease_token: values[1] }];
     if (/UPDATE veer_knowledge_review_leases/.test(statement)) return [{ lease_token: values[1] }];
     if (/SELECT knowledge_id, topic, review_after/.test(statement)) return [];
@@ -249,7 +249,7 @@ test("old cycle cleanup cannot delete a replacement owner lease", async () => {
   let activeToken = null;
   const calls = [];
   const sql = async (strings, ...values) => {
-    const statement = strings.join(" ").replace(/\\s+/g, " ").trim();
+    const statement = strings.join(" ").replace(/\s+/g, " ").trim();
     calls.push({ statement, values });
     if (/INSERT INTO veer_knowledge_review_leases/.test(statement)) {
       activeToken = values[1];
@@ -287,12 +287,12 @@ test("does not advance a review date after verification loses its lease", async 
   const calls = [];
   let replaced = false;
   const sql = async (strings, ...values) => {
-    const statement = strings.join(" ").replace(/\\s+/g, " ").trim();
+    const statement = strings.join(" ").replace(/\s+/g, " ").trim();
     calls.push({ statement, values });
     if (/INSERT INTO veer_knowledge_review_leases/.test(statement)) return [{ lease_token: values[1] }];
     if (/UPDATE veer_knowledge_review_leases/.test(statement)) return [{ lease_token: values[1] }];
     if (/SELECT knowledge_id, topic, review_after/.test(statement)) return [{ knowledge_id: id1 }];
-    if (/SELECT lease_token\\s+FROM veer_knowledge_review_leases/.test(statement)) {
+    if (/SELECT lease_token\s+FROM veer_knowledge_review_leases/.test(statement)) {
       return replaced ? [] : [{ lease_token: values[1] }];
     }
     return [];
@@ -306,6 +306,6 @@ test("does not advance a review date after verification loses its lease", async 
   });
   assert.equal(result.failed, 1);
   assert.equal(result.reviewed, 0);
-  assert.equal(calls.some(call => /UPDATE veer_knowledge\\s+SET/.test(call.statement)), false);
-  assert.ok(calls.some(call => /SELECT lease_token\\s+FROM veer_knowledge_review_leases/.test(call.statement)));
+  assert.equal(calls.some(call => /UPDATE veer_knowledge\s+SET/.test(call.statement)), false);
+  assert.ok(calls.some(call => /SELECT lease_token\s+FROM veer_knowledge_review_leases/.test(call.statement)));
 });
