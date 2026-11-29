@@ -2,6 +2,7 @@ import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
 import { configuredProvidersWithVault, providerVaultHealth, selectedProvider, providerFallbackOrder, streamCompatibleProvider, streamGeminiProvider } from "./providers.js";
+import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken } from "./knowledge.js";
 
 const port = Number(process.env.PORT || 8787);
 const origin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
@@ -24,6 +25,7 @@ async function body(req: IncomingMessage) {
     prompt?: string; messages?: Array<{ role: string; content: string }>;
     attachments?: Array<{ mimeType: string; data: string }>;
     preferences?: { style?: string; length?: string; language?: string; beginnerMode?: boolean }; provider?: "gemini"|"groq"|"openrouter"|"openai"|"xai";
+    title?: string; content?: string; sourceUrl?: string; sourceName?: string;
   };
 }
 const server = createServer(async (req, res) => {
@@ -33,6 +35,36 @@ const server = createServer(async (req, res) => {
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
   if (req.method === "OPTIONS") { res.writeHead(204); res.end(); return; }
+  if (req.method === "GET" && url.pathname === "/api/search") {
+    const query = url.searchParams.get("q") || "";
+    try {
+      const results = await searchWeb(query, AbortSignal.timeout(15000));
+      json(res, 200, { query: query.slice(0, 300), results }); return;
+    } catch (error) {
+      json(res, 502, { error: error instanceof Error ? error.message : "Web search failed." }); return;
+    }
+  }
+  if (req.method === "GET" && url.pathname === "/api/knowledge/search") {
+    try {
+      const items = await searchKnowledge(url.searchParams.get("q") || "");
+      json(res, 200, { items }); return;
+    } catch (error) {
+      json(res, 503, { error: error instanceof Error ? error.message : "Knowledge search failed." }); return;
+    }
+  }
+  if (req.method === "POST" && url.pathname === "/api/knowledge/learn") {
+    if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required to save knowledge." }); return; }
+    try {
+      const input = await body(req);
+      if (!input.title || !input.content || !input.sourceUrl || !input.sourceName) {
+        json(res, 400, { error: "title, content, sourceUrl, and sourceName are required." }); return;
+      }
+      const item = await saveKnowledgeItem({ title: input.title, content: input.content, sourceUrl: input.sourceUrl, sourceName: input.sourceName });
+      json(res, 201, { item, note: "Saved as unverified source material. Verify it against reliable independent sources before treating it as fact." }); return;
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : "Knowledge item could not be saved." }); return;
+    }
+  }
   if (req.method === "GET" && url.pathname === "/api/health") {
     const providers = await configuredProvidersWithVault();
     const active = selectedProvider(providers);
