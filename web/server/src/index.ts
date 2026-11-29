@@ -133,6 +133,8 @@ const server = createServer(async (req, res) => {
     try {
       const input = await body(req) as any;
       if (input.format !== "veer-knowledge-backup" || ![1,2].includes(input.version) || !Array.isArray(input.items)) { json(res, 400, { error: "Unsupported backup format. Provide a VEER knowledge backup (version 1 or 2)." }); return; }
+      const integrity = verifyKnowledgeBackupChecksum(input.items, input.batch_checksum);
+      if (!integrity.verified) { json(res, 400, { error: "Restore batch integrity verification failed." }); return; }
       const result = await restoreKnowledgeBackupItems(input.items);
       json(res, 200, result); return;
     } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : "Knowledge restore failed." }); return; }
@@ -175,6 +177,8 @@ const server = createServer(async (req, res) => {
     try {
       const input = await body(req) as any;
       if (input.format !== "veer-knowledge-backup" || ![1,2].includes(input.version) || !Array.isArray(input.links)) { json(res, 400, { error: "Provide a VEER backup version 1 or 2 and a links array." }); return; }
+      const integrity = verifyKnowledgeBackupChecksum(input.links, input.batch_checksum);
+      if (!integrity.verified) { json(res, 400, { error: "Duplicate-link batch integrity verification failed." }); return; }
       const result = await restoreKnowledgeDuplicateLinks(input.links);
       json(res, 200, result); return;
     } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : "Duplicate relationship restore failed." }); return; }
