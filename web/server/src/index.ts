@@ -2,7 +2,7 @@ import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
 import { configuredProvidersWithVault, selectedProvider, streamCompatibleProvider, streamGeminiProvider, providerFallbackOrder, isRetryableProviderError, runWithProviderTimeout, providerCircuitStatus, acquirePersistentProviderAttempt, recordPersistentProviderSuccess, recordPersistentProviderFailure, persistentProviderHealth } from "./providers.js";
-import { listExternalConnections, connectionReadiness } from "./connectionEngine.js";
+import { listExternalConnections, connectionReadiness } from "./connectionEngine.js";\nimport { authorizeKnowledgeRequest, saveKnowledge, searchKnowledge } from "./knowledge.js";
 
 const port = Number(process.env.PORT || 8787);
 const origin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
@@ -24,7 +24,7 @@ async function body(req: IncomingMessage) {
   return JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
     prompt?: string; messages?: Array<{ role: string; content: string }>;
     attachments?: Array<{ mimeType: string; data: string }>;
-    preferences?: { style?: string; length?: string; language?: string; beginnerMode?: boolean }; provider?: "gemini"|"groq"|"openrouter"|"openai"|"xai";
+    preferences?: { style?: string; length?: string; language?: string; beginnerMode?: boolean };\n    title?: string; content?: string; sourceType?: string; sourceRef?: string; tags?: string[]; status?: "unverified"|"verified"|"rejected"; provider?: "gemini"|"groq"|"openrouter"|"openai"|"xai";
   };
 }
 const server = createServer(async (req, res) => {
@@ -40,6 +40,23 @@ const server = createServer(async (req, res) => {
     const providers = await configuredProvidersWithVault();
     const active = selectedProvider(providers);
     json(res, 200, { ok: true, model: active?.model || model, aiConfigured: providers.length > 0, activeProvider: active?.id || null, configuredProviders: providers.map(p => p.id), providerHealth: await Promise.all(providers.map(p => persistentProviderHealth(p.id))) }); return;
+  }
+  if (url.pathname === "/api/knowledge" && (req.method === "GET" || req.method === "POST")) {
+    if (!authorizeKnowledgeRequest(req.headers.authorization)) { json(res, 401, { error: "Knowledge API authorization required." }); return; }
+    try {
+      if (req.method === "GET") {
+        const term = url.searchParams.get("q") || "";
+        const includeUnverified = url.searchParams.get("includeUnverified") === "true";
+        const items = await searchKnowledge(term, { includeUnverified, limit: Number(url.searchParams.get("limit") || 8) });
+        json(res, 200, { items }); return;
+      }
+      if (!/^application\\/json(?:\\s*;|$)/i.test(req.headers["content-type"] || "")) { json(res, 415, { error: "Content-Type must be application/json." }); return; }
+      const input = await body(req);
+      const item = await saveKnowledge({ title: input.title || "", content: input.content || "", sourceType: input.sourceType, sourceRef: input.sourceRef, tags: input.tags, status: input.status });
+      json(res, 201, { item }); return;
+    } catch (error) {
+      json(res, 400, { error: error instanceof Error ? error.message : "Knowledge request failed." }); return;
+    }
   }
   if (req.method !== "POST" || url.pathname !== "/api/chat") { json(res, 404, { error: "Route not found" }); return; }
   const ip = req.socket.remoteAddress || "unknown", now = Date.now(), bucket = rate.get(ip) || { start: now, count: 0 };
