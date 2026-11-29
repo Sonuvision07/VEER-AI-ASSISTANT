@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createOAuthProviderAdapter, getOAuthProviderNames } from "./oauthProviderAdapters.js";
+import { createOAuthProviderAdapter, getOAuthProviderNames, getOAuthRedirectUri } from "./oauthProviderAdapters.js";
 
 const env = {
   GITHUB_CLIENT_ID: "github-client-id",
@@ -36,7 +36,7 @@ test("GitHub code exchange uses fixed endpoint, PKCE and server credentials", as
   assert.equal(call.options.redirect, "error");
   assert.equal(call.options.body.get("code_verifier"), verifier);
   assert.equal(call.options.body.get("client_secret"), env.GITHUB_CLIENT_SECRET);
-  assert.deepEqual(token, { accessToken: "gho_private_token", tokenType: "Bearer", scope: "read:user" });
+  assert.deepEqual(token, { accessToken: "gho_private_token", refreshToken: null, tokenType: "Bearer", scope: "read:user", expiresIn: null });
 });
 
 test("Google identity uses immutable subject, not email, as owner identity", async () => {
@@ -92,4 +92,10 @@ test("provider errors, invalid token responses and invalid identities fail close
   await assert.rejects(invalidIdentity.fetchVerifiedIdentity({ accessToken: "token" }), /identity_invalid/);
   const httpError = createOAuthProviderAdapter("google", { env, fetchImpl: async () => response({ error: "invalid_client" }, 401) });
   await assert.rejects(httpError.fetchVerifiedIdentity({ accessToken: "token" }), /http_401/);
+});
+
+test("redirect URI is fixed to the configured HTTPS origin", () => {
+  assert.equal(getOAuthRedirectUri("github", { VEER_PUBLIC_URL: "https://veer.example" }), "https://veer.example/api/auth/github/callback");
+  assert.throws(() => getOAuthRedirectUri("google", { VEER_PUBLIC_URL: "http://veer.example" }), /HTTPS origin/);
+  assert.throws(() => getOAuthRedirectUri("google", { VEER_PUBLIC_URL: "https://veer.example/attacker" }), /bare HTTPS origin/);
 });
