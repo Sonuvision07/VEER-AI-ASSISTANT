@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
 
 export type KnowledgeStatus = "unverified" | "verified" | "rejected";
@@ -77,4 +77,12 @@ export async function searchKnowledge(query: string, options: { includeUnverifie
       updated_at DESC
     LIMIT ${limit}
   `;
+}
+
+/** Knowledge routes are private: the token stays server-side and is never returned by an endpoint. */
+export function authorizeKnowledgeRequest(authorization: string | undefined): boolean {
+  const expected = process.env.VEER_KNOWLEDGE_API_TOKEN || "";
+  const supplied = authorization?.startsWith("Bearer ") ? authorization.slice(7) : "";
+  if (expected.length < 32 || supplied.length !== expected.length) return false;
+  return timingSafeEqual(Buffer.from(supplied), Buffer.from(expected));
 }
