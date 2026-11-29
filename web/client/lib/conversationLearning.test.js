@@ -34,6 +34,7 @@ test("persistence uses the owner-scoped knowledge table and returns inserted row
   const result = await persistConversationKnowledge(sql, "owner-1", candidate);
   assert.equal(result.id, 42);
   assert.match(captured.query, /INSERT INTO veer_knowledge/);
+  assert.match(captured.query, /IN \('verified','rejected'\)/);
   assert.ok(captured.values.includes("owner-1"));
   assert.ok(captured.values.includes(candidate.fingerprint));
 });
