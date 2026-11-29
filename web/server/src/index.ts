@@ -2,7 +2,7 @@ import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
 import { configuredProvidersWithVault, providerVaultHealth, selectedProvider, providerFallbackOrder, streamCompatibleProvider, streamGeminiProvider } from "./providers.js";
-import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken } from "./knowledge.js";
+import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext } from "./knowledge.js";
 
 const port = Number(process.env.PORT || 8787);
 const origin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
@@ -25,7 +25,7 @@ async function body(req: IncomingMessage) {
     prompt?: string; messages?: Array<{ role: string; content: string }>;
     attachments?: Array<{ mimeType: string; data: string }>;
     preferences?: { style?: string; length?: string; language?: string; beginnerMode?: boolean }; provider?: "gemini"|"groq"|"openrouter"|"openai"|"xai";
-    title?: string; content?: string; sourceUrl?: string; sourceName?: string;
+    title?: string; content?: string; sourceUrl?: string; sourceName?: string; webSearch?: boolean;
   };
 }
 const server = createServer(async (req, res) => {
@@ -103,12 +103,24 @@ const server = createServer(async (req, res) => {
       (input.messages ?? []).slice(-20).map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content.slice(0, 12000) }] }));
     if (!contents.length) contents.push({ role: "user", parts });
     else contents[contents.length - 1] = { role: "user", parts };
+    // Retrieve saved notes on each normal chat; only call external search for current or explicitly requested topics.
+    const wantsWeb = shouldSearchWeb(input.prompt || "", input.webSearch === true);
+    const retrievalTasks: Array<Promise<unknown>> = [];
+    const hasDatabase = Boolean(process.env.DATABASE_URL || process.env.POSTGRES_URL);
+    retrievalTasks.push(hasDatabase
+      ? searchKnowledge((input.prompt || "").slice(0, 200)).catch(() => [])
+      : Promise.resolve([]));
+    retrievalTasks.push(wantsWeb
+      ? searchWeb(input.prompt || "", AbortSignal.any([controller.signal, AbortSignal.timeout(12000)])).catch(() => [])
+      : Promise.resolve([]));
+    const [savedKnowledge, webResults] = await Promise.all(retrievalTasks) as [Array<{title?:string;content?:string;source_url?:string;source_name?:string;verification_status?:string}>, Awaited<ReturnType<typeof searchWeb>>];
+    const retrievedContext = buildRetrievedContext(savedKnowledge, webResults);
     const preferences = input.preferences ?? {};
     const styleGuide = preferences.style === "friendly" ? "Use a warm, friendly and respectful tone." : preferences.style === "professional" ? "Use a clear, professional and neutral tone." : "Use a natural, balanced tone.";
     const lengthGuide = preferences.length === "short" ? "Keep answers concise and focus on essentials." : preferences.length === "detailed" ? "Give thorough explanations with useful context and steps." : "Use a balanced level of detail.";
     const languageGuide = preferences.language === "hindi" ? "Reply in Hindi." : preferences.language === "hinglish" ? "Reply in natural Hinglish using Roman Hindi where suitable." : preferences.language === "english" ? "Reply in English." : "Match the language used by the user.";
     const beginnerGuide = preferences.beginnerMode === false ? "Do not simplify unnecessarily; match the user's level." : "Assume the user may be a beginner: explain simply, define technical terms, and use steps when helpful.";
-    const systemInstruction = "You are VEER, a helpful personal AI. " + [styleGuide, lengthGuide, languageGuide, beginnerGuide, "Be honest about limitations; never fake actions. Never initiate payments, transfers, purchases, messages or other consequential actions without explicit user confirmation and an authorized integration."].join(" ");
+    const systemInstruction = "You are VEER, a helpful personal AI. " + [styleGuide, lengthGuide, languageGuide, beginnerGuide, "Be honest about limitations; never fake actions. Never initiate payments, transfers, purchases, messages or other consequential actions without explicit user confirmation and an authorized integration."].join(" ") + retrievedContext;
     const maxOutputTokens = preferences.length === "short" ? 1024 : preferences.length === "detailed" ? 3072 : 2048;
     const compatibleMessages = (input.messages ?? []).slice(-20).map((message, index, all) => ({
       role: message.role === "assistant" ? "assistant" as const : "user" as const,
