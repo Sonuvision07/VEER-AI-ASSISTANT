@@ -185,6 +185,26 @@ New version-2 exports include a manifest with the item count, duplicate-link cou
 
 Restore now stores a checkpoint after each successfully imported 500-record item batch and each duplicate-link batch. Checkpoints are keyed by the complete backup SHA-256, batch type, and batch index. If the app is interrupted, selecting the same backup again loads those checkpoints and skips completed batches while continuing the remaining work. A batch is only marked complete after its database operation and checkpoint write both succeed; if checkpoint writing fails after import, retrying is safe because record insertion and duplicate linking are idempotent. This is resumability at batch boundaries, not a single all-or-nothing transaction. Checkpoint history is tied to the exact backup checksum; changing the file creates a separate restore run.
 
-## Step 36 — Restore checkpoint validation and idempotency hardening
+## Step 36 — Knowledge backup manifest
+
+New knowledge backup exports include a manifest with the total item count, duplicate-link count, and checksum algorithm alongside the SHA-256 checksum. The manifest makes backup contents easier to inspect and supports completeness checks.
+
+## Step 37 — Server-side manifest verification
+
+The authenticated backup verification endpoint now validates manifest metadata against the actual item list and checksum before allowing restore preview. The server independently verifies the exported record count and duplicate-link count rather than trusting client-supplied totals.
+
+## Step 38 — Complete backup pagination and manifest regression tests
+
+Backup export validates that every expected page is retrieved and that exported record IDs are complete before creating the file. Regression tests cover manifest count mismatches and integrity validation so incomplete pagination or altered metadata cannot silently produce a trusted backup.
+
+## Step 39 — Persistent per-batch restore checkpoints
+
+Restore batches can now be recorded persistently by backup checksum, batch type, and batch index, with aggregate inserted/skipped/invalid/linked counters. The database uniqueness key prevents duplicate checkpoint rows for the same backup batch and supports recovery inspection after interrupted multi-batch restores.
+
+## Step 40 — Protected restore checkpoint APIs
+
+Added authenticated endpoints to save an individual restore checkpoint and retrieve checkpoints for a validated SHA-256 backup checksum. Both endpoints require the VEER cloud bearer token; malformed checksums and unauthenticated requests are rejected.
+
+## Step 41 — Restore checkpoint validation and idempotency hardening
 
 Protected restore checkpoint writes now validate unknown request bodies as objects, normalize SHA-256 checksums, constrain batch indexes, and require all counters to be non-negative safe integers. Item and link checkpoint counters are checked against their respective allowed fields. Repeating an identical checkpoint is idempotent; attempting to reuse the same checksum/kind/batch identity with different counts now fails explicitly instead of silently returning a conflicting prior record. Automated tests cover malformed identities, invalid counter values, incompatible totals, and checksum normalization.
