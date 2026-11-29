@@ -140,7 +140,7 @@ test("rejects malformed or out-of-range AI verdict JSON", async () => {
   }, {
     synthesize: async () => ({
       answer: '{"verdict":"maybe","confidence":4,"rationale":""} [S1]',
-      citations: [{ id: "S1" }],
+      citations: [{ id: "S1", url: "https://example.org" }],
     }),
   }), /invalid verdict/);
 });
