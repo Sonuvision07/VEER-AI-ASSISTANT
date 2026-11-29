@@ -191,6 +191,18 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
     } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not mark duplicate."); }
     finally { setKnowledgeBusy(false); }
   }
+  async function loadDuplicateLinks() {
+    setKnowledgeBusy(true); setKnowledgeMessage("");
+    try {
+      if (!adminToken.trim()) throw new Error("Enter the VEER cloud access token first.");
+      const response = await fetch("/api/knowledge/duplicates/linked",{headers:{"Authorization":"Bearer "+adminToken.trim()},cache:"no-store"});
+      const data = await response.json().catch(()=>({}));
+      if (!response.ok) throw new Error(typeof data.error==="string"?data.error:"Could not load linked duplicates.");
+      setDuplicateLinks(Array.isArray(data.links)?data.links:[]);
+      setKnowledgeMessage("Loaded saved duplicate relationships.");
+    } catch(error) { setKnowledgeMessage(error instanceof Error?error.message:"Could not load duplicate relationships."); }
+    finally { setKnowledgeBusy(false); }
+  }
   async function unlinkDuplicate(duplicateId:string,canonicalId:string) {
     setKnowledgeBusy(true); setKnowledgeMessage("");
     try {
