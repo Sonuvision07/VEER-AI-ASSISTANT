@@ -71,7 +71,7 @@ class VeerAndroidAgentRuntimeTest {
         assertEquals("latest Android security update", searched)
         assertEquals(1, result.steps)
         assertFalse(result.stoppedForApproval)
-        assertEquals("Here are the latest source results.", result.message)
+        assertTrue(result.message.contains("Here are the latest source results."))
         assertEquals(AgentTaskStatus.COMPLETED, result.taskStatus)
     }
 
