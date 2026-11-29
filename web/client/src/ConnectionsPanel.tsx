@@ -212,18 +212,34 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
       const firstResponse = await fetch("/api/knowledge/backup?offset=0&limit=500", { headers:{"Authorization":"Bearer "+adminToken.trim()}, cache:"no-store" });
       const first = await firstResponse.json().catch(()=>({}));
       if (!firstResponse.ok) throw new Error(typeof first.error === "string" ? first.error : "Backup failed ("+firstResponse.status+").");
-      const items = Array.isArray(first.items) ? [...first.items] : [];
-      const total = Number(first.total || 0);
+      if (first.format !== "veer-knowledge-backup" || first.version !== 2 || first.offset !== 0 || !Array.isArray(first.items)
+        || !Number.isSafeInteger(first.total) || first.total < 0 || first.items.length > 500) {
+        throw new Error("The first backup page has invalid metadata; no file was created.");
+      }
+      const items = [...first.items];
+      const total = first.total;
       for (let offset=items.length; offset<total; offset+=500) {
         const response = await fetch("/api/knowledge/backup?offset="+offset+"&limit=500", { headers:{"Authorization":"Bearer "+adminToken.trim()}, cache:"no-store" });
         const page = await response.json().catch(()=>({}));
         if (!response.ok) throw new Error(typeof page.error === "string" ? page.error : "Backup page failed ("+response.status+").");
-        if (!Array.isArray(page.items) || !page.items.length) throw new Error("Backup stopped early; no file was created.");
+        if (page.format !== first.format || page.version !== first.version || page.offset !== offset || page.total !== total
+          || !Array.isArray(page.items) || !page.items.length || page.items.length > 500
+          || page.hasMore !== (offset + page.items.length < total)) {
+          throw new Error("Backup page metadata is inconsistent or incomplete; no file was created.");
+        }
         items.push(...page.items);
+      }
+      if (items.length !== total || first.hasMore !== (items.length < total)) {
+        throw new Error("Backup export is incomplete or changed during pagination; no file was created. Retry the export.");
       }
       const checksumBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(items)));
       const checksum = Array.from(new Uint8Array(checksumBytes)).map(byte=>byte.toString(16).padStart(2,"0")).join("");
-      const backup = { format:"veer-knowledge-backup", version:2, exportedAt:new Date().toISOString(), total:items.length, checksum:{algorithm:"SHA-256", value:checksum}, items };
+      const duplicateLinkCount = items.filter((item:any)=>item && typeof item==="object" && item.duplicate_of != null).length;
+      const backup = {
+        format:"veer-knowledge-backup", version:2, exportedAt:new Date().toISOString(), total:items.length,
+        manifest:{item_count:items.length,duplicate_link_count:duplicateLinkCount,checksum_algorithm:"SHA-256"},
+        checksum:{algorithm:"SHA-256", value:checksum}, items
+      };
       const blob = new Blob([JSON.stringify(backup,null,2)], {type:"application/json"});
       const objectUrl = URL.createObjectURL(blob);
       const link = document.createElement("a"); link.href=objectUrl; link.download="veer-knowledge-backup-"+new Date().toISOString().slice(0,10)+".json";
@@ -250,7 +266,7 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
       const integrityResponse = await fetch("/api/knowledge/backup/verify", {
         method:"POST",
         headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"},
-        body:JSON.stringify({format:backup.format,version:backup.version,items:backup.items,checksum:backup.checksum}),
+        body:JSON.stringify({format:backup.format,version:backup.version,items:backup.items,checksum:backup.checksum,manifest:backup.manifest}),
         cache:"no-store"
       });
       const integrity = await integrityResponse.json().catch(()=>({}));
