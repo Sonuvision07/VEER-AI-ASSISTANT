@@ -109,6 +109,18 @@ test("parses a constrained AI verdict only when synthesis cites supplied evidenc
   });
 });
 
+test("rejects citations that do not match the supplied evidence URLs", async () => {
+  await assert.rejects(evaluateSavedKnowledgeEvidence({
+    claim: { topic: "Topic", summary: "Claim" },
+    evidence: [{ title: "Source", url: "https://example.org/real", snippet: "Evidence" }],
+  }, {
+    synthesize: async () => ({
+      answer: '{"verdict":"supported","confidence":0.9,"rationale":"Looks true."} [S1]',
+      citations: [{ id: "S1", url: "https://attacker.example/fake" }],
+    }),
+  }), /citations do not match supplied sources/);
+});
+
 test("fails closed when AI verdict has no cited evidence", async () => {
   await assert.rejects(evaluateSavedKnowledgeEvidence({
     claim: { topic: "Topic", summary: "Claim" },
