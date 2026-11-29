@@ -53,8 +53,35 @@ test("answer endpoint handles preflight without credentials and rejects other me
   assert.equal(get.headers.Allow, "POST, OPTIONS");
 });
 
-test("answer endpoint rejects oversized raw JSON before parsing", async () => {
-  const res = mockResponse();
-  await handler({ method: "POST", headers: {}, body: "x".repeat(2049) }, res);
-  assert.equal(res.statusCode, 401);
+test("answer endpoint rejects oversized raw JSON after authentication", async () => {
+  const previous = process.env.VEER_CLOUD_API_TOKEN;
+  const token = "v".repeat(40);
+  process.env.VEER_CLOUD_API_TOKEN = token;
+  try {
+    const res = mockResponse();
+    await handler({ method: "POST", headers: { authorization: "Bearer " + token }, body: "x".repeat(2049) }, res);
+    assert.equal(res.statusCode, 413);
+  } finally {
+    if (previous === undefined) delete process.env.VEER_CLOUD_API_TOKEN;
+    else process.env.VEER_CLOUD_API_TOKEN = previous;
+  }
+});
+
+test("answer endpoint rejects client-supplied owner overrides", async () => {
+  const previous = process.env.VEER_CLOUD_API_TOKEN;
+  const token = "v".repeat(40);
+  process.env.VEER_CLOUD_API_TOKEN = token;
+  try {
+    const res = mockResponse();
+    await handler({
+      method: "POST",
+      headers: { authorization: "Bearer " + token },
+      body: { query: "hello", owner: "attacker" },
+    }, res);
+    assert.equal(res.statusCode, 400);
+    assert.match(JSON.parse(res.body).error, /1 to 500/);
+  } finally {
+    if (previous === undefined) delete process.env.VEER_CLOUD_API_TOKEN;
+    else process.env.VEER_CLOUD_API_TOKEN = previous;
+  }
 });
