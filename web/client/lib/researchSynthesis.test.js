@@ -332,3 +332,22 @@ test("rejects oversized non-streamed provider response bodies", async () => {
   }), { status: 502, message: "All configured research AI providers failed" });
   assert.equal(bodyRead, true);
 });
+
+
+test("oversized streamed provider response remains a size error if reader cancellation fails", async () => {
+  let cancelled = false;
+  await assert.rejects(synthesizeResearch({ query: "q", sources: [source] }, {
+    env: { GEMINI_API_KEY: "gemini-secret" },
+    fetchImpl: async () => ({
+      ok: true,
+      body: {
+        getReader: () => ({
+          read: async () => ({ done: false, value: new Uint8Array(128 * 1024 + 1) }),
+          cancel: async () => { cancelled = true; throw new Error("stream already closed"); },
+          releaseLock: () => {},
+        }),
+      },
+    }),
+  }), { status: 502, message: "All configured research AI providers failed" });
+  assert.equal(cancelled, true);
+});
