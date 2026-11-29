@@ -160,3 +160,34 @@ test("source fetch rejects IPv6 loopback and IPv4-mapped IPv6 DNS answers", asyn
     assert.equal(fetchCalled, false);
   }
 });
+
+
+test("source fetch rejects declared oversized content before reading body", async () => {
+  let bodyRead = false;
+  await assert.rejects(fetchResearchSource("https://example.com/large", {
+    lookupImpl: async () => [{ address: "93.184.216.34", family: 4 }],
+    fetchImpl: async () => ({
+      ok: true,
+      headers: { get: (key) => key === "content-type" ? "text/html" :
+        key === "content-length" ? String(256 * 1024 + 1) : null },
+      text: async () => { bodyRead = true; return "<p>large</p>"; },
+    }),
+  }), { status: 413, message: "Source page is too large" });
+  assert.equal(bodyRead, false);
+});
+
+test("source fetch enforces byte limit on non-streamed bodies without content length", async () => {
+  let bodyRead = false;
+  await assert.rejects(fetchResearchSource("https://example.com/large", {
+    lookupImpl: async () => [{ address: "93.184.216.34", family: 4 }],
+    fetchImpl: async () => ({
+      ok: true,
+      headers: { get: (key) => key === "content-type" ? "text/html" : null },
+      text: async () => {
+        bodyRead = true;
+        return "x".repeat(256 * 1024 + 1);
+      },
+    }),
+  }), { status: 413, message: "Source page is too large" });
+  assert.equal(bodyRead, true);
+});
