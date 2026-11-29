@@ -57,3 +57,17 @@ No conversation is stored when learning is omitted/false, the answer is too shor
 - Verification: commits are on the PR branch; build and test status remains pending until CI reports on the latest head.
 
 - The Vercel health function now reports `configuredProviders: ["gemini"]` only when `GEMINI_API_KEY` is configured, and reports `knowledgeReady` only when the `veer_knowledge` table exists. The web UI enables the learning toggle only when Gemini and the knowledge table are both ready.
+
+
+## Step 16 — Knowledge Review Center
+
+- Added `GET /api/knowledge` to list owner-scoped saved Q&A (up to 100 items), with status filtering.
+- Added `PATCH /api/knowledge` to set `unverified`, `verified`, or `rejected` status.
+- Added `DELETE /api/knowledge` for owner-scoped deletion.
+- All review routes require a separate `VEER_KNOWLEDGE_REVIEW_TOKEN` bearer secret (minimum 32 characters); the server secret is never embedded in client code. The user pastes the token into the review panel; it is held only in component memory and is not saved to local storage.
+- Database queries are parameterized and scoped to `VEER_CLOUD_OWNER_ID` (default `primary`). Numeric IDs and statuses are allow-listed.
+- Added a Settings panel for listing, verifying, rejecting, resetting to unverified, and deleting saved Q&A. Deletion requires browser confirmation.
+- AI-generated conversation entries remain unverified until a human reviews them.
+- Deployment prerequisites: apply migration `013_veer_knowledge.sql`; configure `DATABASE_URL` or `POSTGRES_URL`, `VEER_CLOUD_OWNER_ID` as appropriate, and a strong `VEER_KNOWLEDGE_REVIEW_TOKEN` in Vercel server environment variables.
+- The review token is not the Gemini key or the existing cloud task token. Do not expose any server environment secret in browser bundles.
+- Tests added for token validation, item ID parsing, status allow-list, and page-size bounds. Build/test execution and Vercel deployment remain unverified until CI can run.
