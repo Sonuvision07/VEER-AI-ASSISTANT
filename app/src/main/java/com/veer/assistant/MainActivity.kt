@@ -311,7 +311,7 @@ fun VeerApp() {
     val gmailAuthorizationClient = remember(context) { Identity.getAuthorizationClient(context) }
     val calendarAuthorizationClient = remember(context) { Identity.getAuthorizationClient(context) }
     val driveAuthorizationClient = remember(context) { Identity.getAuthorizationClient(context) }
-    var driveConnected by remember { mutableStateOf(prefs.getBoolean("drive_connected", false)) }
+    var driveConnected by remember { mutableStateOf(false) }
     var driveEmail by remember { mutableStateOf(prefs.getString("drive_email", "") ?: "") }
     var driveAccessToken by remember { mutableStateOf<String?>(null) }
     var driveBusy by remember { mutableStateOf(false) }
@@ -331,7 +331,7 @@ fun VeerApp() {
     var driveContentStatus by remember { mutableStateOf("") }
     var driveContentBusy by remember { mutableStateOf(false) }
     var driveStatus by remember { mutableStateOf(if (driveConnected) "Connected — refresh access to search" else "Not connected") }
-    var calendarConnected by remember { mutableStateOf(prefs.getBoolean("calendar_connected", false)) }
+    var calendarConnected by remember { mutableStateOf(false) }
     var calendarEmail by remember { mutableStateOf(prefs.getString("calendar_email", "") ?: "") }
     var calendarAccessToken by remember { mutableStateOf<String?>(null) }
     var calendarStatus by remember { mutableStateOf(if (calendarConnected) "Connected — authorize again when using Calendar" else "Not connected") }
