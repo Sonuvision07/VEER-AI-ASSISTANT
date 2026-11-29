@@ -1,6 +1,6 @@
 import {useEffect,useState} from "react";
 import {isValidKnowledgeBackupChecksum, matchesKnowledgeBackupChecksum} from "../lib/backupChecksum.js";
-import {collectKnowledgeBackupLinks} from "../lib/backupRestore.js";
+import {collectKnowledgeBackupLinks,countKnowledgeBackupLinkIssues} from "../lib/backupRestore.js";
 
 type Props = {
   puterSignedIn: boolean;
@@ -303,14 +303,8 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
         statuses.verified += Number(result.statuses?.verified||0);
         statuses.rejected += Number(result.statuses?.rejected||0);
       }
-      const backupIds = new Set(backup.items.filter((item:any)=>item && typeof item==="object" && typeof item.id==="string" && /^[a-f0-9]{32,64}$/i.test(item.id)).map((item:any)=>item.id.toLowerCase()));
-      let linksValid=0, linksInvalid=0, linksMissingTarget=0;
-      for (const item of backup.items as any[]) {
-        if (!item || typeof item!=="object" || item.duplicate_of == null) continue;
-        if (typeof item.id!=="string" || !/^[a-f0-9]{32,64}$/i.test(item.id) || typeof item.duplicate_of!=="string" || !/^[a-f0-9]{32,64}$/i.test(item.duplicate_of) || item.id.toLowerCase()===item.duplicate_of.toLowerCase()) { linksInvalid++; continue; }
-        if (!backupIds.has(item.duplicate_of.toLowerCase())) { linksMissingTarget++; continue; }
-        linksValid++;
-      }
+      const linkPreview = countKnowledgeBackupLinkIssues(backup.items);
+      const {valid:linksValid,invalid:linksInvalid,missingTarget:linksMissingTarget} = linkPreview;
       setRestoreItems(backup.items);
       setRestorePreview({valid,invalid,statuses,linksValid,linksInvalid,linksMissingTarget});
       setRestoreChecksum(backup.checksum.value.toLowerCase());
@@ -353,7 +347,7 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
         setRestoreProgress("Knowledge records: batch "+(batchIndex+1)+"/"+itemBatches+" complete · "+Math.min(offset+batch.length,restoreItems.length)+"/"+restoreItems.length+" processed (saved batches are skipped)");
       }
       const backupLinks = collectKnowledgeBackupLinks(restoreItems);
-      let linked=0, linkSkipped=0, linkInvalid=0;
+      let linked=0, linkSkipped=0, linkInvalid=(restorePreview?.linksInvalid||0)+(restorePreview?.linksMissingTarget||0);
       const linkBatches=Math.ceil(backupLinks.length/500);
       for (let batchIndex=0; batchIndex<linkBatches; batchIndex++) {
         const offset=batchIndex*500, batch=backupLinks.slice(offset,offset+500), key="links:"+batchIndex;
