@@ -194,7 +194,7 @@ export default async function handler(req, res) {
       sourceRef: item.url, publishedDate: item.publishedDate || ""
     }));
     const allSources = [...citedSources, ...webSources].slice(0, 12);
-    if (allSources.length) res.write("data: " + JSON.stringify({ sources: allSources }) + "\\n\\n");
+    if (allSources.length) res.write("data: " + JSON.stringify({ sources: allSources }) + "\n\n");
 
     const reader = upstream.body.getReader();
     const decoder = new TextDecoder();
@@ -210,7 +210,7 @@ export default async function handler(req, res) {
         try {
           const packet = JSON.parse(raw);
           let text = packet.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("") || "";
-          text = text.replace(/\\[\\[VEER_WEB_SOURCE:([^\\]]+)\\]\\]/g,
+          text = text.replace(/\[\[VEER_WEB_SOURCE:([^\]]+)\]\]/g,
             (token) => allowedWebTokens.has(token) ? token : "");
           if (text && !res.destroyed) {
             emittedText = true;
