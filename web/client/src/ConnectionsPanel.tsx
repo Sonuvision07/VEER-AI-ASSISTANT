@@ -1,5 +1,6 @@
 import {useEffect,useState} from "react";
 import {isValidKnowledgeBackupChecksum, matchesKnowledgeBackupChecksum} from "../lib/backupChecksum.js";
+import {collectKnowledgeBackupLinks} from "../lib/backupRestore.js";
 
 type Props = {
   puterSignedIn: boolean;
@@ -295,8 +296,7 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
         inserted += Number(result.inserted||0); skipped += Number(result.skipped||0); invalid += Number(result.invalid||0);
         setRestoreProgress("Knowledge records: batch "+(Math.floor(offset/500)+1)+"/"+itemBatches+" complete · "+(offset+Math.min(500,restoreItems.length-offset))+"/"+restoreItems.length+" processed");
       }
-      const backupLinks = restoreItems.filter((item:any)=>item && typeof item==="object" && typeof item.id==="string" && typeof item.duplicate_of==="string" && /^[a-f0-9]{32,64}$/i.test(item.duplicate_of) && item.id!==item.duplicate_of)
-        .map((item:any)=>({duplicate_id:item.id,canonical_id:item.duplicate_of}));
+      const backupLinks = collectKnowledgeBackupLinks(restoreItems);
       let linked=0, linkSkipped=0, linkInvalid=0;
       const linkBatches=Math.ceil(backupLinks.length/500);
       for (let offset=0; offset<backupLinks.length; offset+=500) {
