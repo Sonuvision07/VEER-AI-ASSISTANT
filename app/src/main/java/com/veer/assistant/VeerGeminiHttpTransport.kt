@@ -7,12 +7,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** Concrete Gemini HTTP transport. API keys are sent only in the request header. */
 internal class VeerGeminiHttpTransport(
-    private val connectionFactory: (URL) -> HttpURLConnection = {
-        it.openConnection() as HttpURLConnection
-    },
     private val maxRetries: Int = MAX_RETRIES,
     private val sleep: (Long) -> Unit = { Thread.sleep(it) },
-    private val jitter: () -> Double = { Random.nextDouble(0.8, 1.2) }
+    private val jitter: () -> Double = { Random.nextDouble(0.8, 1.2) },
+    private val connectionFactory: (URL) -> HttpURLConnection = {
+        it.openConnection() as HttpURLConnection
+    }
 ) : VeerGeminiAgentTransport {
     init {
         require(maxRetries in 0..MAX_RETRIES) { "Gemini retry count is out of range." }
