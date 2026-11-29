@@ -237,3 +237,7 @@ The server no longer accepts a restore audit solely because client-submitted ite
 ## Step 46 — Accurate duplicate-link restore audit counts
 
 Backup preview now classifies duplicate relationships with one shared helper, separating malformed/self links from relationships whose canonical target is missing. Restore audit records include both categories in the invalid-link total instead of always reporting zero. Automated client-library tests cover valid, malformed, self-referential, missing-target, and empty inputs.
+
+## Step 47 — Restore audit history verification
+
+Restore audit rows now retain the expected item and duplicate-link batch counts used during checkpoint reconciliation. Loading audit history rechecks each saved audit against the exact checksum's persisted content-verified checkpoints and labels it Verified or Mismatch. Audits created before the batch-count columns existed are shown as Legacy · unverified rather than being incorrectly treated as valid or corrupt. The Knowledge Manager displays the verification result and reason. This checks audit/checkpoint consistency; it does not prove that the live database is a complete backup snapshot or that restored knowledge is factually correct.
