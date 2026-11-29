@@ -848,3 +848,43 @@ export async function listKnowledgeRestoreBatches(checksum: string) {
     FROM veer_knowledge_restore_batches WHERE checksum = ${checksum.toLowerCase()}
     ORDER BY batch_kind ASC,batch_index ASC`;
 }
+
+export function summarizeKnowledgeRestoreProgress(checkpoints: unknown[], itemBatchCount: number, linkBatchCount: number) {
+  if (!Array.isArray(checkpoints) || checkpoints.length > 20000
+    || !Number.isSafeInteger(itemBatchCount) || itemBatchCount < 0 || itemBatchCount > 10000
+    || !Number.isSafeInteger(linkBatchCount) || linkBatchCount < 0 || linkBatchCount > 10000) {
+    throw new Error("Restore progress summary inputs are invalid.");
+  }
+  const completed = { items: 0, links: 0 };
+  const totals = { inserted: 0, skipped: 0, invalid: 0, linked: 0 };
+  const seen = new Set<string>();
+  for (const value of checkpoints) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+    const row = value as Record<string, unknown>;
+    const kind = row.batch_kind;
+    const index = row.batch_index;
+    const maximum = kind === "items" ? itemBatchCount : kind === "links" ? linkBatchCount : 0;
+    if (!maximum || !Number.isSafeInteger(index) || (index as number) < 0 || (index as number) >= maximum) continue;
+    const key = kind + ":" + index;
+    if (seen.has(key)) continue;
+    const fields = kind === "items" ? ["inserted", "skipped", "invalid"] : ["linked", "skipped"];
+    if (fields.some(field => !Number.isSafeInteger(Number(row[field])) || Number(row[field]) < 0)) continue;
+    seen.add(key);
+    completed[kind as "items" | "links"]++;
+    if (kind === "items") {
+      totals.inserted += Number(row.inserted);
+      totals.skipped += Number(row.skipped);
+      totals.invalid += Number(row.invalid);
+    } else {
+      totals.linked += Number(row.linked);
+      totals.skipped += Number(row.skipped);
+    }
+  }
+  return {
+    completedItemBatches: completed.items, totalItemBatches: itemBatchCount,
+    remainingItemBatches: itemBatchCount - completed.items,
+    completedLinkBatches: completed.links, totalLinkBatches: linkBatchCount,
+    remainingLinkBatches: linkBatchCount - completed.links,
+    totals
+  };
+}
