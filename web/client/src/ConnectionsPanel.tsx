@@ -91,7 +91,7 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
   const isConfigured = (id:string) => health?.configuredProviders?.includes(id) === true;
   const selectedSaved = credentials.some(item=>item.provider===provider);
   return <section className="connections-panel">
-    <button className="connections-toggle" onClick={()=>setOpen(v=>!v)} aria-expanded={open}>
+    <button className="connections-toggle" onClick={()=>{if(open){setAdminToken("");setApiKey("");setCredentials([]);setVaultReady(false);setVaultMessage("Vault locked. Token cleared from page memory.");}setOpen(v=>!v);}} aria-expanded={open}>
       <span>⧉ VEER CONNECTIONS & PLUGINS</span>
       <small>{open ? "Hide connections" : "Manage AI providers and apps"}　⌄</small>
     </button>
