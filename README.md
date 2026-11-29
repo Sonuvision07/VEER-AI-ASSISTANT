@@ -52,3 +52,7 @@ A daily GitHub Actions schedule calls the protected `POST /api/knowledge/refresh
 - `VEER_CLOUD_API_TOKEN`: the same bearer token configured on the VEER server.
 
 The job runs daily at 03:00 UTC and can also be started manually from Actions. Each run leases at most five due records, skips rejected records, and avoids overlapping claims. Failed refreshes receive exponential retry delays capped at 24 hours. New snippets remain `unverified`; no record is automatically approved. The schedule requires the endpoint to be deployed and both secrets to be configured.
+
+## Step 23 — Knowledge duplicate detection
+
+The Knowledge Manager can scan up to the 300 most recently saved records for exact normalized-content matches and high Jaccard token similarity (default threshold 0.90). Candidate pairs include both original source links and review statuses. The scan is read-only: it does not merge, delete, rewrite, or approve records. Similarity is a triage hint, not proof that two records are interchangeable; review source, date, context, and meaning before taking action. The endpoint requires the VEER cloud bearer token.
