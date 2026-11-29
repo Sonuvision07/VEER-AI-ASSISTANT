@@ -571,7 +571,7 @@ test("restore audit history distinguishes verified, mismatched, and legacy recor
     {batch_kind:"links",batch_index:0,batch_checksum:digest,inserted:0,skipped:1,invalid:0,linked:3}
   ];
   assert.equal(verifyKnowledgeRestoreAuditRecord(audit,checkpoints).status,"verified");
-  assert.equal(verifyKnowledgeRestoreAuditRecord({...audit,inserted:9},checkpoints).status,"mismatch");
+  assert.equal(verifyKnowledgeRestoreAuditRecord(audit,[{...checkpoints[0],inserted:1},checkpoints[1]]).status,"mismatch");
   assert.equal(verifyKnowledgeRestoreAuditRecord({...audit,item_batch_count:null},checkpoints).status,"legacy_unverified");
 });
 
