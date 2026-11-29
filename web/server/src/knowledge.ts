@@ -212,7 +212,36 @@ export async function getKnowledgeQualityReport() {
     FROM veer_knowledge_items
     WHERE created_at < NOW() - INTERVAL '180 days'
     ORDER BY created_at ASC LIMIT 30`;
-  return { possibleConflicts, staleItems, policy: "Possible conflicts are matching-title records with different content; this is a review hint, not proof of contradiction. Stale means older than 180 days, not necessarily incorrect." };
+  // Group records with equivalent normalized titles to compare independent source URLs.
+  // Source count is a review signal only; it does not establish truth or source reliability.
+  const sourceComparisons = await sql`SELECT
+      lower(regexp_replace(title, '[^a-zA-Z0-9]+', '', 'g')) AS normalized_title,
+      MIN(title) AS display_title,
+      COUNT(*)::int AS record_count,
+      COUNT(DISTINCT source_url)::int AS distinct_source_count,
+      COUNT(DISTINCT content_hash)::int AS distinct_content_count,
+      json_agg(json_build_object('id',id,'title',title,'source_url',source_url,'source_name',source_name,
+        'verification_status',verification_status,'created_at',created_at) ORDER BY created_at DESC) AS sources
+    FROM veer_knowledge_items
+    WHERE length(regexp_replace(title, '[^a-zA-Z0-9]+', '', 'g')) >= 8
+    GROUP BY lower(regexp_replace(title, '[^a-zA-Z0-9]+', '', 'g'))
+    HAVING COUNT(DISTINCT source_url) >= 2
+    ORDER BY COUNT(DISTINCT source_url) DESC, COUNT(DISTINCT content_hash) DESC
+    LIMIT 30`;
+  const reviewQueue = await sql`SELECT id,title,source_url,source_name,verification_status,created_at,
+      CASE
+        WHEN created_at < NOW() - INTERVAL '180 days' THEN 'high'
+        WHEN verification_status = 'unverified' THEN 'normal'
+        ELSE 'low'
+      END AS review_priority
+    FROM veer_knowledge_items
+    WHERE verification_status = 'unverified' OR created_at < NOW() - INTERVAL '180 days'
+    ORDER BY CASE WHEN created_at < NOW() - INTERVAL '180 days' THEN 0 ELSE 1 END, created_at ASC
+    LIMIT 40`;
+  return {
+    possibleConflicts, staleItems, sourceComparisons, reviewQueue,
+    policy: "Source counts and review priority are triage hints only. Multiple URLs do not prove independence or correctness; matching titles with different content are not necessarily contradictions. Stale means older than 180 days."
+  };
 }
 
 export async function listKnowledgeForReview(limit = 20) {
