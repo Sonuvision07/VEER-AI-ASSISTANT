@@ -788,18 +788,24 @@ export async function listKnowledgeRestoreAudits(limit = 20) {
 }
 
 
-export async function recordKnowledgeRestoreBatch(input: {
+export function validateKnowledgeRestoreBatchInput(input: {
   checksum: string; kind: "items" | "links"; batchIndex: number;
   inserted?: number; skipped?: number; invalid?: number; linked?: number;
 }) {
   if (!/^[a-f0-9]{64}$/i.test(input.checksum) || !["items","links"].includes(input.kind)
-    || !Number.isSafeInteger(input.batchIndex) || input.batchIndex < 0 || input.batchIndex > 10000) {
-    throw new Error("Restore checkpoint identity is invalid.");
-  }
+    || !Number.isSafeInteger(input.batchIndex) || input.batchIndex < 0 || input.batchIndex > 10000) return false;
   const counts = [input.inserted ?? 0,input.skipped ?? 0,input.invalid ?? 0,input.linked ?? 0];
-  if (counts.some(value => !Number.isSafeInteger(value) || value < 0)) throw new Error("Restore checkpoint counts must be non-negative integers.");
-  if (input.kind === "items" && (input.linked ?? 0) !== 0) throw new Error("Item checkpoints cannot contain link counts.");
-  if (input.kind === "links" && ((input.inserted ?? 0) !== 0 || (input.invalid ?? 0) !== 0)) throw new Error("Link checkpoints can only contain linked and skipped counts.");
+  if (counts.some(value => !Number.isSafeInteger(value) || value < 0)) return false;
+  if (input.kind === "items" && (input.linked ?? 0) !== 0) return false;
+  if (input.kind === "links" && ((input.inserted ?? 0) !== 0 || (input.invalid ?? 0) !== 0)) return false;
+  return true;
+}
+
+export async function recordKnowledgeRestoreBatch(input: {
+  checksum: string; kind: "items" | "links"; batchIndex: number;
+  inserted?: number; skipped?: number; invalid?: number; linked?: number;
+}) {
+  if (!validateKnowledgeRestoreBatchInput(input)) throw new Error("Restore checkpoint identity or counts are invalid.");
   const sql = await ensureKnowledgeTable();
   const rows = await sql`INSERT INTO veer_knowledge_restore_batches
     (checksum,batch_kind,batch_index,inserted,skipped,invalid,linked)
