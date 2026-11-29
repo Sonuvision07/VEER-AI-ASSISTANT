@@ -261,3 +261,106 @@ export function recordProviderFailure(id: ProviderId, error: unknown, now = Date
 export function resetProviderCircuitsForTests(): void {
   providerCircuits.clear();
 }
+
+
+const CIRCUIT_OWNER = () => process.env.VEER_CLOUD_OWNER_ID || "primary";
+function circuitDatabase() {
+  const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  return url ? neon(url) : null;
+}
+
+/**
+ * Shared circuit reservation. The conditional UPSERT is a single atomic
+ * PostgreSQL statement, so only one instance can claim the half-open probe.
+ * If storage is not configured or the migration is absent, use process-local
+ * state rather than taking inference offline.
+ */
+export async function acquirePersistentProviderAttempt(id: ProviderId, now = new Date()): Promise<boolean> {
+  const sql = circuitDatabase();
+  if (!sql) return providerCircuitAllowsAttempt(id, now.getTime());
+  try {
+    const rows = await sql`
+      INSERT INTO veer_provider_health (owner_id, provider_id, failure_count, probe_in_flight, updated_at)
+      VALUES (${CIRCUIT_OWNER()}, ${id}, 0, false, now())
+      ON CONFLICT (owner_id, provider_id) DO UPDATE SET
+        probe_in_flight = CASE
+          WHEN veer_provider_health.failure_count >= ${CIRCUIT_FAILURE_THRESHOLD}
+            AND veer_provider_health.opened_at <= now() - (${CIRCUIT_COOLDOWN_MS} * interval '1 millisecond')
+          THEN true ELSE veer_provider_health.probe_in_flight END,
+        updated_at = now()
+      WHERE veer_provider_health.failure_count < ${CIRCUIT_FAILURE_THRESHOLD}
+        OR veer_provider_health.opened_at IS NULL
+        OR (veer_provider_health.opened_at <= now() - (${CIRCUIT_COOLDOWN_MS} * interval '1 millisecond')
+            AND veer_provider_health.probe_in_flight = false)
+      RETURNING provider_id
+    `;
+    return rows.length > 0;
+  } catch {
+    return providerCircuitAllowsAttempt(id, now.getTime());
+  }
+}
+
+export async function recordPersistentProviderSuccess(id: ProviderId, now = new Date()): Promise<void> {
+  recordProviderSuccess(id, now.getTime());
+  const sql = circuitDatabase();
+  if (!sql) return;
+  try {
+    await sql`
+      INSERT INTO veer_provider_health (owner_id, provider_id, failure_count, probe_in_flight, last_success_at, updated_at)
+      VALUES (${CIRCUIT_OWNER()}, ${id}, 0, false, ${now.toISOString()}::timestamptz, now())
+      ON CONFLICT (owner_id, provider_id) DO UPDATE SET
+        failure_count = 0, opened_at = NULL, probe_in_flight = false,
+        last_success_at = ${now.toISOString()}::timestamptz, updated_at = now()
+    `;
+  } catch { /* Keep inference available if health persistence is temporarily unavailable. */ }
+}
+
+export async function recordPersistentProviderFailure(id: ProviderId, error: unknown, now = new Date()): Promise<void> {
+  recordProviderFailure(id, error, now.getTime());
+  const sql = circuitDatabase();
+  if (!sql) return;
+  try {
+    if (!isRetryableProviderError(error)) {
+      await sql`UPDATE veer_provider_health SET probe_in_flight = false, updated_at = now()
+        WHERE owner_id = ${CIRCUIT_OWNER()} AND provider_id = ${id}`;
+      return;
+    }
+    await sql`
+      INSERT INTO veer_provider_health (owner_id, provider_id, failure_count, opened_at, probe_in_flight, last_failure_at, updated_at)
+      VALUES (${CIRCUIT_OWNER()}, ${id}, 1, NULL, false, ${now.toISOString()}::timestamptz, now())
+      ON CONFLICT (owner_id, provider_id) DO UPDATE SET
+        failure_count = veer_provider_health.failure_count + 1,
+        opened_at = CASE WHEN veer_provider_health.failure_count + 1 >= ${CIRCUIT_FAILURE_THRESHOLD}
+          THEN ${now.toISOString()}::timestamptz ELSE veer_provider_health.opened_at END,
+        probe_in_flight = false,
+        last_failure_at = ${now.toISOString()}::timestamptz,
+        updated_at = now()
+    `;
+  } catch { /* Process-local breaker remains active as a fallback. */ }
+}
+
+export async function persistentProviderHealth(id: ProviderId) {
+  const sql = circuitDatabase();
+  if (sql) {
+    try {
+      const rows = await sql`SELECT failure_count, opened_at, probe_in_flight, last_failure_at, last_success_at
+        FROM veer_provider_health WHERE owner_id = ${CIRCUIT_OWNER()} AND provider_id = ${id} LIMIT 1`;
+      if (rows.length) {
+        const row = rows[0];
+        const failures = Number(row.failure_count || 0);
+        const openedAt = row.opened_at ? new Date(String(row.opened_at)).getTime() : null;
+        const remainingMs = openedAt === null ? 0 : Math.max(0, CIRCUIT_COOLDOWN_MS - (Date.now() - openedAt));
+        return {
+          provider: id,
+          state: remainingMs > 0 ? "open" as const : failures >= CIRCUIT_FAILURE_THRESHOLD ? "half_open" as const : "closed" as const,
+          consecutiveFailures: failures,
+          remainingMs,
+          halfOpenInFlight: Boolean(row.probe_in_flight),
+          lastFailureAt: row.last_failure_at ? new Date(String(row.last_failure_at)).getTime() : null,
+          lastSuccessAt: row.last_success_at ? new Date(String(row.last_success_at)).getTime() : null
+        };
+      }
+    } catch { /* Return process-local health if migration/database is unavailable. */ }
+  }
+  return providerCircuitStatus(id);
+}
