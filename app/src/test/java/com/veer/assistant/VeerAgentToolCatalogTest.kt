@@ -12,8 +12,9 @@ class VeerAgentToolCatalogTest {
         val definitions = VeerAgentToolCatalog.definitions()
 
         assertEquals(2, definitions.size)
-        assertEquals(VeerAgentToolPolicy.ANDROID_LAUNCH_APP, definitions.single().name)
-        assertEquals(AgentRisk.DEVICE_CHANGE, VeerAgentToolPolicy.riskFor(definitions.single().name))
+        val appTool = definitions.first { it.name == VeerAgentToolPolicy.ANDROID_LAUNCH_APP }
+        assertEquals(VeerAgentToolPolicy.ANDROID_LAUNCH_APP, appTool.name)
+        assertEquals(AgentRisk.DEVICE_CHANGE, VeerAgentToolPolicy.riskFor(appTool.name))
     }
 
     @Test fun appParameterExactlyMatchesTrustedAllowlist() {
