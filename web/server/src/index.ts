@@ -123,7 +123,7 @@ const server = createServer(async (req, res) => {
     if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
     try {
       const input = await body(req) as any;
-      if (input.format !== "veer-knowledge-backup" || input.version !== 1 || !Array.isArray(input.items)) { json(res, 400, { error: "Unsupported backup format. Provide a VEER knowledge backup (version 1)." }); return; }
+      if (input.format !== "veer-knowledge-backup" || ![1,2].includes(input.version) || !Array.isArray(input.items)) { json(res, 400, { error: "Unsupported backup format. Provide a VEER knowledge backup (version 1 or 2)." }); return; }
       const preview = previewKnowledgeBackupItems(input.items);
       json(res, 200, preview); return;
     } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : "Restore preview failed." }); return; }
@@ -132,7 +132,7 @@ const server = createServer(async (req, res) => {
     if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
     try {
       const input = await body(req) as any;
-      if (input.format !== "veer-knowledge-backup" || input.version !== 1 || !Array.isArray(input.items)) { json(res, 400, { error: "Unsupported backup format. Provide a VEER knowledge backup (version 1)." }); return; }
+      if (input.format !== "veer-knowledge-backup" || ![1,2].includes(input.version) || !Array.isArray(input.items)) { json(res, 400, { error: "Unsupported backup format. Provide a VEER knowledge backup (version 1 or 2)." }); return; }
       const result = await restoreKnowledgeBackupItems(input.items);
       json(res, 200, result); return;
     } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : "Knowledge restore failed." }); return; }
