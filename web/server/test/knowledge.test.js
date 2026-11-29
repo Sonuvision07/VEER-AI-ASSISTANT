@@ -454,3 +454,16 @@ test("duplicate relationship safety prevents canonical chains and reparenting ex
   assert.equal(isSafeKnowledgeDuplicateTransition(duplicate, canonical, false, true), false);
   assert.equal(isSafeKnowledgeDuplicateTransition(duplicate, duplicate, false, false), false);
 });
+
+
+test("restore checkpoint validation accepts valid item and link batches", () => {
+  const checksum = "c".repeat(64);
+  assert.equal(validateKnowledgeRestoreBatchInput({checksum,kind:"items",batchIndex:0,inserted:400,skipped:100,invalid:0}),true);
+  assert.equal(validateKnowledgeRestoreBatchInput({checksum,kind:"links",batchIndex:2,linked:4,skipped:1}),true);
+  assert.equal(validateKnowledgeRestoreBatchInput({checksum,kind:"items",batchIndex:0,linked:1}),false);
+  assert.equal(validateKnowledgeRestoreBatchInput({checksum,kind:"links",batchIndex:0,inserted:1}),false);
+  assert.equal(validateKnowledgeRestoreBatchInput({checksum,kind:"items",batchIndex:-1}),false);
+  assert.equal(validateKnowledgeRestoreBatchInput({checksum:"bad",kind:"items",batchIndex:0}),false);
+  assert.equal(validateKnowledgeRestoreBatchInput({checksum,kind:"items",batchIndex:0,skipped:-1}),false);
+  assert.equal(validateKnowledgeRestoreBatchInput({checksum,kind:"links",batchIndex:0,linked:1.5}),false);
+});
