@@ -6,8 +6,7 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc -b && vite build",
-    "test": "node --test",
-    "build:android": "npm run build && cap sync android"
+    "test": "node --test"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.0.2",
@@ -16,9 +15,7 @@
     "react-markdown": "10.1.0",
     "remark-gfm": "4.0.1",
     "pdfjs-dist": "4.10.38",
-    "three": "^0.180.0",
-    "@capacitor/core": "^7.4.3",
-    "@capacitor/android": "^7.4.3"
+    "three": "^0.180.0"
   },
   "devDependencies": {
     "@types/react": "19.1.10",
@@ -26,7 +23,6 @@
     "@vitejs/plugin-react": "5.0.2",
     "typescript": "5.9.2",
     "vite": "7.1.5",
-    "@types/three": "^0.180.0",
-    "@capacitor/cli": "^7.4.3"
+    "@types/three": "^0.180.0"
   }
 }
