@@ -121,3 +121,15 @@ No conversation is stored when learning is omitted/false, the answer is too shor
 - Scope: this integration currently applies to the Vercel Gemini \`/api/chat\` route. Other model providers and a user-visible search toggle are not wired yet.
 - **Deployment requirement:** configure \`TAVILY_API_KEY\` in the Vercel server environment. Keep it out of client-side variables.
 - Build, tests and deployment remain unverified until matching CI/deployment evidence is available.
+
+
+## Step 21 — universal live web search across model providers
+
+- Added a shared server-side Tavily search module used by the Node API chat route before provider selection/fallback inference.
+- The same bounded search context is supplied to Gemini and OpenAI-compatible adapters (Groq, OpenRouter, OpenAI and xAI); provider choice no longer determines whether the live-search layer runs.
+- Current-information intent detection includes English freshness terms and common Hindi terms. Search is skipped when intent is absent or `TAVILY_API_KEY` is not configured.
+- Search is limited to six normalized HTTP(S) results, a 400-character query, 5,000 characters of context and a 10-second timeout. Search failures are best-effort and do not block ordinary chat.
+- Results are explicitly treated as untrusted data. The stream sends source metadata once when answer text begins, and only request-scoped citation tokens from the returned source allowlist are forwarded.
+- This shared integration applies to `web/server/src/index.ts`; the separate Vercel Gemini-only `web/client/api/chat.js` route retains its own existing search integration. Provider fallback behavior remains unchanged: no fallback after answer text is emitted.
+- **Deployment requirement:** set `TAVILY_API_KEY` as a server-side environment variable for the Node API deployment. Never expose it in browser code.
+- Build, unit tests and deployment are not verified by this source change; check matching CI and deployment runs before release.
