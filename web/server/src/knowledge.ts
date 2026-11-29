@@ -65,6 +65,12 @@ async function ensureKnowledgeTable() {
   await sql`ALTER TABLE veer_knowledge_items ADD COLUMN IF NOT EXISTS next_check_at TIMESTAMPTZ`;
   await sql`ALTER TABLE veer_knowledge_items ADD COLUMN IF NOT EXISTS refresh_attempts INTEGER NOT NULL DEFAULT 0`;
   await sql`ALTER TABLE veer_knowledge_items ADD COLUMN IF NOT EXISTS duplicate_of TEXT`;
+  await sql`CREATE TABLE IF NOT EXISTS veer_knowledge_restore_batches (
+    checksum TEXT NOT NULL, batch_kind TEXT NOT NULL, batch_index INTEGER NOT NULL,
+    inserted INTEGER NOT NULL DEFAULT 0, skipped INTEGER NOT NULL DEFAULT 0, invalid INTEGER NOT NULL DEFAULT 0,
+    linked INTEGER NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (checksum,batch_kind,batch_index)
+  )`;
   await sql`CREATE TABLE IF NOT EXISTS veer_knowledge_restore_audits (
     id TEXT PRIMARY KEY, checksum TEXT NOT NULL, item_count INTEGER NOT NULL,
     inserted INTEGER NOT NULL, skipped INTEGER NOT NULL, invalid INTEGER NOT NULL,
@@ -770,4 +776,38 @@ export async function listKnowledgeRestoreAudits(limit = 20) {
   const audits = await sql`SELECT id,checksum,item_count,inserted,skipped,invalid,links_restored,links_skipped,links_invalid,created_at
     FROM veer_knowledge_restore_audits ORDER BY created_at DESC,id DESC LIMIT ${safeLimit}`;
   return audits;
+}
+
+
+export async function recordKnowledgeRestoreBatch(input: {
+  checksum: string; kind: "items" | "links"; batchIndex: number;
+  inserted?: number; skipped?: number; invalid?: number; linked?: number;
+}) {
+  if (!/^[a-f0-9]{64}$/i.test(input.checksum) || !["items","links"].includes(input.kind)
+    || !Number.isSafeInteger(input.batchIndex) || input.batchIndex < 0 || input.batchIndex > 10000) {
+    throw new Error("Restore checkpoint identity is invalid.");
+  }
+  const counts = [input.inserted ?? 0,input.skipped ?? 0,input.invalid ?? 0,input.linked ?? 0];
+  if (counts.some(value => !Number.isSafeInteger(value) || value < 0)) throw new Error("Restore checkpoint counts must be non-negative integers.");
+  if (input.kind === "items" && (input.linked ?? 0) !== 0) throw new Error("Item checkpoints cannot contain link counts.");
+  if (input.kind === "links" && ((input.inserted ?? 0) !== 0 || (input.invalid ?? 0) !== 0)) throw new Error("Link checkpoints can only contain linked and skipped counts.");
+  const sql = await ensureKnowledgeTable();
+  const rows = await sql`INSERT INTO veer_knowledge_restore_batches
+    (checksum,batch_kind,batch_index,inserted,skipped,invalid,linked)
+    VALUES (${input.checksum.toLowerCase()},${input.kind},${input.batchIndex},${input.inserted ?? 0},${input.skipped ?? 0},${input.invalid ?? 0},${input.linked ?? 0})
+    ON CONFLICT (checksum,batch_kind,batch_index) DO NOTHING
+    RETURNING checksum,batch_kind,batch_index,inserted,skipped,invalid,linked,created_at`;
+  if (rows.length) return rows[0];
+  const existing = await sql`SELECT checksum,batch_kind,batch_index,inserted,skipped,invalid,linked,created_at
+    FROM veer_knowledge_restore_batches WHERE checksum = ${input.checksum.toLowerCase()}
+    AND batch_kind = ${input.kind} AND batch_index = ${input.batchIndex} LIMIT 1`;
+  return existing[0] ?? null;
+}
+
+export async function listKnowledgeRestoreBatches(checksum: string) {
+  if (!/^[a-f0-9]{64}$/i.test(checksum)) throw new Error("A valid backup SHA-256 checksum is required.");
+  const sql = await ensureKnowledgeTable();
+  return sql`SELECT checksum,batch_kind,batch_index,inserted,skipped,invalid,linked,created_at
+    FROM veer_knowledge_restore_batches WHERE checksum = ${checksum.toLowerCase()}
+    ORDER BY batch_kind ASC,batch_index ASC`;
 }
