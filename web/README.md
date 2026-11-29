@@ -8,3 +8,9 @@ Responsive chat UI, local saved conversations, new/rename/delete, Markdown/GFM w
 Requires Node.js 22+. From this directory run npm install. Copy server/.env.example to server/.env and add GEMINI_API_KEY there only. Start the API with npm run dev --workspace @veer/server and the UI with npm run dev --workspace @veer/client. Open http://localhost:5173.
 
 The browser never receives the Gemini API key. Do not commit .env. Production must use HTTPS and a trusted CLIENT_ORIGIN. Text/PDF extraction, voice, 3D face, commands, cross-device sync and memory are subsequent phases.
+
+## Encrypted provider credential vault (foundation)
+
+A protected server endpoint is available at `/api/providers/keys` for provider credential metadata and storing/removing API keys. It requires the existing VEER cloud bearer token and a configured Neon/Postgres database. Keys are encrypted server-side using AES-256-GCM; configure `VEER_CREDENTIAL_ENCRYPTION_KEY` as 64 hexadecimal characters (32 bytes) in the server environment. Generate one with `openssl rand -hex 32`. Keep this encryption key separate from database backups and never commit it.
+
+The endpoint currently provides a backend foundation only; the browser UI, provider connection testing, user accounts, password recovery, and key use in chat are not yet implemented. The existing cloud token is a single-owner service credential, not multi-user login. Configure HTTPS and restrict CORS before production use.
