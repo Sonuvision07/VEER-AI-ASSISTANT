@@ -119,6 +119,7 @@ export async function runKnowledgeLearningCycle({
   }
 
   const results = [];
+  let cycleError;
   try {
     const due = await sql`
       SELECT knowledge_id, topic, review_after
@@ -171,8 +172,16 @@ export async function runKnowledgeLearningCycle({
       failed,
       results,
     };
+  } catch (error) {
+    cycleError = error;
+    throw error;
   } finally {
-    await sql`DELETE FROM veer_knowledge_review_leases
-      WHERE owner = ${owner} AND lease_token = ${token}`;
+    try {
+      await sql`DELETE FROM veer_knowledge_review_leases
+        WHERE owner = ${owner} AND lease_token = ${token}`;
+    } catch (cleanupError) {
+      // Preserve a primary cycle error; otherwise surface cleanup failure.
+      if (!cycleError) throw cleanupError;
+    }
   }
 }
