@@ -67,3 +67,9 @@ The Knowledge Manager also provides a manual **Run due source checks** action. F
 - `VEER_CLOUD_API_TOKEN`: the same bearer token configured as `VEER_CLOUD_API_TOKEN` on the server.
 
 The workflow does not contain API credentials. Monitoring requires the server deployment, database, web-search availability, and both GitHub secrets. Scheduled workflows can be delayed by GitHub; use the manual run or Knowledge Manager button for an immediate check. Each run checks at most five due records.
+
+## Step 24 — Knowledge monitoring failure alerts
+
+The daily source-monitor workflow now checks the HTTP result and per-record statuses. If the endpoint is unreachable, returns a non-2xx response, or reports any `retry_scheduled` item, the workflow creates one open GitHub issue titled **VEER knowledge source monitoring needs attention** or comments on the existing open issue. The workflow remains failed so the run is visible in Actions. Resolve the issue and close it after fixing the cause.
+
+Required repository Actions secrets remain `VEER_CLOUD_API_URL` (deployed VEER server base URL) and `VEER_CLOUD_API_TOKEN` (server bearer token). The API token is passed only as an Authorization header and is not printed in logs. Only the source-monitor workflow is scheduled; the older duplicate refresh workflow was removed to prevent competing cron runs.
