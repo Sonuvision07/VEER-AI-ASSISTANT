@@ -138,7 +138,7 @@ export async function runKnowledgeLearningCycle({
           sql,
           now,
         });
-        if (!verification?.verification_id && !verification?.verdict) {
+        if (!verification?.verification_id) {
           throw new Error("Verification did not return a saved audit record");
         }
         await sql`
