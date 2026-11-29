@@ -72,3 +72,27 @@ test("provider response size is bounded", async () => {
     env, fetchImpl: async () => ({ ok: true, text: async () => " ".repeat(256 * 1024 + 1) }),
   }), { status: 502 });
 });
+
+
+test("web search timeout also covers a stalled streamed response body", async () => {
+  const started = Date.now();
+  await assert.rejects(searchWeb({ query: "test" }, {
+    env,
+    fetchImpl: async (_url, options) => ({
+      ok: true,
+      body: {
+        getReader: () => ({
+          read: () => new Promise((_, reject) => {
+            options.signal.addEventListener("abort", () => {
+              const error = new Error("stream aborted");
+              error.name = "AbortError";
+              reject(error);
+            }, { once: true });
+          }),
+          releaseLock: () => {},
+        }),
+      },
+    }),
+  }), { status: 504, message: "Web search provider timed out" });
+  assert.ok(Date.now() - started >= 9_000);
+});
