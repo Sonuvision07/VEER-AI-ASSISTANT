@@ -39,3 +39,7 @@ The original record is never overwritten or auto-approved. A successful refresh 
 ## Step 22 — Source domain diversity
 
 Knowledge source comparison and reliability/review-priority signals count distinct HTTP(S) hostnames rather than treating multiple paths on the same website as separate sources. The Knowledge Manager labels this as distinct domains. This is still only a rough diversity signal: subdomains may share ownership, and different domains may syndicate the same material. It does not prove independent corroboration or factual accuracy. Unit tests cover hostname normalization, `www` handling, invalid protocols, and duplicate paths on one host.
+
+## Step 22 — Knowledge update candidates
+
+The Knowledge Manager can scan for newer unverified records whose normalized titles match older records but whose content differs. It displays both source links, timestamps, and review statuses. The scan is read-only: it never overwrites, auto-approves, or deletes the previous record. The protected endpoint requires the VEER cloud bearer token and configured database. Matching titles are only a review hint; verify context, dates, and source quality manually.
