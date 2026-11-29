@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import handler from "./review.js";
+import { CloudTaskError } from "../../lib/cloudTaskStore.js";
 
 function mockResponse() {
   return {
@@ -160,5 +161,20 @@ test("review endpoint enforces the body limit for parsed object payloads", async
     },
   }, res);
   assert.equal(res.statusCode, 400);
+  assert.equal(updateCalled, false);
+});
+
+
+test("review endpoint never writes when authentication fails", async () => {
+  let updateCalled = false;
+  const reviewHandler = createKnowledgeReviewHandler({
+    authenticateRequest: () => { throw new CloudTaskError("Authentication required", 401); },
+    updateReviewRecord: async () => { updateCalled = true; return null; },
+  });
+  const res = mockResponse();
+  await reviewHandler({ method: "POST", headers: {}, body: validReviewBody }, res);
+  assert.equal(res.statusCode, 401);
+  assert.equal(JSON.parse(res.body).error, "Authentication required");
+  assert.equal(res.headers["Cache-Control"], "no-store");
   assert.equal(updateCalled, false);
 });
