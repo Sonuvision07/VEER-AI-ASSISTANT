@@ -12,6 +12,8 @@ const origin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
 const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 const limit = 12 * 1024 * 1024;
 const rate = new Map<string, { start: number; count: number }>();
+// Owner Knowledge writes stay disabled until migration 002 is applied and verified.
+const ownerKnowledgeWritesEnabled = process.env.VEER_OWNER_KNOWLEDGE_WRITES_ENABLED === "true";
 
 function json(res: ServerResponse, status: number, data: unknown) {
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
@@ -197,6 +199,7 @@ const server = createServer(async (req, res) => {
       const owner = await resolveOwnerContext(req.headers.cookie).catch(() => null);
       if (owner && !isAllowedOrigin(req.headers.origin, origin)) { json(res, 403, { error: "Request origin is not allowed." }); return; }
       if (!owner && !validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "Owner login or administrator bearer token is required to save knowledge." }); return; }
+      if (owner && !ownerKnowledgeWritesEnabled) { json(res, 503, { error: "Owner Knowledge writes are disabled until the owner-scoped database migration is applied and verified." }); return; }
       const input = await body(req);
       if (!input.title || !input.content || !input.sourceUrl || !input.sourceName) {
         json(res, 400, { error: "title, content, sourceUrl, and sourceName are required." }); return;
@@ -267,7 +270,7 @@ const server = createServer(async (req, res) => {
     const [savedKnowledge, webResults] = await Promise.all([savedKnowledgeTask, webSearchTask]);
     // Learning remains opt-in at both user and server levels. Owner sessions write only to
     // their own namespace; the legacy bearer token can write only to the admin namespace.
-    const learnableResults = autoLearnCandidates(webResults, (ownerKnowledgeAccess || sharedKnowledgeAccess) && input.webSearch === true && input.autoLearn === true, process.env.VEER_AUTO_LEARN === "true");
+    const learnableResults = autoLearnCandidates(webResults, ((ownerKnowledgeAccess && ownerKnowledgeWritesEnabled) || sharedKnowledgeAccess) && input.webSearch === true && input.autoLearn === true, process.env.VEER_AUTO_LEARN === "true");
     if (learnableResults.length) {
       await Promise.allSettled(learnableResults.map(item => ownerKnowledgeAccess
         ? saveOwnerKnowledgeItem(ownerContext!.ownerId, { title: item.title, content: item.snippet, sourceUrl: item.url, sourceName: item.source })
