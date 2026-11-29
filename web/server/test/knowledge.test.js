@@ -266,6 +266,15 @@ test("knowledge backup validator accepts valid records and rejects unsafe or mal
   assert.equal(validateKnowledgeBackupItem({...valid, content:"short"}), false);
 });
 
+test("knowledge backup validator preserves optional duplicate links and accepts legacy records", () => {
+  const legacy = { title:"A useful source", content:"This is a sufficiently long source record for safe backup and restoration.", source_url:"https://example.com/article", source_name:"Example", verification_status:"verified", created_at:"2026-11-01T10:00:00.000Z" };
+  const id = "a".repeat(32), canonical = "b".repeat(32);
+  assert.equal(validateKnowledgeBackupItem(legacy), true);
+  assert.equal(validateKnowledgeBackupItem({...legacy,id,duplicate_of:canonical}), true);
+  assert.equal(validateKnowledgeBackupItem({...legacy,id,duplicate_of:id}), false);
+  assert.equal(validateKnowledgeBackupItem({...legacy,id,duplicate_of:"not-an-id"}), false);
+});
+
 test("knowledge content normalization removes URLs and collapses whitespace", () => {
   assert.equal(normalizeKnowledgeContent("A useful SOURCE https://example.com/path\\nwith   spaces!"), "a useful source with spaces");
 });
