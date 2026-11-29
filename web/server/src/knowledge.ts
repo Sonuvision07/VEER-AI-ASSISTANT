@@ -774,8 +774,7 @@ export function validateKnowledgeRestoreAuditCheckpoints(input: {
   let progress;
   try { progress = summarizeKnowledgeRestoreProgress(checkpoints, input.itemBatchCount, input.linkBatchCount); }
   catch { return false; }
-  return
-    && progress.completedItemBatches === input.itemBatchCount
+  return progress.completedItemBatches === input.itemBatchCount
     && progress.completedLinkBatches === input.linkBatchCount
     && progress.totals.inserted === input.inserted
     && progress.totals.skipped === input.skipped + (input.linksSkipped ?? 0)
