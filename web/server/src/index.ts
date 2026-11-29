@@ -1,7 +1,7 @@
 import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
-import { configuredProvidersWithVault, selectedProvider, streamCompatibleProvider, streamGeminiProvider, providerFallbackOrder, isRetryableProviderError } from "./providers.js";
+import { configuredProvidersWithVault, selectedProvider, streamCompatibleProvider, streamGeminiProvider, providerFallbackOrder, isRetryableProviderError, runWithProviderTimeout } from "./providers.js";
 import { listExternalConnections, connectionReadiness } from "./connectionEngine.js";
 
 const port = Number(process.env.PORT || 8787);
@@ -83,7 +83,7 @@ const server = createServer(async (req, res) => {
       role: m.role === "assistant" ? "assistant" as const : "user" as const,
       content: i === all.length - 1 ? input.prompt!.slice(0, 100000) : m.content.slice(0, 12000)
     }));
-    for (const candidate of candidates) {
+    const configuredTimeout = Number(process.env.VEER_PROVIDER_TIMEOUT_MS || 20000);\n    const providerTimeoutMs = Number.isFinite(configuredTimeout) ? Math.min(60000, Math.max(1000, configuredTimeout)) : 20000;\n    for (const candidate of candidates) {
       let emitted = false;
       try {
         const emit = (chunk:string) => {
@@ -94,10 +94,10 @@ const server = createServer(async (req, res) => {
           }
         };
         if (candidate.id === "gemini") {
-          await streamGeminiProvider(candidate, systemInstruction, contents, maxOutputTokens, controller.signal, emit);
+          await runWithProviderTimeout(providerTimeoutMs, controller.signal, signal =>\n            streamGeminiProvider(candidate, systemInstruction, contents, maxOutputTokens, signal, emit)\n          );
         } else {
           if ((input.attachments || []).length) throw new Error("Image attachments require Gemini.");
-          await streamCompatibleProvider(candidate, systemInstruction, compatibleMessages, maxOutputTokens, controller.signal, emit);
+          await runWithProviderTimeout(providerTimeoutMs, controller.signal, signal =>\n            streamCompatibleProvider(candidate, systemInstruction, compatibleMessages, maxOutputTokens, signal, emit)\n          );
         }
         if (!disconnected && !res.destroyed) {
           if (!res.headersSent) res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive" });
