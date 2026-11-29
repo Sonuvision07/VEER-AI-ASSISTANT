@@ -19,6 +19,33 @@ export function knowledgeFingerprint(value: string): string {
   return createHash("sha256").update(normalizeKnowledgeContent(value)).digest("hex");
 }
 
+
+/**
+ * Find conservative review candidates for a new knowledge item.
+ * Matching titles with different normalized content are flags for human review,
+ * not proof of contradiction. Identical content is treated as a duplicate.
+ */
+export function findKnowledgeReviewCandidates(
+  candidate: Pick<KnowledgeInput, "title" | "content">,
+  existing: Array<Record<string, unknown>>
+): Array<{ id: string; title: string }> {
+  const title = normalizeKnowledgeContent(candidate.title);
+  const fingerprint = knowledgeFingerprint(candidate.content);
+  if (!title || !Array.isArray(existing)) return [];
+  const matches = new Map<string, { id: string; title: string }>();
+  for (const item of existing) {
+    if (!item || item.status !== "verified") continue;
+    const id = String(item.id ?? "");
+    const existingTitle = String(item.title ?? "").trim();
+    const existingContent = String(item.content ?? "");
+    if (!/^\\d{1,20}$/.test(id) || !existingTitle || !existingContent) continue;
+    if (normalizeKnowledgeContent(existingTitle) !== title) continue;
+    if (knowledgeFingerprint(existingContent) === fingerprint) continue;
+    matches.set(id, { id, title: existingTitle.slice(0, 240) });
+  }
+  return [...matches.values()].slice(0, 10);
+}
+
 export function clampKnowledgeSearchLimit(value?: number): number {
   const requested = typeof value === "number" && Number.isFinite(value) ? Math.floor(value) : 8;
   return Math.min(20, Math.max(1, requested || 8));
