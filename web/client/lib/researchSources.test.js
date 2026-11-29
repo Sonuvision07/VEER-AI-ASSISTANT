@@ -79,3 +79,23 @@ test("source retrieval timeout also covers a stalled streamed response body", as
   }), { status: 504, message: "Source retrieval timed out" });
   assert.ok(Date.now() - started >= 7_000);
 });
+
+
+test("oversized source stream remains a size error if reader cancellation fails", async () => {
+  let cancelled = false;
+  await assert.rejects(fetchResearchSource("https://example.com/article", {
+    lookupImpl: async () => [{ address: "93.184.216.34", family: 4 }],
+    fetchImpl: async () => ({
+      ok: true,
+      headers: { get: (key) => key === "content-type" ? "text/html" : null },
+      body: {
+        getReader: () => ({
+          read: async () => ({ done: false, value: new Uint8Array(256 * 1024 + 1) }),
+          cancel: async () => { cancelled = true; throw new Error("stream already closed"); },
+          releaseLock: () => {},
+        }),
+      },
+    }),
+  }), { status: 413, message: "Source page is too large" });
+  assert.equal(cancelled, true);
+});
