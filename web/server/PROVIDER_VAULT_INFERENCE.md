@@ -203,5 +203,7 @@ No conversation is stored when learning is omitted/false, the answer is too shor
 - Added authenticated editing through `PATCH /api/knowledge`. Title and content are validated and edits require the `updated_at` value originally loaded by the reviewer; stale edits return HTTP 409 instead of overwriting newer changes.
 - Editing a verified item requires explicit confirmation. The existing PostgreSQL audit trigger (migration 014) records the previous and new snapshots automatically before the API reports success.
 - Added inline edit controls to Knowledge Review Center with Save version and Cancel. The UI confirms edits to verified items and refreshes the displayed item from the API response.
-- Apply migration 014 for version history. The audit endpoint can display prior title/status snapshots; complete old/new content remains stored in the audit table.
+- Fixed the editor state declarations and added an expandable full-version comparison for each audit event, showing previous and new title, status and complete content; deleted items clearly show that no new version exists.
+- The PATCH handler requires `expectedUpdatedAt` and returns HTTP 409 on stale writes, preventing one reviewer from silently overwriting a newer edit. Verified records require explicit confirmation.
+- Apply migration 014 for version history. The database trigger snapshots full before/after content for updates and the old content for deletions; the authenticated audit endpoint returns these owner-scoped snapshots.
 - Build, tests, CI and deployment remain unverified.
