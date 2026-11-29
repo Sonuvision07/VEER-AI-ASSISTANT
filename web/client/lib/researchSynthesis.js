@@ -206,8 +206,9 @@ export async function checkResearchProvider({ env = process.env, fetchImpl = fet
       failures.push({ provider: provider.name, status: error?.status || 502 });
     }
   }
-  const last = failures[failures.length - 1];
-  const status = last?.status === 429 ? 429 : last?.status === 504 ? 504 : 502;
+  const allRateLimited = failures.length > 0 && failures.every((item) => item.status === 429);
+  const allTimedOut = failures.length > 0 && failures.every((item) => item.status === 504);
+  const status = allRateLimited ? 429 : allTimedOut ? 504 : 502;
   throw new ResearchSearchError(
     status === 429 ? "All configured research AI providers are rate limited" :
       status === 504 ? "All configured research AI providers timed out" :
