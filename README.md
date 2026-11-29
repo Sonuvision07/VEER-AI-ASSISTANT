@@ -208,3 +208,8 @@ Added authenticated endpoints to save an individual restore checkpoint and retri
 ## Step 41 — Restore checkpoint validation and idempotency hardening
 
 Protected restore checkpoint writes now validate unknown request bodies as objects, normalize SHA-256 checksums, constrain batch indexes, and require all counters to be non-negative safe integers. Item and link checkpoint counters are checked against their respective allowed fields. Repeating an identical checkpoint is idempotent; attempting to reuse the same checksum/kind/batch identity with different counts now fails explicitly instead of silently returning a conflicting prior record. Automated tests cover malformed identities, invalid counter values, incompatible totals, and checksum normalization.
+
+
+## Step 36 — Server-enforced restore batch integrity
+
+Each knowledge-record batch and duplicate-link batch now carries its own SHA-256 checksum. The protected server restore endpoints verify the checksum before calling database restore functions, so direct API callers cannot bypass the client-side preview/integrity checks by posting unchecked batches. The client computes checksums over the exact serialized batch payload. This detects accidental or in-transit payload changes; it is not a digital signature or proof of backup origin, and it does not replace the whole-file checksum and manifest verification performed before restore.
