@@ -22,3 +22,6 @@ export function createKnowledgeListHandler({ authenticateRequest = authenticate,
   }
   };
 }
+
+const handler = createKnowledgeListHandler();
+export default handler;
