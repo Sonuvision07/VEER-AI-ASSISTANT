@@ -83,6 +83,7 @@ function buildPrompt(query, sources) {
 
 async function requestProvider(provider, prompt, { fetchImpl, env }) {
   const controller = new AbortController();
+  let abortListener;
   const timer = setTimeout(() => controller.abort(), PROVIDER_TIMEOUT_MS);
   try {
     let url;
@@ -132,7 +133,14 @@ async function requestProvider(provider, prompt, { fetchImpl, env }) {
         response?.status === 429 ? 429 : 502,
       );
     }
-    const raw = await readBoundedProviderResponse(response);
+    // Fetch may resolve after headers while the response body is still stalled.
+    // Race body consumption against the same request-wide abort deadline.
+    const abortPromise = new Promise((_, reject) => {
+      abortListener = () => reject(new ResearchSearchError("Research AI provider timed out", 504));
+      if (controller.signal.aborted) abortListener();
+      else controller.signal.addEventListener("abort", abortListener, { once: true });
+    });
+    const raw = await Promise.race([readBoundedProviderResponse(response), abortPromise]);
     let data;
     try { data = JSON.parse(raw); } catch {
       throw new ResearchSearchError("Research AI returned invalid JSON", 502);
@@ -145,6 +153,7 @@ async function requestProvider(provider, prompt, { fetchImpl, env }) {
     }
     return answer;
   } finally {
+    if (abortListener) controller.signal.removeEventListener("abort", abortListener);
     clearTimeout(timer);
   }
 }
