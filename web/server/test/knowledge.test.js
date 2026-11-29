@@ -275,7 +275,7 @@ test("backup restore uses the exact canonical content hash used by normal knowle
   const title = "Example title";
   const content = "A sufficiently long source excerpt.";
   const url = "https://example.com/article";
-  const expected = createHash("sha256").update([title, content, new URL(url).toString()].join("\\n")).digest("hex");
+  const expected = createHash("sha256").update([title, content, new URL(url).toString()].join("\n")).digest("hex");
   const actual = knowledgeContentHash(title, content, url);
   assert.equal(actual, expected);
   assert.equal(actual, knowledgeContentHash("Example title", "A sufficiently long source excerpt.", "https://example.com/article"));
