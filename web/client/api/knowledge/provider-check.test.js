@@ -59,3 +59,25 @@ test("provider check answers CORS preflight without authentication", async () =>
   assert.equal(res.headers["Access-Control-Allow-Methods"], "POST, OPTIONS");
   assert.equal(res.headers["Cache-Control"], "no-store");
 });
+
+
+test("provider check reports missing provider configuration without exposing credentials", async () => {
+  const names = ["VEER_CLOUD_API_TOKEN", "GEMINI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY"];
+  const previous = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+  process.env.VEER_CLOUD_API_TOKEN = "v".repeat(40);
+  for (const name of names.slice(1)) delete process.env[name];
+  const res = createResponse();
+  try {
+    await handler({ method: "POST", headers: { authorization: "Bearer " + "v".repeat(40) } }, res);
+    assert.equal(res.statusCode, 503);
+    const payload = JSON.parse(res.body);
+    assert.equal(payload.ok, false);
+    assert.match(payload.error, /no research ai provider is configured/i);
+    assert.equal(JSON.stringify(payload).includes("vvvv"), false);
+  } finally {
+    for (const name of names) {
+      if (previous[name] === undefined) delete process.env[name];
+      else process.env[name] = previous[name];
+    }
+  }
+});
