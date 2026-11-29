@@ -114,17 +114,45 @@ export async function saveKnowledgeItem(input: { title: string; content: string;
   return rows[0];
 }
 
+export type RankedKnowledgeItem = {
+  id?: string; title?: string; content?: string; source_url?: string; source_name?: string;
+  verification_status?: string; created_at?: string | Date;
+  relevance_score: number; relevance_label: "high relevance" | "related" | "weak match";
+};
+
+export function rankKnowledgeItems<T extends { title?:string; content?:string; verification_status?:string; created_at?:string|Date }>(
+  items: T[], query: string, now = Date.now()
+): Array<T & { relevance_score:number; relevance_label:"high relevance"|"related"|"weak match" }> {
+  const tokens = normalizeKnowledgeContent(query).split(" ").filter(token => token.length > 1);
+  if (!tokens.length) return [];
+  const scored = items.map((item,index) => {
+    const title = normalizeKnowledgeContent(item.title || "");
+    const content = normalizeKnowledgeContent(item.content || "");
+    const titleHits = tokens.filter(token => title.includes(token)).length;
+    const contentHits = tokens.filter(token => content.includes(token)).length;
+    const coverage = (titleHits * 2 + contentHits) / (tokens.length * 3);
+    const status = item.verification_status === "verified" ? 12 : item.verification_status === "rejected" ? -100 : 0;
+    const ageMs = Math.max(0, now - new Date(item.created_at || now).getTime());
+    const freshness = Number.isFinite(ageMs) ? Math.max(0, 8 * (1 - ageMs / (365 * 86400000))) : 0;
+    const score = Math.round(Math.max(0, Math.min(100, coverage * 80 + status + freshness)));
+    return { item, index, score, relevance_label: score >= 65 ? "high relevance" as const : score >= 30 ? "related" as const : "weak match" as const };
+  });
+  return scored.sort((a,b) => b.score-a.score || a.index-b.index)
+    .filter(entry => entry.item.verification_status !== "rejected")
+    .map(({item,score,relevance_label}) => ({...item,relevance_score:score,relevance_label}));
+}
+
 export async function searchKnowledge(query: string) {
   const q = query.trim().slice(0, 200);
   if (q.length < 2) throw new Error("Knowledge query must contain at least 2 characters.");
   const sql = await ensureKnowledgeTable();
-  return sql`SELECT id,title,content,source_url,source_name,verification_status,created_at
+  const rows = await sql`SELECT id,title,content,source_url,source_name,verification_status,created_at
     FROM veer_knowledge_items
     WHERE to_tsvector('simple', title || ' ' || content) @@ plainto_tsquery('simple', ${q})
        OR title ILIKE ${"%" + q + "%"}
-    ORDER BY created_at DESC LIMIT 8`;
+    ORDER BY created_at DESC LIMIT 30`;
+  return rankKnowledgeItems(rows as Array<{id:string;title:string;content:string;source_url:string;source_name:string;verification_status:string;created_at:string|Date}>, q).slice(0, 8);
 }
-
 export function validKnowledgeToken(header: string | undefined): boolean {
   const expected = process.env.VEER_CLOUD_API_TOKEN;
   if (!expected || !header?.startsWith("Bearer ")) return false;
