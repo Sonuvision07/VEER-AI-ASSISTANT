@@ -38,7 +38,7 @@ export function findKnowledgeReviewCandidates(
     const id = String(item.id ?? "");
     const existingTitle = String(item.title ?? "").trim();
     const existingContent = String(item.content ?? "");
-    if (!/^\\d{1,20}$/.test(id) || !existingTitle || !existingContent) continue;
+    if (!/^\d{1,20}$/.test(id) || !existingTitle || !existingContent) continue;
     if (normalizeKnowledgeContent(existingTitle) !== title) continue;
     if (knowledgeFingerprint(existingContent) === fingerprint) continue;
     matches.set(id, { id, title: existingTitle.slice(0, 240) });
