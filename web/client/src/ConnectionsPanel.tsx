@@ -57,6 +57,7 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
   const [restoreChecksum,setRestoreChecksum] = useState<string>("");
   const [restoreAudits,setRestoreAudits] = useState<any[]>([]);
   const [restorePreview,setRestorePreview] = useState<{valid:number;invalid:number;statuses:{unverified:number;verified:number;rejected:number};linksValid:number;linksInvalid:number;linksMissingTarget:number} | null>(null);
+  const [restoreProgress,setRestoreProgress] = useState("");
 
   useEffect(() => {
     let live = true;
@@ -283,19 +284,23 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
   }
   async function applyKnowledgeRestore() {
     if (!restoreItems) return;
-    setKnowledgeBusy(true); setKnowledgeMessage("");
+    setKnowledgeBusy(true); setKnowledgeMessage(""); setRestoreProgress("Starting restore…");
     try {
       let inserted=0, skipped=0, invalid=0;
+      const itemBatches=Math.ceil(restoreItems.length/500);
       for (let offset=0; offset<restoreItems.length; offset+=500) {
         const response = await fetch("/api/knowledge/restore", { method:"POST", headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"}, body:JSON.stringify({format:"veer-knowledge-backup",version:2,items:restoreItems.slice(offset,offset+500)}), cache:"no-store" });
         const result = await response.json().catch(()=>({}));
         if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "Restore failed ("+response.status+").");
         inserted += Number(result.inserted||0); skipped += Number(result.skipped||0); invalid += Number(result.invalid||0);
+        setRestoreProgress("Knowledge records: batch "+(Math.floor(offset/500)+1)+"/"+itemBatches+" complete · "+(offset+Math.min(500,restoreItems.length-offset))+"/"+restoreItems.length+" processed");
       }
       const backupLinks = restoreItems.filter((item:any)=>item && typeof item==="object" && typeof item.id==="string" && typeof item.duplicate_of==="string" && /^[a-f0-9]{32,64}$/i.test(item.duplicate_of) && item.id!==item.duplicate_of)
         .map((item:any)=>({duplicate_id:item.id,canonical_id:item.duplicate_of}));
       let linked=0, linkSkipped=0, linkInvalid=0;
+      const linkBatches=Math.ceil(backupLinks.length/500);
       for (let offset=0; offset<backupLinks.length; offset+=500) {
+        setRestoreProgress("Restoring duplicate links: batch "+(Math.floor(offset/500)+1)+"/"+linkBatches+"…");
         const response = await fetch("/api/knowledge/restore/links", {method:"POST",headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"},body:JSON.stringify({format:"veer-knowledge-backup",version:2,links:backupLinks.slice(offset,offset+500)}),cache:"no-store"});
         const result = await response.json().catch(()=>({}));
         if (!response.ok) throw new Error(typeof result.error==="string"?result.error:"Duplicate link restore failed ("+response.status+").");
@@ -312,10 +317,13 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
         auditMessage = "Audit saved · "+auditResult.audit.id;
       } catch(error) { auditMessage = "WARNING: restore completed, but audit could not be saved: "+(error instanceof Error?error.message:"unknown error"); }
       setKnowledgeMessage("Restore complete: "+inserted+" added, "+skipped+" already present, "+invalid+" invalid. Duplicate links restored: "+linked+"; skipped: "+linkSkipped+"; invalid: "+linkInvalid+". "+auditMessage+". Existing records were not overwritten or deleted.");
-      setRestoreItems(null); setRestorePreview(null); setRestoreChecksum("");
+      setRestoreItems(null); setRestorePreview(null); setRestoreChecksum(""); setRestoreProgress("");
       await refreshKnowledge();
       await loadRestoreAudits();
-    } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not restore backup."); }
+    } catch(error) {
+      setKnowledgeMessage((error instanceof Error ? error.message : "Could not restore backup.")+" Partial batches may already be saved. Your preview is retained; press Confirm restore again to safely resume. Deterministic record IDs make already-imported records skip rather than duplicate.");
+      setRestoreProgress("Restore interrupted · preview retained for safe retry");
+    }
     finally { setKnowledgeBusy(false); }
   }
   async function loadRestoreAudits() {
@@ -519,6 +527,7 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
           <small>Audit ID: {audit.id} · SHA-256: {audit.checksum}</small>
         </article>)}
         {restorePreview && <article className="knowledge-item">
+          {restoreProgress && <p role="status">{restoreProgress}</p>}
           <b>Restore preview — no changes made yet</b>
           <p>{restorePreview.valid} valid record(s) · {restorePreview.invalid} invalid record(s)</p>
           <p>Pending: {restorePreview.statuses.unverified} · Human-reviewed: {restorePreview.statuses.verified} · Rejected: {restorePreview.statuses.rejected}</p>
