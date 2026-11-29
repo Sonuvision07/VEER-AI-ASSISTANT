@@ -215,3 +215,11 @@ No conversation is stored when learning is omitted/false, the answer is too shor
 - Every successful title/content edit now sets the record status to `unverified`, regardless of its prior status. This prevents a caller from changing verified content while leaving it trusted, including by attempting to submit `status: "verified"` in the same request.
 - Verified-item edits still require explicit confirmation, and `expectedUpdatedAt` optimistic concurrency checks remain in place. Migration 014 continues to capture before/after snapshots.
 - Build, tests, CI and deployment remain unverified.
+
+
+### Step 31 — restore a previous knowledge version
+- Added a restore action to each audit-history entry that contains an old record snapshot.
+- Restore reuses the authenticated, owner-scoped knowledge PATCH route and its optimistic `expectedUpdatedAt` check; stale restores fail with HTTP 409 instead of overwriting a newer edit.
+- A restore writes the selected prior title/content as a new update, always returns the item to `unverified`, and is itself captured by migration 014's audit trigger. The current version remains preserved in history.
+- The UI asks for confirmation and refreshes the audit history after a successful restore. No direct database mutation or history deletion is exposed.
+- Apply migration 014 before relying on historical snapshots. Build, tests, CI and deployment remain unverified.
