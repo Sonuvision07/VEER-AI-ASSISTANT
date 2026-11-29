@@ -286,3 +286,22 @@ test("rejects oversized streamed provider responses and cancels the reader", asy
   }), { status: 502, message: "All configured research AI providers failed" });
   assert.equal(cancelled, true);
 });
+
+
+test("input validation rejects credential-bearing URLs and unsupported protocols", () => {
+  assert.throws(() => validateResearchInput({ query: "q", sources: [{
+    ...source, url: "https://user:pass@example.org/path",
+  }] }), { status: 400 });
+  assert.throws(() => validateResearchInput({ query: "q", sources: [{
+    ...source, url: "ftp://example.org/file",
+  }] }), { status: 400 });
+});
+
+test("input validation bounds source title and snippet lengths", () => {
+  const validated = validateResearchInput({ query: "q", sources: [{
+    title: "T".repeat(500), url: "https://example.org", snippet: "S".repeat(4000),
+  }] });
+  assert.equal(validated.sources[0].title.length, 300);
+  assert.equal(validated.sources[0].snippet.length, 1800);
+  assert.equal(validated.sources[0].url, "https://example.org/");
+});
