@@ -13,6 +13,7 @@ type KnowledgeItem = { id:string; title:string; content:string; source_url:strin
 type QualityConflict = { first_id:string; first_title:string; first_content:string; first_source_url:string; first_source_name:string; first_status:string; second_id:string; second_title:string; second_content:string; second_source_url:string; second_source_name:string; second_status:string };
 type PotentialContradiction = QualityConflict & { flagged:boolean; reasons:string[] };
 type DuplicateCandidate = { first:KnowledgeItem; second:KnowledgeItem; similarity:number; exact:boolean };
+type DuplicateLink = { id:string; title:string; source_url:string; verification_status:string; duplicate_of:string; canonical_title:string; canonical_source_url:string };
 type KnowledgeUpdate = { candidate_id:string; candidate_title:string; candidate_content:string; candidate_source_url:string; candidate_source_name:string; candidate_status:string; candidate_created_at:string; previous_id:string; previous_title:string; previous_source_url:string; previous_source_name:string; previous_status:string; previous_created_at:string };
 type QualitySource = { id:string; title:string; source_url:string; source_name:string; verification_status:string; created_at:string };
 type SourceComparison = { normalized_title:string; display_title:string; record_count:number; distinct_source_count:number; distinct_content_count:number; sources:QualitySource[] };
@@ -51,6 +52,7 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
   const [updatePolicy,setUpdatePolicy] = useState("");
   const [duplicateCandidates,setDuplicateCandidates] = useState<DuplicateCandidate[]>([]);
   const [duplicatePolicy,setDuplicatePolicy] = useState("");
+  const [duplicateLinks,setDuplicateLinks] = useState<DuplicateLink[]>([]);
   const [restoreItems,setRestoreItems] = useState<unknown[] | null>(null);
   const [restorePreview,setRestorePreview] = useState<{valid:number;invalid:number;statuses:{unverified:number;verified:number;rejected:number}} | null>(null);
 
@@ -168,6 +170,21 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
       setDuplicatePolicy(typeof data.policy === "string" ? data.policy : "");
       setKnowledgeMessage("Duplicate scan complete. No records were changed.");
     } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not scan duplicates."); }
+    finally { setKnowledgeBusy(false); }
+  }
+  async function markDuplicate(duplicateId:string,canonicalId:string) {
+    setKnowledgeBusy(true); setKnowledgeMessage("");
+    try {
+      if (!adminToken.trim()) throw new Error("Enter the VEER cloud access token first.");
+      const response = await fetch("/api/knowledge/duplicates/mark", { method:"POST", headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"}, body:JSON.stringify({duplicateId,canonicalId}) });
+      const data = await response.json().catch(()=>({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "Could not mark duplicate ("+response.status+").");
+      setDuplicateCandidates(items=>items.filter(pair=>pair.first.id!==duplicateId&&pair.second.id!==duplicateId));
+      const linked = await fetch("/api/knowledge/duplicates/linked", {headers:{"Authorization":"Bearer "+adminToken.trim()},cache:"no-store"});
+      const linkedData = await linked.json().catch(()=>({}));
+      if (linked.ok) setDuplicateLinks(Array.isArray(linkedData.links)?linkedData.links:[]);
+      setKnowledgeMessage("Duplicate relationship saved. Both source records remain stored; the marked duplicate is excluded from chat knowledge retrieval.");
+    } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not mark duplicate."); }
     finally { setKnowledgeBusy(false); }
   }
   async function downloadKnowledgeBackup() {
@@ -395,7 +412,9 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
              <p>{pair.first.title} · {pair.first.source_name} · {pair.first.verification_status}</p>
              <p>{pair.second.title} · {pair.second.source_name} · {pair.second.verification_status}</p>
              <p><a href={pair.first.source_url} target="_blank" rel="noopener noreferrer">Open first source ↗</a> · <a href={pair.second.source_url} target="_blank" rel="noopener noreferrer">Open second source ↗</a></p>
+             <div className="knowledge-actions"><button disabled={knowledgeBusy} onClick={()=>void markDuplicate(pair.second.id,pair.first.id)}>Mark second as duplicate of first</button><button disabled={knowledgeBusy} onClick={()=>void markDuplicate(pair.first.id,pair.second.id)}>Mark first as duplicate of second</button></div>
            </article>) : <p>No duplicate candidates loaded. Run a scan to check.</p>}
+           {duplicateLinks.length>0 && <><b>Explicitly linked duplicate records</b>{duplicateLinks.map(link=><article className="knowledge-item" key={link.id}><p><b>{link.title}</b> is marked as a duplicate of <b>{link.canonical_title}</b></p><p><a href={link.source_url} target="_blank" rel="noopener noreferrer">Duplicate source ↗</a> · <a href={link.canonical_source_url} target="_blank" rel="noopener noreferrer">Canonical source ↗</a></p></article>)}</>}
            <b>Possible same-title conflicts</b>
           {qualityReport.possibleConflicts.length ? qualityReport.possibleConflicts.map((item,i)=><article className="knowledge-item" key={item.first_id+item.second_id}>
             <b>{item.first_title}</b>
