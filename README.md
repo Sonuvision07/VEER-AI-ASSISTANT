@@ -162,3 +162,7 @@ The Knowledge Manager restore preview now counts duplicate relationships in the 
 ## Step 34 — Resumable backup restore batches
 
 The Knowledge Manager now shows progress while restoring 500-record batches and duplicate-link batches. If a request fails after earlier batches were committed, the selected backup and preview remain available and the UI explains how to retry. Restore is idempotent at the record level: stable content-derived IDs and conflict-safe inserts cause records from already-completed batches to be skipped on retry rather than duplicated or overwritten. Duplicate-link updates only fill an empty relationship, so retrying completed link batches does not replace existing links. This is a safe retry workflow, not a transactional all-or-nothing restore; audit counts describe the successful retry attempt and may count previously inserted rows as skipped.
+
+## Step 35 — Defensive duplicate-link restore filtering
+
+Duplicate relationships are now collected by a shared, independently tested client helper before restore requests are sent. It rejects malformed record IDs, missing canonical IDs, non-record values, and self-links even when the same ID differs only by letter case. Valid relationships retain their original IDs and are still checked against database state by the protected server endpoint. This avoids sending structurally invalid link rows while keeping restore additive and retry-safe.
