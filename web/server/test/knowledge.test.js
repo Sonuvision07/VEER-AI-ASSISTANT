@@ -458,24 +458,26 @@ test("duplicate relationship safety prevents canonical chains and reparenting ex
 
 test("restore checkpoint validation normalizes checksum and defaults counters", () => {
   const checksum = "A".repeat(64);
-  assert.deepEqual(validateKnowledgeRestoreBatchInput({ checksum, kind: "items", batchIndex: 0, inserted: 3 }), {
-    checksum: checksum.toLowerCase(), kind: "items", batchIndex: 0,
+  const batchChecksum = "B".repeat(64);
+  assert.deepEqual(validateKnowledgeRestoreBatchInput({ checksum, batchChecksum, kind: "items", batchIndex: 0, inserted: 3 }), {
+    checksum: checksum.toLowerCase(), batchChecksum: batchChecksum.toLowerCase(), kind: "items", batchIndex: 0,
     inserted: 3, skipped: 0, invalid: 0, linked: 0
   });
 });
 
 test("restore checkpoint validation rejects malformed identities and non-object bodies", () => {
   for (const value of [null, [], "text", 5, {}, { checksum: "z".repeat(64), kind: "items", batchIndex: 0 },
-    { checksum: "a".repeat(64), kind: "unknown", batchIndex: 0 },
-    { checksum: "a".repeat(64), kind: "items", batchIndex: -1 },
-    { checksum: "a".repeat(64), kind: "items", batchIndex: 10001 },
-    { checksum: "a".repeat(64), kind: "items", batchIndex: 1.5 }]) {
+    { checksum: "a".repeat(64), batchChecksum: "b".repeat(64), kind: "unknown", batchIndex: 0 },
+    { checksum: "a".repeat(64), batchChecksum: "b".repeat(64), kind: "items", batchIndex: -1 },
+    { checksum: "a".repeat(64), batchChecksum: "b".repeat(64), kind: "items", batchIndex: 10001 },
+    { checksum: "a".repeat(64), batchChecksum: "b".repeat(64), kind: "items", batchIndex: 1.5 },
+    { checksum: "a".repeat(64), batchChecksum: "bad", kind: "items", batchIndex: 0 }]) {
     assert.throws(() => validateKnowledgeRestoreBatchInput(value));
   }
 });
 
-test("restore checkpoint validation rejects unsafe counters and kind-incompatible totals", () => {
-  const base = { checksum: "a".repeat(64), kind: "items", batchIndex: 0 };
+test("restore checkpoint identity requires and normalizes an exact batch SHA-256", () => {\n  const base = { checksum: "a".repeat(64), batchChecksum: "B".repeat(64), kind: "items", batchIndex: 0 };\n  assert.equal(validateKnowledgeRestoreBatchInput(base).batchChecksum, "b".repeat(64));\n  assert.throws(() => validateKnowledgeRestoreBatchInput({ ...base, batchChecksum: "bad" }), /identity is invalid/);\n  assert.throws(() => validateKnowledgeRestoreBatchInput(({ batchChecksum: undefined, ...base })), /identity is invalid/);\n});\n\ntest("restore checkpoint validation rejects unsafe counters and kind-incompatible totals", () => {
+  const base = { checksum: "a".repeat(64), batchChecksum: "b".repeat(64), kind: "items", batchIndex: 0 };
   for (const count of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1, "1", true]) {
     assert.throws(() => validateKnowledgeRestoreBatchInput({ ...base, inserted: count }));
   }
