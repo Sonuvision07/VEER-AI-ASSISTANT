@@ -20,3 +20,9 @@ The Knowledge Manager quality report includes an advisory 0–100 metadata signa
 - Record age and freshness window.
 
 The UI shows the score factors and labels it as a heuristic, not a truth score. Different URLs do not prove independent sources, longer text is not necessarily more accurate, and human review can still be mistaken. VEER does not automatically change a record's verification status based on this score.
+
+## Step 21 — Potential contradiction detection
+
+Knowledge Manager includes a protected contradiction scan. It compares saved records with matching normalized titles and flags only cautious text signals such as differing negation/polarity markers or numeric values in otherwise overlapping text. The UI displays both excerpts, source links, and reasons for review.
+
+These are heuristic flags, not semantic proof. Context, units, dates, populations, and source quality can explain differences. The scan never edits verification status or deletes records. Access requires the VEER cloud bearer token and configured database.
