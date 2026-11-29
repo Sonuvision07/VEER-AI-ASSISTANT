@@ -142,3 +142,8 @@ Restore preparation now validates a chunk and removes repeated canonical content
 ## Step 28 — Safe duplicate relationship unlink
 
 The Knowledge Manager now lets an administrator explicitly unlink a marked duplicate from its canonical record. The protected `POST /api/knowledge/duplicates/unlink` endpoint requires both IDs and clears the relationship only when the stored pair exactly matches the request. This prevents a stale UI action from clearing a different relationship. The knowledge record is never deleted; after unlinking, it becomes eligible for chat retrieval and duplicate scanning again. Unlinking does not alter verification status or source content.
+
+
+## Step 30 — Persistent restore audit and recovery history
+
+VEER now creates a persistent `veer_knowledge_restore_audits` table when the knowledge schema is initialized. After a restore completes, the client submits the verified backup SHA-256 digest and aggregate item/link outcomes to a protected audit endpoint. The server validates non-negative safe counters and requires inserted + skipped + invalid to equal the imported item count before writing an audit row. A protected history endpoint returns up to 50 recent audit records; the Knowledge Manager can display the latest 10 with timestamp, audit ID, checksum, and item/link totals. If audit persistence fails after import, the UI explicitly warns that restore completed but its audit was not saved. The audit is an operational record, not a transactional guarantee: if a network interruption occurs during multi-batch restore, some earlier batches may already have been committed.
