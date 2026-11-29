@@ -2,7 +2,7 @@ import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
 import { configuredProvidersWithVault, providerVaultHealth, selectedProvider, providerFallbackOrder, streamCompatibleProvider, streamGeminiProvider } from "./providers.js";
-import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, listKnowledgeForReview, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, getKnowledgeQualityReport, getKnowledgeSourceComparison, getKnowledgeContradictions, getKnowledgeUpdateCandidates, refreshKnowledgeItem, claimDueKnowledgeItems, recordKnowledgeRefreshFailure, getKnowledgeBackupPage, restoreKnowledgeBackupItems, getKnowledgeDuplicateCandidates, markKnowledgeDuplicate, listKnowledgeDuplicateLinks, previewKnowledgeBackupItems, restoreKnowledgeDuplicateLinks, unlinkKnowledgeDuplicate, verifyKnowledgeBackupChecksum, recordKnowledgeRestoreAudit, listKnowledgeRestoreAudits, recordKnowledgeRestoreBatch, listKnowledgeRestoreBatches } from "./knowledge.js";
+import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, listKnowledgeForReview, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, getKnowledgeQualityReport, getKnowledgeSourceComparison, getKnowledgeContradictions, getKnowledgeUpdateCandidates, refreshKnowledgeItem, claimDueKnowledgeItems, recordKnowledgeRefreshFailure, getKnowledgeBackupPage, restoreKnowledgeBackupItems, getKnowledgeDuplicateCandidates, markKnowledgeDuplicate, listKnowledgeDuplicateLinks, previewKnowledgeBackupItems, restoreKnowledgeDuplicateLinks, unlinkKnowledgeDuplicate, verifyKnowledgeBackupChecksum, recordKnowledgeRestoreAudit, listKnowledgeRestoreAudits, recordKnowledgeRestoreBatch, listKnowledgeRestoreBatches, summarizeKnowledgeRestoreProgress } from "./knowledge.js";
 
 const port = Number(process.env.PORT || 8787);
 const origin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
@@ -154,6 +154,17 @@ const server = createServer(async (req, res) => {
       const checkpoints = await listKnowledgeRestoreBatches(checksum);
       json(res, 200, { checkpoints }); return;
     } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : "Could not load restore checkpoints." }); return; }
+  }
+  if (req.method === "GET" && url.pathname === "/api/knowledge/restore/progress") {
+    if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
+    try {
+      const checksum = url.searchParams.get("checksum") || "";
+      const itemBatchCount = Number(url.searchParams.get("item_batches"));
+      const linkBatchCount = Number(url.searchParams.get("link_batches"));
+      const checkpoints = await listKnowledgeRestoreBatches(checksum);
+      const progress = summarizeKnowledgeRestoreProgress(checkpoints, itemBatchCount, linkBatchCount);
+      json(res, 200, { checkpoints, progress }); return;
+    } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : "Could not summarize restore progress." }); return; }
   }
   if (req.method === "POST" && url.pathname === "/api/knowledge/restore/audit") {
     if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
