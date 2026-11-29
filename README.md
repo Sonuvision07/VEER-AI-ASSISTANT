@@ -84,3 +84,8 @@ VEER now ranks saved knowledge candidates using query-token overlap (title match
 The protected `GET /api/knowledge/backup?offset=0&limit=500` endpoint exports knowledge records in pages of up to 500. The Connections → Knowledge Manager UI downloads all pages into one versioned JSON backup. The file includes source details, creation dates, and the current human-review status; it does not contain provider API keys or server secrets.
 
 Use **Restore from JSON backup** to import a version 1 VEER backup. Restore validates record fields, accepts only HTTP(S) source URLs and the three supported review statuses, and processes at most 500 records per API request. Existing records are never overwritten or deleted; matching content hashes are skipped. Imported review statuses are preserved from the backup, so only restore a file you trust. The backup and restore endpoints require the VEER cloud bearer token and a configured database. Keep backup files private.
+
+
+## Step 25 — Backup restore hash integrity
+
+Backup restore now uses the same canonical SHA-256 content-hash function as normal knowledge saves. This ensures a record already present in VEER is recognized as a duplicate during restore rather than being inserted again because of a hash-format mismatch. The helper is covered by a unit test for stable hashes and source-URL differences. Restore remains additive; it does not overwrite or delete existing records.
