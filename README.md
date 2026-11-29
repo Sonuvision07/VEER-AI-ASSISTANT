@@ -232,3 +232,8 @@ The restore progress summary now counts a saved batch only when its per-batch SH
 ## Step 45 — Restore audit reconciled with completed checkpoints
 
 The server no longer accepts a restore audit solely because client-submitted item totals add up. Before writing the audit, it loads the saved checkpoints for that backup and verifies that every expected item and duplicate-link batch has a valid content checksum and compatible counters. The aggregate inserted, skipped, invalid, and linked totals must match the audit payload. The client now supplies expected batch counts so an incomplete restore cannot be recorded as a completed audit. This is checkpoint reconciliation, not a database-wide snapshot or proof that external database state has not changed.
+
+
+## Step 46 — Accurate duplicate-link restore audit counts
+
+Backup preview now classifies duplicate relationships with one shared helper, separating malformed/self links from relationships whose canonical target is missing. Restore audit records include both categories in the invalid-link total instead of always reporting zero. Automated client-library tests cover valid, malformed, self-referential, missing-target, and empty inputs.
