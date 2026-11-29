@@ -506,11 +506,12 @@ test("restore batch checksums protect both record batches and duplicate-link bat
 
 
 test("restore progress summary counts only unique in-range valid checkpoints", () => {
+  const digest = "a".repeat(64);
   const rows = [
-    {batch_kind:"items",batch_index:0,inserted:4,skipped:1,invalid:0},
-    {batch_kind:"items",batch_index:0,inserted:99,skipped:0,invalid:0},
-    {batch_kind:"items",batch_index:9,inserted:1,skipped:0,invalid:0},
-    {batch_kind:"links",batch_index:0,linked:2,skipped:1}
+    {batch_kind:"items",batch_index:0,batch_checksum:digest,inserted:4,skipped:1,invalid:0},
+    {batch_kind:"items",batch_index:0,batch_checksum:digest,inserted:99,skipped:0,invalid:0},
+    {batch_kind:"items",batch_index:9,batch_checksum:digest,inserted:1,skipped:0,invalid:0},
+    {batch_kind:"links",batch_index:0,batch_checksum:digest,linked:2,skipped:1}
   ];
   assert.deepEqual(summarizeKnowledgeRestoreProgress(rows,2,1), {
     completedItemBatches:1,totalItemBatches:2,remainingItemBatches:1,
@@ -522,4 +523,23 @@ test("restore progress summary counts only unique in-range valid checkpoints", (
 test("restore progress summary rejects unsafe batch totals", () => {
   assert.throws(()=>summarizeKnowledgeRestoreProgress([], -1, 0), /inputs are invalid/);
   assert.throws(()=>summarizeKnowledgeRestoreProgress([], 1.5, 0), /inputs are invalid/);
+});
+
+
+test("restore progress summary ignores checkpoints without valid batch digests or compatible counters", () => {
+  const digest = "c".repeat(64);
+  const rows = [
+    {batch_kind:"items",batch_index:0,batch_checksum:"bad",inserted:5,skipped:0,invalid:0},
+    {batch_kind:"items",batch_index:1,batch_checksum:digest,inserted:"5",skipped:0,invalid:0},
+    {batch_kind:"items",batch_index:2,batch_checksum:digest,inserted:5,skipped:0,invalid:0,linked:1},
+    {batch_kind:"links",batch_index:0,batch_checksum:digest,linked:2,skipped:0,inserted:1},
+    {batch_kind:"links",batch_index:1,batch_checksum:digest,linked:3,skipped:1,invalid:1},
+    {batch_kind:"links",batch_index:2,batch_checksum:digest,linked:1,skipped:0}
+  ];
+  const result = summarizeKnowledgeRestoreProgress(rows,3,3);
+  assert.equal(result.completedItemBatches,0);
+  assert.equal(result.remainingItemBatches,3);
+  assert.equal(result.completedLinkBatches,1);
+  assert.equal(result.remainingLinkBatches,2);
+  assert.deepEqual(result.totals,{inserted:0,skipped:0,invalid:0,linked:1});
 });
