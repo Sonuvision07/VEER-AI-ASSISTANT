@@ -98,3 +98,17 @@ test("CSRF validation requires exact origin, cookie/header match and persisted t
     csrfHeader: "B".repeat(43), origin: "https://evil.example", expectedOrigin: "https://veer.example",
   }), false);
 });
+
+
+test("CSRF validation rejects malformed session tokens and non-canonical origins", async () => {
+  const sql = fakeSql();
+  const session = await createUserSession({ sql, ownerId: "github:88", now: NOW });
+  const valid = {
+    sql, sessionToken: session.sessionToken, csrfCookie: session.csrfToken,
+    csrfHeader: session.csrfToken, origin: "https://veer.example", expectedOrigin: "https://veer.example",
+  };
+  assert.equal(await verifySessionCsrf({ ...valid, sessionToken: "bad" }), false);
+  assert.equal(await verifySessionCsrf({ ...valid, expectedOrigin: "https://veer.example/" }), false);
+  assert.equal(await verifySessionCsrf({ ...valid, expectedOrigin: "http://veer.example" }), false);
+  assert.equal(await verifySessionCsrf({ ...valid, expectedOrigin: "https://user:pass@veer.example" }), false);
+});
