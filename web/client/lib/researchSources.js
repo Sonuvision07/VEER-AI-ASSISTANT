@@ -139,7 +139,8 @@ export async function fetchResearchSource(inputUrl, { fetchImpl = fetch, lookupI
               if (done) break;
               total += value.byteLength;
               if (total > MAX_PAGE_BYTES) {
-                try { await reader.cancel(); } catch { /* best-effort cancellation */ }
+                // Cancellation is best-effort; preserve the size-limit error.
+                try { await reader.cancel(); } catch { /* ignore cancellation errors */ }
                 throw new ResearchSearchError("Source page is too large", 413);
               }
               chunks.push(Buffer.from(value));
