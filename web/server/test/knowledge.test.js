@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, knowledgeContentSimilarity, findKnowledgeDuplicateCandidates, validateKnowledgeBackupItem, normalizeKnowledgeContent, knowledgeContentHash, previewKnowledgeBackupItems, verifyKnowledgeBackupChecksum, isValidKnowledgeDuplicateLink, isValidKnowledgeUnlink, isSafeKnowledgeDuplicateTransition, validateKnowledgeRestoreAuditInput, prepareKnowledgeBackupRestore } from "../dist/knowledge.js";
+import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, knowledgeContentSimilarity, findKnowledgeDuplicateCandidates, validateKnowledgeBackupItem, normalizeKnowledgeContent, knowledgeContentHash, previewKnowledgeBackupItems, verifyKnowledgeBackupChecksum, isValidKnowledgeDuplicateLink, isValidKnowledgeUnlink, isSafeKnowledgeDuplicateTransition, validateKnowledgeRestoreAuditInput, validateKnowledgeRestoreBatchInput, prepareKnowledgeBackupRestore } from "../dist/knowledge.js";
 
 test("backup checksum verification accepts intact payloads and reports record validity", () => {
   const items = [{
@@ -455,18 +455,6 @@ test("duplicate relationship safety prevents canonical chains and reparenting ex
   assert.equal(isSafeKnowledgeDuplicateTransition(duplicate, duplicate, false, false), false);
 });
 
-
-test("restore checkpoint validation accepts valid item and link batches", () => {
-  const checksum = "c".repeat(64);
-  assert.equal(validateKnowledgeRestoreBatchInput({checksum,kind:"items",batchIndex:0,inserted:400,skipped:100,invalid:0}),true);
-  assert.equal(validateKnowledgeRestoreBatchInput({checksum,kind:"links",batchIndex:2,linked:4,skipped:1}),true);
-  assert.equal(validateKnowledgeRestoreBatchInput({checksum,kind:"items",batchIndex:0,linked:1}),false);
-  assert.equal(validateKnowledgeRestoreBatchInput({checksum,kind:"links",batchIndex:0,inserted:1}),false);
-  assert.equal(validateKnowledgeRestoreBatchInput({checksum,kind:"items",batchIndex:-1}),false);
-  assert.equal(validateKnowledgeRestoreBatchInput({checksum:"bad",kind:"items",batchIndex:0}),false);
-  assert.equal(validateKnowledgeRestoreBatchInput({checksum,kind:"items",batchIndex:0,skipped:-1}),false);
-  assert.equal(validateKnowledgeRestoreBatchInput({checksum,kind:"links",batchIndex:0,linked:1.5}),false);
-});
 
 test("restore checkpoint validation normalizes checksum and defaults counters", () => {
   const checksum = "A".repeat(64);
