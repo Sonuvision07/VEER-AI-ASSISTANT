@@ -152,3 +152,8 @@ VEER now creates a persistent `veer_knowledge_restore_audits` table when the kno
 ## Step 32 — Web CI regression fixes
 
 Fixed the hostname normalizer so the `www.` prefix is removed using a literal-dot match, matching the source-diversity test. Also added the existing duplicate-unlink validator to the server test imports so the unlink regression test can execute instead of failing with an undefined identifier. This step addresses the two failures found in the Web CI test log; rerun status is tracked separately and is not assumed to pass.
+
+
+## Step 33 — Duplicate relationship restore preview
+
+The Knowledge Manager restore preview now counts duplicate relationships in the selected backup before import: structurally valid links, malformed or self-links, and links whose canonical target is absent from the backup file. These are file-level checks only. During restore the server still checks database state and may skip links whose records already exist, are already linked, or whose target is not a canonical record. No relationship is changed during preview.
