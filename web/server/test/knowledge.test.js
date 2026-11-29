@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, validateKnowledgeBackupItem, normalizeKnowledgeContent, knowledgeContentHash } from "../dist/knowledge.js";
+import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, validateKnowledgeBackupItem, normalizeKnowledgeContent, knowledgeContentHash, previewKnowledgeBackupItems } from "../dist/knowledge.js";
 
 test("knowledge saving rejects unsafe source protocols before database access", async () => {
   await assert.rejects(
@@ -280,4 +280,20 @@ test("backup restore uses the exact canonical content hash used by normal knowle
   assert.equal(actual, expected);
   assert.equal(actual, knowledgeContentHash("Example title", "A sufficiently long source excerpt.", "https://example.com/article"));
   assert.notEqual(actual, knowledgeContentHash("Example title", "A sufficiently long source excerpt.", "https://example.com/other"));
+});
+
+
+test("restore preview reports valid and invalid records without database mutation", () => {
+  const good = { title:"A useful source", content:"This is a sufficiently long source record for safe backup and restoration.", source_url:"https://example.com/article", source_name:"Example", verification_status:"verified", created_at:"2026-11-01T10:00:00.000Z" };
+  const preview = previewKnowledgeBackupItems([good, {...good, source_url:"javascript:alert(1)"}, {...good, verification_status:"unknown"}]);
+  assert.equal(preview.received, 3);
+  assert.equal(preview.valid, 1);
+  assert.equal(preview.invalid, 2);
+  assert.equal(preview.statuses.verified, 1);
+  assert.deepEqual(preview.invalidSamples, [1,2]);
+});
+
+test("restore content hash matches normal knowledge save hash", () => {
+  const title=" Example title ", content="  This is enough source content to make a valid record.  ", url="https://example.com/path";
+  assert.equal(knowledgeContentHash(title,content,url), knowledgeContentHash(title.trim(),content.trim(),new URL(url).toString()));
 });
