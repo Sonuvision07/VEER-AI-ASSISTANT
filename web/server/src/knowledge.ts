@@ -144,6 +144,96 @@ export async function searchOwnerKnowledge(ownerId: string, query: string) {
     ORDER BY created_at DESC LIMIT 8`;
 }
 
+
+/** Owner-only review list. Legacy NULL-owner rows remain inaccessible. */
+export async function listOwnerKnowledgeForReview(ownerId: string, limit = 20) {
+  const owner = requireOwnerId(ownerId);
+  const sql = await ensureKnowledgeTable();
+  const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
+  return sql`SELECT id,title,content,source_url,source_name,verification_status,created_at
+    FROM veer_knowledge_items
+    WHERE owner_id = ${owner} AND verification_status = 'unverified'
+    ORDER BY created_at DESC LIMIT ${safeLimit}`;
+}
+
+/** Owner-only management search; owner predicate is outside all OR branches. */
+export async function manageOwnerKnowledge(
+  ownerId: string,
+  input: { query?: string; status?: "all" | "unverified" | "verified" | "rejected"; limit?: number }
+) {
+  const owner = requireOwnerId(ownerId);
+  const query = (input.query || "").trim().slice(0, 200);
+  const status = input.status || "all";
+  if (!["all", "unverified", "verified", "rejected"].includes(status)) throw new Error("Invalid knowledge status filter.");
+  if (query.length === 1) throw new Error("Knowledge search query must contain at least 2 characters.");
+  const sql = await ensureKnowledgeTable();
+  const safeLimit = Math.max(1, Math.min(50, Math.floor(input.limit || 30)));
+  if (status === "all" && query.length < 2) {
+    return sql`SELECT id,title,content,source_url,source_name,verification_status,created_at
+      FROM veer_knowledge_items WHERE owner_id = ${owner}
+      ORDER BY created_at DESC LIMIT ${safeLimit}`;
+  }
+  if (query.length >= 2 && status === "all") {
+    return sql`SELECT id,title,content,source_url,source_name,verification_status,created_at
+      FROM veer_knowledge_items
+      WHERE owner_id = ${owner} AND
+        (to_tsvector('simple', title || ' ' || content) @@ plainto_tsquery('simple', ${query})
+          OR title ILIKE ${"%" + query + "%"} OR source_name ILIKE ${"%" + query + "%"})
+      ORDER BY created_at DESC LIMIT ${safeLimit}`;
+  }
+  if (query.length < 2) {
+    return sql`SELECT id,title,content,source_url,source_name,verification_status,created_at
+      FROM veer_knowledge_items WHERE owner_id = ${owner} AND verification_status = ${status}
+      ORDER BY created_at DESC LIMIT ${safeLimit}`;
+  }
+  return sql`SELECT id,title,content,source_url,source_name,verification_status,created_at
+    FROM veer_knowledge_items
+    WHERE owner_id = ${owner} AND verification_status = ${status}
+      AND (to_tsvector('simple', title || ' ' || content) @@ plainto_tsquery('simple', ${query})
+        OR title ILIKE ${"%" + query + "%"} OR source_name ILIKE ${"%" + query + "%"})
+    ORDER BY created_at DESC LIMIT ${safeLimit}`;
+}
+
+/** Updates only an unverified row belonging to the authenticated owner. */
+export async function updateOwnerKnowledgeVerification(
+  ownerId: string, id: string, status: "verified" | "rejected"
+) {
+  const owner = requireOwnerId(ownerId);
+  const safeId = id.trim().slice(0, 64);
+  if (!/^[a-f0-9-]{32,36}$/i.test(safeId)) throw new Error("Invalid knowledge item ID.");
+  const sql = await ensureKnowledgeTable();
+  const rows = await sql`UPDATE veer_knowledge_items
+    SET verification_status = ${status}
+    WHERE owner_id = ${owner} AND id = ${safeId} AND verification_status = 'unverified'
+    RETURNING id,title,source_url,source_name,verification_status,created_at`;
+  return rows[0] || null;
+}
+
+/** Owner-only comparison aggregates; no rows from other owners enter the group. */
+export async function getOwnerKnowledgeSourceComparison(ownerId: string) {
+  const owner = requireOwnerId(ownerId);
+  const sql = await ensureKnowledgeTable();
+  const rows = await sql`SELECT
+      lower(regexp_replace(title, '[^a-zA-Z0-9]+', '', 'g')) AS normalized_title,
+      MIN(title) AS title, COUNT(*)::int AS record_count,
+      COUNT(DISTINCT lower(regexp_replace(split_part(split_part(source_url, '://', 2), '/', 1), '^www\\\\.', '', 'i')))::int AS source_count,
+      array_agg(DISTINCT source_name) AS source_names, array_agg(DISTINCT source_url) AS source_urls,
+      bool_or(verification_status = 'unverified') AS has_unverified,
+      MAX(created_at) AS latest_created_at, MIN(created_at) AS oldest_created_at
+    FROM veer_knowledge_items
+    WHERE owner_id = ${owner}
+    GROUP BY lower(regexp_replace(title, '[^a-zA-Z0-9]+', '', 'g'))
+    HAVING length(lower(regexp_replace(title, '[^a-zA-Z0-9]+', '', 'g'))) >= 8 AND COUNT(*) > 1
+    ORDER BY COUNT(DISTINCT lower(regexp_replace(split_part(split_part(source_url, '://', 2), '/', 1), '^www\\\\.', '', 'i'))) DESC,
+      MAX(created_at) DESC LIMIT 30`;
+  return rows.map((row: any) => {
+    const isStale = isKnowledgeStale(row.oldest_created_at);
+    const hasUnverified = Boolean(row.has_unverified);
+    return { ...row, priority: calculateReviewPriority({ sourceCount: Number(row.source_count), recordCount: Number(row.record_count), hasUnverified, isStale }), isStale,
+      note: "Matching titles are grouped for comparison only; different sources do not prove that a claim is true." };
+  });
+}
+
 export function validKnowledgeToken(header: string | undefined): boolean {
   const expected = process.env.VEER_CLOUD_API_TOKEN;
   if (!expected || !header?.startsWith("Bearer ")) return false;
