@@ -17,7 +17,13 @@ export function sendJson(res, status, body) {
   res.setHeader("Cache-Control", "no-store"); return res.end(JSON.stringify(body));
 }
 export function setCors(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", process.env.CLIENT_ORIGIN || "*");
+  const origin = req.headers?.origin;
+  const allowedOrigin = process.env.CLIENT_ORIGIN;
+  // Same-origin and native clients do not need CORS. Cross-origin browser
+  // access is allowed only for the explicitly configured frontend origin.
+  if (origin && allowedOrigin && origin === allowedOrigin) {
+    res.setHeader("Access-Control-Allow-Origin", allowedOrigin);
+  }
   res.setHeader("Vary", "Origin");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
