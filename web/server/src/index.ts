@@ -112,8 +112,8 @@ const server = createServer(async (req, res) => {
     if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
     try {
       const input = await body(req) as any;
-      if (input.format !== "veer-knowledge-backup" || input.version !== 1 || !Array.isArray(input.items)) {
-        json(res, 400, { error: "Unsupported backup format. Provide a VEER knowledge backup (version 1)." }); return;
+      if (input.format !== "veer-knowledge-backup" || ![1,2].includes(input.version) || !Array.isArray(input.items)) {
+        json(res, 400, { error: "Unsupported backup format. Provide a VEER knowledge backup (version 1 or 2)." }); return;
       }
       const result = verifyKnowledgeBackupChecksum(input.items, input.checksum);
       json(res, 200, result); return;
@@ -136,6 +136,15 @@ const server = createServer(async (req, res) => {
       const result = await restoreKnowledgeBackupItems(input.items);
       json(res, 200, result); return;
     } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : "Knowledge restore failed." }); return; }
+  }
+  if (req.method === "POST" && url.pathname === "/api/knowledge/restore/links") {
+    if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
+    try {
+      const input = await body(req) as any;
+      if (input.format !== "veer-knowledge-backup" || ![1,2].includes(input.version) || !Array.isArray(input.links)) { json(res, 400, { error: "Provide a VEER backup version 1 or 2 and a links array." }); return; }
+      const result = await restoreKnowledgeDuplicateLinks(input.links);
+      json(res, 200, result); return;
+    } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : "Duplicate relationship restore failed." }); return; }
   }
   if (req.method === "GET" && url.pathname === "/api/knowledge/duplicates") {
     if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
