@@ -106,12 +106,14 @@ const server = createServer(async (req, res) => {
             streamCompatibleProvider(candidate, systemInstruction, compatibleMessages, maxOutputTokens, signal, emit)
           );
         }
+        recordProviderSuccess(candidate.id);
         if (!disconnected && !res.destroyed) {
           if (!res.headersSent) res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive" });
           res.write("data: [DONE]\n\n"); res.end();
         }
         return;
       } catch (error) {
+        recordProviderFailure(candidate.id, error);
         // Retry only before any answer text reaches the client, and only for transient failures.
         if (emitted || controller.signal.aborted || !isRetryableProviderError(error)) break;
       }
