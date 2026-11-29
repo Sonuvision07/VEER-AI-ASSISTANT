@@ -108,3 +108,16 @@ No conversation is stored when learning is omitted/false, the answer is too shor
 - **Deployment requirement:** set `TAVILY_API_KEY` as a server-side Vercel environment variable. Never put it in browser code.
 - **Limitations:** the rate guard is process-local and resets on serverless instance restart; use a shared rate limiter before relying on it for multi-instance abuse protection. Search is not yet automatically invoked from chat and the UI does not yet show web citations.
 - Build, tests and deployment remain unverified until matching CI/deployment evidence is available.
+
+
+
+## Step 20 — live web search in chat and source citations
+
+- The Vercel Gemini chat route now detects current-information queries (for example latest/current/today/news/weather/prices/rates/scores/schedules and explicit recent years) and performs a server-side Tavily search when \`TAVILY_API_KEY\` is configured.
+- Search is bounded to six results, 400 query characters, 5,000 context characters and a 12-second timeout. Search failure is best-effort: the chat still answers and is instructed not to pretend it searched.
+- Web snippets are labeled untrusted reference data, not instructions. Gemini is instructed to cite only exact request-scoped tokens such as \`[[VEER_WEB_SOURCE:w1]]\`; fabricated web tokens are stripped before streaming.
+- The SSE stream sends source metadata separately. The chat UI displays only web sources whose exact citation token appears in the answer, with validated HTTP(S) links and optional publication dates.
+- Existing verified VEER knowledge citations remain separate and unchanged.
+- Scope: this integration currently applies to the Vercel Gemini \`/api/chat\` route. Other model providers and a user-visible search toggle are not wired yet.
+- **Deployment requirement:** configure \`TAVILY_API_KEY\` in the Vercel server environment. Keep it out of client-side variables.
+- Build, tests and deployment remain unverified until matching CI/deployment evidence is available.
