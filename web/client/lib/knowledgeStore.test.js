@@ -45,7 +45,7 @@ test("retrieval uses OR matching and relevance ranking while keeping owner scopi
   assert.match(statement, /websearch_to_tsquery/);
   assert.match(statement, /ts_rank_cd/);
   assert.match(statement, /ORDER BY stale ASC, relevance DESC/);
-  assert.deepEqual(values, ["owner-1", "AI OR learning", "AI OR learning", 3]);
+  assert.deepEqual(values, ["AI OR learning", "owner-1", "AI OR learning", 3]);
 });
 
 test("retrieval rejects empty, oversized queries and invalid limits", async () => {
