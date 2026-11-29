@@ -217,3 +217,8 @@ Each knowledge-record batch and duplicate-link batch now carries its own SHA-256
 ## Step 42 — Restore resume progress summary
 
 The protected restore progress endpoint combines the saved checkpoints with the expected item and duplicate-link batch counts from the selected backup. It reports completed and remaining batches plus checkpointed insert/skip/link totals. Out-of-range, duplicate, malformed, or incomplete checkpoint rows are ignored in the summary; the restore flow still uses exact checksum and batch identities and safely reprocesses any batch without a valid checkpoint. This is an operational progress estimate, not proof that the database is a full snapshot of the backup.
+
+
+## Step 43 — Restore checkpoints bound to exact batch content
+
+Persistent restore checkpoints now store a SHA-256 checksum for each item or duplicate-link batch, in addition to the whole-backup checksum and batch index. The resume flow recomputes each batch digest and skips a batch only when its saved digest matches the exact current payload. The server requires the digest when saving a checkpoint and rejects reuse of an existing batch identity with a different digest or counters. Older checkpoints without a batch digest are not trusted for skipping: the batch is safely reprocessed, then its legacy checkpoint is upgraded with the digest. This prevents a stale or mismatched checkpoint from being treated as proof that different batch content was restored.
