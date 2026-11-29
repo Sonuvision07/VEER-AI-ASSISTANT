@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { saveKnowledgeItem, searchKnowledge, saveOwnerKnowledgeItem, searchOwnerKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, validateKnowledgeBackupItem, normalizeKnowledgeContent, knowledgeContentHash, previewKnowledgeBackupItems, isValidKnowledgeDuplicateLink, knowledgeContentSimilarity, findKnowledgeDuplicateCandidates } from "../dist/knowledge.js";
+import { saveKnowledgeItem, searchKnowledge, saveOwnerKnowledgeItem, searchOwnerKnowledge, listOwnerKnowledgeForReview, manageOwnerKnowledge, updateOwnerKnowledgeVerification, getOwnerKnowledgeSourceComparison, getOwnerKnowledgeQualityReport, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, validateKnowledgeBackupItem, normalizeKnowledgeContent, knowledgeContentHash, previewKnowledgeBackupItems, isValidKnowledgeDuplicateLink, knowledgeContentSimilarity, findKnowledgeDuplicateCandidates } from "../dist/knowledge.js";
 
 test("knowledge saving rejects unsafe source protocols before database access", async () => {
   await assert.rejects(
@@ -46,6 +46,32 @@ test("owner-scoped Knowledge writes validate source protocol before database acc
       sourceUrl: "javascript:alert(1)", sourceName: "Example"
     }),
     /Invalid URL|Only HTTP/
+  );
+});
+
+test("owner-scoped review and reporting functions reject missing owner context", async () => {
+  await assert.rejects(() => listOwnerKnowledgeForReview(""), /server-derived owner ID/);
+  await assert.rejects(() => manageOwnerKnowledge("", {}), /server-derived owner ID/);
+  await assert.rejects(() => updateOwnerKnowledgeVerification("", "a".repeat(32), "verified"), /server-derived owner ID/);
+  await assert.rejects(() => getOwnerKnowledgeSourceComparison(""), /server-derived owner ID/);
+  await assert.rejects(() => getOwnerKnowledgeQualityReport(""), /server-derived owner ID/);
+});
+
+test("owner-scoped verification rejects malformed IDs before database access", async () => {
+  await assert.rejects(
+    () => updateOwnerKnowledgeVerification("owner-1", "not-a-uuid", "verified"),
+    /Invalid knowledge item ID/
+  );
+});
+
+test("owner-scoped management rejects invalid filters before database access", async () => {
+  await assert.rejects(
+    () => manageOwnerKnowledge("owner-1", { status: "unknown" }),
+    /Invalid knowledge status filter/
+  );
+  await assert.rejects(
+    () => manageOwnerKnowledge("owner-1", { query: "x" }),
+    /at least 2 characters/
   );
 });
 
