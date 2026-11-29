@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
 
 export type WebSearchResult = { title: string; url: string; snippet: string; source: "DuckDuckGo" };
@@ -95,5 +95,7 @@ export function validKnowledgeToken(header: string | undefined): boolean {
   const expected = process.env.VEER_CLOUD_API_TOKEN;
   if (!expected || !header?.startsWith("Bearer ")) return false;
   const actual = header.slice(7);
-  return actual.length === expected.length && createHash("sha256").update(actual).digest("hex") === createHash("sha256").update(expected).digest("hex");
+  const actualHash = createHash("sha256").update(actual).digest();
+  const expectedHash = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(actualHash, expectedHash);
 }
