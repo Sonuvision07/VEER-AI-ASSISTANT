@@ -40,6 +40,7 @@ export default function SettingsPanel({knowledgeToken,useKnowledgeBrain,onKnowle
       <strong>{item.topic}</strong>
       <small>{item.review_status==="verified"?"Verified":"Needs review"}{item.stale?" · Review due":""}</small>
       <p>{item.summary}</p>
+      {item.sources?.length? <ul className="knowledge-review-sources">{item.sources.map((source,index)=><li key={`${item.id}-source-${index}`}><a href={source.url} target="_blank" rel="noopener noreferrer">{source.title||source.url}</a>{source.snippet&&<p>{source.snippet}</p>}</li>)}</ul>:<small>No source details were saved for this item.</small>}
       <div><button type="button" disabled={knowledgeBusy||item.review_status==="verified"} onClick={()=>void reviewKnowledge(item,"verified")}>Approve</button><button type="button" disabled={knowledgeBusy||item.review_status!=="verified"} onClick={()=>void reviewKnowledge(item,"needs_review")}>Needs review</button></div>
     </article>)}
     {knowledgeLoaded&&knowledge.length===0&&!knowledgeBusy&&<small>No saved knowledge found.</small>}{!knowledgeLoaded&&<small>Load the library to see entries awaiting review.</small>}
