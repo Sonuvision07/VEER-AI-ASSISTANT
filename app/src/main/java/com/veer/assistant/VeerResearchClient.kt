@@ -189,7 +189,7 @@ internal fun validateBootstrapResponse(response: JSONObject, expectedStartIndex:
     if (total < 1 || expectedStartIndex !in 0 until total ||
         start != expectedStartIndex || next != expectedStartIndex + 1 ||
         processed != 1 || results?.length() != 1 || item == null ||
-        succeeded != if (itemOk) 1 else 0 || failed != if (itemOk) 0 else 1 ||
+        succeeded != (if (itemOk) 1 else 0) || failed != (if (itemOk) 0 else 1) ||
         done != (next == total)) {
         throw IOException("Bootstrap service returned invalid progress")
     }
