@@ -2,6 +2,7 @@ import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
 import { configuredProviders, selectedProvider, streamCompatibleProvider } from "./providers.js";
+import { listExternalConnections, connectionReadiness } from "./connectionEngine.js";
 
 const port = Number(process.env.PORT || 8787);
 const origin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
@@ -33,6 +34,8 @@ const server = createServer(async (req, res) => {
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
   if (req.method === "OPTIONS") { res.writeHead(204); res.end(); return; }
+  if (req.method === "GET" && url.pathname === "/api/connections") { json(res, 200, { connections: listExternalConnections(), note: "Metadata only; connect flows are not activated." }); return; }
+  if (req.method === "GET" && url.pathname.startsWith("/api/connections/")) { const readiness = connectionReadiness(url.pathname.slice("/api/connections/".length)); if (!readiness) { json(res, 404, { error: "Unknown connection." }); return; } json(res, 200, readiness); return; }
   if (req.method === "GET" && url.pathname === "/api/health") {
     const providers = configuredProviders();
     const active = selectedProvider();
