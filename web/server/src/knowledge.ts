@@ -264,14 +264,21 @@ export function isValidKnowledgeDuplicateLink(duplicateId: string, canonicalId: 
   return /^[a-f0-9]{32,64}$/i.test(duplicateId) && /^[a-f0-9]{32,64}$/i.test(canonicalId) && duplicateId !== canonicalId;
 }
 
+export function isSafeKnowledgeDuplicateTransition(duplicateId: string, canonicalId: string, canonicalIsDuplicate: boolean, duplicateHasChildren: boolean): boolean {
+  return isValidKnowledgeDuplicateLink(duplicateId, canonicalId) && !canonicalIsDuplicate && !duplicateHasChildren;
+}
+
 export async function markKnowledgeDuplicate(duplicateId: string, canonicalId: string) {
   const duplicate = duplicateId.trim(), canonical = canonicalId.trim();
   if (!isValidKnowledgeDuplicateLink(duplicate, canonical)) throw new Error('Invalid duplicate relationship IDs.');
   const sql = await ensureKnowledgeTable();
   const canonicalRows = await sql`SELECT id,duplicate_of FROM veer_knowledge_items WHERE id = ${canonical} LIMIT 1`;
   if (!canonicalRows.length || canonicalRows[0].duplicate_of) throw new Error('Choose an existing canonical record that is not itself marked as a duplicate.');
-  const rows = await sql`UPDATE veer_knowledge_items SET duplicate_of = ${canonical} WHERE id = ${duplicate} AND duplicate_of IS NULL RETURNING id,duplicate_of`;
-  if (!rows.length) throw new Error('Duplicate record was not found or is already linked.');
+  const rows = await sql`UPDATE veer_knowledge_items AS item SET duplicate_of = ${canonical}
+    WHERE item.id = ${duplicate} AND item.duplicate_of IS NULL
+      AND NOT EXISTS (SELECT 1 FROM veer_knowledge_items child WHERE child.duplicate_of = item.id)
+    RETURNING item.id,item.duplicate_of`;
+  if (!rows.length) throw new Error('Duplicate record was not found, is already linked, or is currently a canonical record for other items.');
   return rows[0];
 }
 
@@ -686,8 +693,10 @@ export async function restoreKnowledgeDuplicateLinks(values: unknown[]) {
     if (!isValidKnowledgeDuplicateLink(duplicateId, canonicalId)) { invalid++; continue; }
     const canonical = await sql`SELECT id,duplicate_of FROM veer_knowledge_items WHERE id = ${canonicalId} LIMIT 1`;
     if (!canonical.length || canonical[0].duplicate_of) { skipped++; continue; }
-    const rows = await sql`UPDATE veer_knowledge_items SET duplicate_of = ${canonicalId}
-      WHERE id = ${duplicateId} AND duplicate_of IS NULL RETURNING id`;
+    const rows = await sql`UPDATE veer_knowledge_items AS item SET duplicate_of = ${canonicalId}
+      WHERE item.id = ${duplicateId} AND item.duplicate_of IS NULL
+        AND NOT EXISTS (SELECT 1 FROM veer_knowledge_items child WHERE child.duplicate_of = item.id)
+      RETURNING item.id`;
     if (rows.length) linked++; else skipped++;
   }
   return { linked, skipped, invalid, received: values.length,
