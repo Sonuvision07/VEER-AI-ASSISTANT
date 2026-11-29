@@ -10,7 +10,10 @@ type ProviderId = "gemini" | "groq" | "openrouter" | "openai" | "xai";
 type Credential = { provider: ProviderId; updatedAt: string };
 type KnowledgeItem = { id:string; title:string; content:string; source_url:string; source_name:string; verification_status:string; created_at:string };
 type QualityConflict = { first_id:string; first_title:string; first_content:string; first_source_url:string; first_source_name:string; first_status:string; second_id:string; second_title:string; second_content:string; second_source_url:string; second_source_name:string; second_status:string };
-type QualityReport = { possibleConflicts:QualityConflict[]; staleItems:KnowledgeItem[]; policy:string };
+type QualitySource = { id:string; title:string; source_url:string; source_name:string; verification_status:string; created_at:string };
+type SourceComparison = { normalized_title:string; display_title:string; record_count:number; distinct_source_count:number; distinct_content_count:number; sources:QualitySource[] };
+type ReviewQueueItem = KnowledgeItem & { review_priority:"high"|"normal"|"low" };
+type QualityReport = { possibleConflicts:QualityConflict[]; staleItems:KnowledgeItem[]; sourceComparisons:SourceComparison[]; reviewQueue:ReviewQueueItem[]; policy:string };
 const providers: {id:ProviderId;name:string;detail:string;docs:string}[] = [
   { id:"gemini", name:"Google Gemini", detail:"Google AI models and multimodal APIs.", docs:"https://aistudio.google.com/app/apikey" },
   { id:"groq", name:"Groq", detail:"Fast inference for supported open models.", docs:"https://console.groq.com/keys" },
@@ -202,6 +205,14 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
             <p>{item.second_source_name}: {item.second_content.slice(0,220)}</p>
             <small>Different source records · compare original sources before deciding</small>
           </article>) : <p>No matching-title differences found in the report.</p>}
+          <b>Cross-source comparison</b>
+          {qualityReport.sourceComparisons?.length ? qualityReport.sourceComparisons.map(group=><article className="knowledge-item" key={group.normalized_title}>
+            <b>{group.display_title}</b>
+            <small>{group.distinct_source_count} distinct URLs · {group.distinct_content_count} content versions</small>
+            {group.sources.map(source=><p key={source.id}>{source.source_name} · {source.verification_status} · <a href={source.source_url} target="_blank" rel="noopener noreferrer">Open source ↗</a></p>)}
+          </article>) : <p>No titles with multiple source URLs found.</p>}
+          <b>Prioritized review queue</b>
+          {qualityReport.reviewQueue?.length ? qualityReport.reviewQueue.map(item=><p key={item.id}><span className={"knowledge-status status-"+item.review_priority}>{item.review_priority.toUpperCase()} priority</span> {item.title} · {item.source_name}</p>) : <p>No items currently need review.</p>}
           <b>Records older than 180 days</b>
           {qualityReport.staleItems.length ? qualityReport.staleItems.map(item=><p key={item.id}>{item.title} · {item.source_name} · {new Date(item.created_at).toLocaleDateString()}</p>) : <p>No records older than 180 days found.</p>}
         </div>}
