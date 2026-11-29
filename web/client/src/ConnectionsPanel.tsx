@@ -122,6 +122,22 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
     } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not refresh knowledge."); }
     finally { setKnowledgeBusy(false); }
   }
+  async function runKnowledgeMonitor() {
+    setKnowledgeBusy(true); setKnowledgeMessage("");
+    try {
+      if (!adminToken.trim()) throw new Error("Enter the VEER cloud access token first.");
+      const response = await fetch("/api/knowledge/monitor", {
+        method:"POST", headers:{ "Authorization":"Bearer "+adminToken.trim() }, cache:"no-store"
+      });
+      const data = await response.json().catch(()=>({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "Source monitor failed ("+response.status+").");
+      const count = typeof data.checked === "number" ? data.checked : 0;
+      const discovered = Array.isArray(data.results) ? data.results.reduce((sum:number,item:any)=>sum+(typeof item.discovered==="number"?item.discovered:0),0) : 0;
+      setKnowledgeMessage("Source monitor checked "+count+" due records and found "+discovered+" new candidates. New records remain unverified.");
+      await refreshQuality();
+    } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not run source monitor."); }
+    finally { setKnowledgeBusy(false); }
+  }
   async function scanKnowledgeUpdates() {
     setKnowledgeBusy(true); setKnowledgeMessage("");
     try {
@@ -247,6 +263,10 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
         </div>
         {qualityReport && <div className="knowledge-quality-report" role="status">
           <p>{qualityReport.policy}</p>
+          <div className="knowledge-toolbar">
+            <button disabled={knowledgeBusy} onClick={()=>void runKnowledgeMonitor()}>{knowledgeBusy?"Monitoring…":"Run due source checks"}</button>
+            <span>Checks up to 5 due records per run</span>
+          </div>
           <div className="knowledge-toolbar">
             <button disabled={knowledgeBusy} onClick={()=>void scanKnowledgeUpdates()}>{knowledgeBusy?"Scanning…":"Check for newer knowledge"}</button>
             {knowledgeUpdates.length>0 && <span>{knowledgeUpdates.length} update candidates</span>}
