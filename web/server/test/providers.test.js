@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createCipheriv, randomBytes } from "node:crypto";
-import { configuredProviders, configuredProvidersWithVault, selectedProvider, decryptProviderCredential, isRetryableProviderError, providerFallbackOrder, streamGeminiProvider, runWithProviderTimeout, providerCircuitStatus, providerCircuitAllowsAttempt, recordProviderSuccess, recordProviderFailure, resetProviderCircuitsForTests } from "../dist/providers.js";
+import { configuredProviders, configuredProvidersWithVault, selectedProvider, decryptProviderCredential, isRetryableProviderError, providerFallbackOrder, streamGeminiProvider, runWithProviderTimeout, providerCircuitStatus, providerCircuitAllowsAttempt, acquireProviderAttempt, recordProviderSuccess, recordProviderFailure, resetProviderCircuitsForTests } from "../dist/providers.js";
 
 const envNames = ["GEMINI_API_KEY","GROQ_API_KEY","OPENROUTER_API_KEY","OPENAI_API_KEY","XAI_API_KEY","VEER_DEFAULT_PROVIDER","DATABASE_URL","POSTGRES_URL","VEER_CREDENTIAL_ENCRYPTION_KEY"];
 function cleanEnv(run) {
@@ -132,4 +132,17 @@ test("provider success resets circuit and non-retryable errors do not count", ()
   recordProviderSuccess("openai", 1200);
   assert.equal(providerCircuitStatus("openai", 1200).state, "closed");
   assert.equal(providerCircuitStatus("openai", 1200).consecutiveFailures, 0);
+});
+
+
+test("only one concurrent half-open probe is admitted per process", () => {
+  resetProviderCircuitsForTests();
+  const failure = new Error("Provider request failed (503): unavailable");
+  recordProviderFailure("groq", failure, 1000);
+  recordProviderFailure("groq", failure, 1100);
+  recordProviderFailure("groq", failure, 1200);
+  assert.equal(acquireProviderAttempt("groq", 31200), true);
+  assert.equal(acquireProviderAttempt("groq", 31200), false);
+  recordProviderSuccess("groq", 31201);
+  assert.equal(acquireProviderAttempt("groq", 31202), true);
 });
