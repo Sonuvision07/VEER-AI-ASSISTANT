@@ -171,3 +171,11 @@ test("contradiction detector avoids flagging unrelated text", () => {
   );
   assert.equal(result.flagged, false);
 });
+
+
+test("knowledge refresh schedules next review within bounded day range", () => {
+  const now = Date.parse("2026-11-29T00:00:00Z");
+  assert.equal(nextKnowledgeCheckDate(now).toISOString(), "2026-12-29T00:00:00.000Z");
+  assert.equal(nextKnowledgeCheckDate(now, 0).toISOString(), "2026-11-30T00:00:00.000Z");
+  assert.equal(nextKnowledgeCheckDate(now, 999).toISOString(), "2027-11-29T00:00:00.000Z");
+});
