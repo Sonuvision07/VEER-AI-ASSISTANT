@@ -180,7 +180,9 @@ test("stops the batch when its owner lease can no longer be renewed", async () =
     calls.push({ statement, values });
     if (/INSERT INTO veer_knowledge_review_leases/.test(statement)) return [{ lease_token: values[1] }];
     if (/UPDATE veer_knowledge_review_leases/.test(statement)) return [];
-    if (/SELECT knowledge_id, topic, review_after/.test(statement)) return [{ knowledge_id: id1 }];
+    if (/SELECT knowledge_id, topic, review_after/.test(statement)) {
+      return [{ knowledge_id: id1 }, { knowledge_id: id2 }];
+    }
     return [];
   };
   const result = await runKnowledgeLearningCycle({
@@ -189,7 +191,10 @@ test("stops the batch when its owner lease can no longer be renewed", async () =
   });
   assert.equal(verified, 0);
   assert.equal(result.failed, 1);
+  assert.equal(result.selected, 2);
+  assert.equal(result.results.length, 1, "later records must not be attempted after lease loss");
   assert.equal(result.results[0].status, "failed");
+  assert.equal(calls.filter(call => /UPDATE veer_knowledge_review_leases/.test(call.statement)).length, 1);
   assert.ok(calls.some(call => /DELETE FROM veer_knowledge_review_leases/.test(call.statement)));
 });
 
