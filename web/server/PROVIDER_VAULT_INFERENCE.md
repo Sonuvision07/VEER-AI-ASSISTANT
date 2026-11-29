@@ -187,3 +187,13 @@ No conversation is stored when learning is omitted/false, the answer is too shor
 - The browser keeps the review token only in component state. No token is written to local storage or included in the browser bundle.
 - Existing list, verify, reject, reset and delete actions continue to use the separate authenticated `/api/knowledge` review handler.
 - Verification remains pending until CI/build/test execution and deployment are available.
+
+### Phase 11 — Step 28: verified knowledge safeguards and audit history
+
+- Added an explicit server-side confirmation requirement before changing the status of a verified item or deleting it. The UI asks for confirmation and sends the explicit flag; requests without it receive HTTP 409.
+- Added migration `014_veer_knowledge_audit.sql`. A PostgreSQL trigger records snapshots for knowledge updates and deletions, including old/new title, content, status, source metadata and tags.
+- Added authenticated `GET /api/knowledge/audit?id=...` to read the owner-scoped history with bounded results.
+- Added a per-item “View audit history” action in Knowledge Review Center. The UI shows timestamps, action and before/after title/status.
+- Audit history is append-only through the review API path, but database administrators can still alter it. Apply migration 014 before using the history endpoint.
+- No edit endpoint was introduced in this step; snapshots will capture future edits made through authorized update paths and direct database updates.
+- Build, unit tests and deployment remain unverified.
