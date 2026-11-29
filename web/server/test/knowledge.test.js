@@ -280,5 +280,4 @@ test("backup restore uses the exact canonical content hash used by normal knowle
   assert.equal(actual, expected);
   assert.equal(actual, knowledgeContentHash("Example title", "A sufficiently long source excerpt.", "https://example.com/article"));
   assert.notEqual(actual, knowledgeContentHash("Example title", "A sufficiently long source excerpt.", "https://example.com/other"));
-  assert.notEqual(actual, expected);
 });
