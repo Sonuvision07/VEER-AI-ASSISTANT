@@ -13,7 +13,15 @@ export async function answerWithKnowledge(owner, query, dependencies = {}) {
   const retrieve = dependencies.retrieveKnowledge || retrieveKnowledge;
   const runSearch = dependencies.searchWeb || searchWeb;
   const runSynthesis = dependencies.synthesizeResearch || synthesizeResearch;
-  const local = await retrieve(owner, query.trim(), { limit: 3 });
+  let local = [];
+  let savedKnowledgeRetrievalFailed = false;
+  try {
+    local = await retrieve(owner, query.trim(), { limit: 3 }) || [];
+  } catch {
+    // A private-store outage must not prevent an answer from independent live sources.
+    // Do not expose database details or credentials in the answer response.
+    savedKnowledgeRetrievalFailed = true;
+  }
   const sources = [];
   for (const note of local || []) {
     for (const src of (Array.isArray(note.sources) ? note.sources : []).slice(0, 2)) {
@@ -52,6 +60,7 @@ export async function answerWithKnowledge(owner, query, dependencies = {}) {
     fallback_used: Boolean(synthesis.fallback_used),
     saved_knowledge_used: (local || []).length > 0,
     saved_knowledge_count: (local || []).length,
+    saved_knowledge_retrieval_failed: savedKnowledgeRetrievalFailed,
     web_search_used: Boolean(web?.results?.length),
     web_search_provider: web?.provider || null,
   };
