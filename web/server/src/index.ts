@@ -179,6 +179,7 @@ const server = createServer(async (req, res) => {
   if (req.method === "POST" && url.pathname === "/api/knowledge/review") {
     try {
       const owner = await resolveOwnerContext(req.headers.cookie).catch(() => null);
+      if (owner && !isAllowedOrigin(req.headers.origin, origin)) { json(res, 403, { error: "Request origin is not allowed." }); return; }
       if (!owner && !validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "Owner login or administrator bearer token is required." }); return; }
       const input = await body(req);
       if (typeof input.knowledgeId !== "string" || (input.verificationStatus !== "verified" && input.verificationStatus !== "rejected")) {
@@ -194,6 +195,7 @@ const server = createServer(async (req, res) => {
   if (req.method === "POST" && url.pathname === "/api/knowledge/learn") {
     try {
       const owner = await resolveOwnerContext(req.headers.cookie).catch(() => null);
+      if (owner && !isAllowedOrigin(req.headers.origin, origin)) { json(res, 403, { error: "Request origin is not allowed." }); return; }
       if (!owner && !validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "Owner login or administrator bearer token is required to save knowledge." }); return; }
       const input = await body(req);
       if (!input.title || !input.content || !input.sourceUrl || !input.sourceName) {
