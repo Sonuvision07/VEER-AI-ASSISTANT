@@ -7,6 +7,7 @@ export function isValidKnowledgeBackupChecksum(checksum) {
 
 export function matchesKnowledgeBackupChecksum(actual, checksum) {
   return typeof actual === "string"
+    && /^[a-f0-9]{64}$/i.test(actual)
     && isValidKnowledgeBackupChecksum(checksum)
     && actual.toLowerCase() === checksum.value.toLowerCase();
 }
