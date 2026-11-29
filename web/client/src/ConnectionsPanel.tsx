@@ -187,6 +187,20 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
     } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not mark duplicate."); }
     finally { setKnowledgeBusy(false); }
   }
+  async function unlinkDuplicate(duplicateId:string,canonicalId:string) {
+    setKnowledgeBusy(true); setKnowledgeMessage("");
+    try {
+      if (!adminToken.trim()) throw new Error("Enter the VEER cloud access token first.");
+      const response = await fetch("/api/knowledge/duplicates/unlink", {method:"POST",headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"},body:JSON.stringify({duplicateId,canonicalId})});
+      const data = await response.json().catch(()=>({}));
+      if (!response.ok) throw new Error(typeof data.error==="string"?data.error:"Could not unlink duplicate ("+response.status+").");
+      const linked = await fetch("/api/knowledge/duplicates/linked",{headers:{"Authorization":"Bearer "+adminToken.trim()},cache:"no-store"});
+      const linkedData = await linked.json().catch(()=>({}));
+      if (linked.ok) setDuplicateLinks(Array.isArray(linkedData.links)?linkedData.links:[]);
+      setKnowledgeMessage("Duplicate relationship removed. The record itself was kept and can be retrieved again.");
+    } catch(error) { setKnowledgeMessage(error instanceof Error?error.message:"Could not unlink duplicate."); }
+    finally { setKnowledgeBusy(false); }
+  }
   async function downloadKnowledgeBackup() {
     setKnowledgeBusy(true); setKnowledgeMessage("");
     try {
@@ -434,7 +448,7 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
              <p><a href={pair.first.source_url} target="_blank" rel="noopener noreferrer">Open first source ↗</a> · <a href={pair.second.source_url} target="_blank" rel="noopener noreferrer">Open second source ↗</a></p>
              <div className="knowledge-actions"><button disabled={knowledgeBusy} onClick={()=>void markDuplicate(pair.second.id,pair.first.id)}>Mark second as duplicate of first</button><button disabled={knowledgeBusy} onClick={()=>void markDuplicate(pair.first.id,pair.second.id)}>Mark first as duplicate of second</button></div>
            </article>) : <p>No duplicate candidates loaded. Run a scan to check.</p>}
-           {duplicateLinks.length>0 && <><b>Explicitly linked duplicate records</b>{duplicateLinks.map(link=><article className="knowledge-item" key={link.id}><p><b>{link.title}</b> is marked as a duplicate of <b>{link.canonical_title}</b></p><p><a href={link.source_url} target="_blank" rel="noopener noreferrer">Duplicate source ↗</a> · <a href={link.canonical_source_url} target="_blank" rel="noopener noreferrer">Canonical source ↗</a></p></article>)}</>}
+           {duplicateLinks.length>0 && <><b>Explicitly linked duplicate records</b>{duplicateLinks.map(link=><article className="knowledge-item" key={link.id}><p><b>{link.title}</b> is marked as a duplicate of <b>{link.canonical_title}</b></p><p><a href={link.source_url} target="_blank" rel="noopener noreferrer">Duplicate source ↗</a> · <a href={link.canonical_source_url} target="_blank" rel="noopener noreferrer">Canonical source ↗</a></p><button disabled={knowledgeBusy} onClick={()=>void unlinkDuplicate(link.id,link.duplicate_of)}>Unlink relationship</button></article>)}</>}
            <b>Possible same-title conflicts</b>
           {qualityReport.possibleConflicts.length ? qualityReport.possibleConflicts.map((item,i)=><article className="knowledge-item" key={item.first_id+item.second_id}>
             <b>{item.first_title}</b>
