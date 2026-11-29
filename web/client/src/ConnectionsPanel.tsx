@@ -204,7 +204,7 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
       const backup = JSON.parse(await file.text());
       if (backup?.format !== "veer-knowledge-backup" || backup?.version !== 1 || !Array.isArray(backup.items)) throw new Error("This is not a supported VEER knowledge backup.");
       if (backup.items.length > 10000) throw new Error("This file contains over 10,000 records. Split it into smaller backups before restoring.");
-      if (backup.checksum && (backup.checksum.algorithm !== "SHA-256" || typeof backup.checksum.value !== "string")) throw new Error("Unsupported backup checksum format.");
+      if (backup.checksum && (backup.checksum.algorithm !== "SHA-256" || typeof backup.checksum.value !== "string" || !/^[a-f0-9]{64}$/i.test(backup.checksum.value))) throw new Error("Unsupported backup checksum format.");
       if (backup.checksum) {
         const checksumBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(backup.items)));
         const actual = Array.from(new Uint8Array(checksumBytes)).map(byte=>byte.toString(16).padStart(2,"0")).join("");
