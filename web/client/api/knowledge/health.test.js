@@ -87,3 +87,34 @@ test("health route answers CORS preflight without authentication", async () => {
   assert.equal(res.statusCode, 204);
   assert.equal(res.headers["Access-Control-Allow-Methods"], "GET, OPTIONS");
 });
+
+test("health route accepts the configured bearer token and returns safe readiness checks", async () => {
+  const previousToken = process.env.VEER_CLOUD_API_TOKEN;
+  const previousDatabase = process.env.DATABASE_URL;
+  const previousPostgres = process.env.POSTGRES_URL;
+  process.env.VEER_CLOUD_API_TOKEN = "t".repeat(40);
+  delete process.env.DATABASE_URL;
+  delete process.env.POSTGRES_URL;
+  const res = createResponse();
+  try {
+    await (await import("./health.js")).default({
+      method: "GET",
+      headers: { authorization: "Bearer " + process.env.VEER_CLOUD_API_TOKEN },
+    }, res);
+    assert.equal(res.statusCode, 503);
+    const payload = JSON.parse(res.body);
+    assert.equal(payload.ok, false);
+    assert.equal(payload.checks.cloudAuth, "configured");
+    assert.equal(payload.checks.database, "missing");
+    assert.deepEqual(payload.checks.aiProviders, []);
+    assert.equal(res.headers["Cache-Control"], "no-store");
+    assert.equal(res.body.includes(process.env.VEER_CLOUD_API_TOKEN), false);
+  } finally {
+    if (previousToken === undefined) delete process.env.VEER_CLOUD_API_TOKEN;
+    else process.env.VEER_CLOUD_API_TOKEN = previousToken;
+    if (previousDatabase === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousDatabase;
+    if (previousPostgres === undefined) delete process.env.POSTGRES_URL;
+    else process.env.POSTGRES_URL = previousPostgres;
+  }
+});
