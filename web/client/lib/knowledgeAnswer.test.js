@@ -1,0 +1,40 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { answerWithKnowledge } from "./knowledgeAnswer.js";
+
+test("combines retrieved saved knowledge and web sources into a cited answer", async () => {
+  let input;
+  const result = await answerWithKnowledge("owner-1", "How does VEER learn?", {
+    retrieveKnowledge: async () => [{
+      topic: "Learning",
+      summary: "VEER stores source-grounded notes.",
+      sources: [{ title: "Guide", url: "https://example.com/guide", snippet: "Saved source excerpt" }],
+    }],
+    searchWeb: async () => ({ provider: "test-search", results: [{ title: "Web", url: "https://example.com/web", snippet: "Web excerpt" }] }),
+    fetchResearchSource: async url => ({ title: "Fetched", url, content: "Fetched excerpt" }),
+    synthesizeResearch: async body => {
+      input = body;
+      return { answer: "Combined answer [S1] [S2].", citations: body.sources.slice(0, 2), provider: "test-ai", fallback_used: false };
+    },
+  });
+  assert.equal(input.sources.length, 2);
+  assert.match(input.sources[0].title, /VEER saved/);
+  assert.equal(result.saved_knowledge_used, true);
+  assert.equal(result.web_search_used, true);
+  assert.equal(result.provider, "test-ai");
+  assert.match(result.answer, /Combined answer/);
+});
+
+test("can answer from saved notes if live search fails", async () => {
+  const result = await answerWithKnowledge("owner-1", "Question", {
+    retrieveKnowledge: async () => [{ topic: "T", summary: "Note", sources: [{ title: "A", url: "https://example.com", snippet: "Text" }] }],
+    searchWeb: async () => { throw new Error("search down"); },
+    synthesizeResearch: async ({ sources }) => ({ answer: "Answer [S1]", citations: [sources[0]], provider: "mock", fallback_used: false }),
+  });
+  assert.equal(result.saved_knowledge_used, true);
+  assert.equal(result.web_search_used, false);
+});
+
+test("rejects invalid question before calling dependencies", async () => {
+  await assert.rejects(answerWithKnowledge("owner-1", " ", {}), /1 to 500/);
+});
