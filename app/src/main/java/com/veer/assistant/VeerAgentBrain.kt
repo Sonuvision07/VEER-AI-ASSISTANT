@@ -162,6 +162,7 @@ class VeerAgentBrain(
     private val taskLifecycle: AgentTaskLifecycle = AgentTaskLifecycle()
 ) {
     @Volatile private var providerOrder: List<AiProvider> = providerOrder.toList()
+    @Volatile private var lastProviderFailure: String? = null
 
     fun taskHistory(): List<AgentTaskSnapshot> = taskLifecycle.snapshots()
 
@@ -224,7 +225,8 @@ class VeerAgentBrain(
             if (cancellationToken.isCancelled()) return finish(cancelledAgentResult(lastProvider, steps), AgentTaskStatus.CANCELLED)
             if (nanoTime() - deadlineNanos >= 0L) return finish(timedOutAgentResult(lastProvider, steps), AgentTaskStatus.FAILED)
             if (decision == null) return finish(AgentRunResult(
-                "VEER ka AI engine abhi available nahi hai. Provider connection check karein.",
+                "VEER AI provider se connect nahi kar paya. " +
+                    (lastProviderFailure ?: "Settings mein provider connection check karein."),
                 lastProvider, steps
             ), AgentTaskStatus.FAILED)
             lastProvider = decision.first
@@ -511,6 +513,7 @@ class VeerAgentBrain(
     ): Pair<AiProvider, AgentDecision>? {
         var providerWasAvailable = false
         var lastFailure: String? = null
+        lastProviderFailure = null
         for (provider in providerOrder) {
             if (cancellationToken.isCancelled() || nanoTime() >= deadlineNanos) return null
             val available = try { gateway.isAvailable(provider) } catch (failure: Exception) {
@@ -552,7 +555,7 @@ class VeerAgentBrain(
             !lastFailure.isNullOrBlank() -> "Last provider error: $lastFailure"
             else -> "Provider request complete nahi hui."
         }
-        lastFailure = reason.take(220)
+        lastProviderFailure = reason.take(220)
         return null
     }
 }
