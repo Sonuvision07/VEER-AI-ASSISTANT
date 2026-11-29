@@ -1,0 +1,87 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { runKnowledgeLearningCycle } from "./knowledgeLearningScheduler.js";
+
+const owner = "owner-1";
+const id1 = "123e4567-e89b-12d3-a456-426614174000";
+const id2 = "123e4567-e89b-12d3-a456-426614174001";
+const now = () => new Date("2026-11-29T04:00:00.000Z");
+
+function makeSql({ due = [{ knowledge_id: id1 }, { knowledge_id: id2 }], lease = true } = {}) {
+  const calls = [];
+  const sql = async (strings, ...values) => {
+    const statement = strings.join(" ").replace(/\s+/g, " ").trim();
+    calls.push({ statement, values });
+    if (/INSERT INTO veer_knowledge_review_leases/.test(statement)) return lease ? [{ lease_token: values[1] }] : [];
+    if (/SELECT knowledge_id, topic, review_after/.test(statement)) return due;
+    return [];
+  };
+  return { sql, calls };
+}
+
+test("skips safely when no evidence evaluator is configured", async () => {
+  const { sql, calls } = makeSql();
+  const result = await runKnowledgeLearningCycle({ owner, sql, now });
+  assert.equal(result.status, "skipped_missing_evaluator");
+  assert.equal(calls.some(call => /SELECT knowledge_id, topic, review_after/.test(call.statement)), false);
+});
+
+test("selects only due records for the supplied owner and caps batch size", async () => {
+  const { sql, calls } = makeSql({ due: [{ knowledge_id: id1 }] });
+  const result = await runKnowledgeLearningCycle({
+    owner, sql, now, limit: 1,
+    evaluateEvidence: async () => ({ verdict: "supported" }),
+    verify: async input => ({ verification_id: "v1", verdict: "supported", owner: input.owner }),
+  });
+  const dueQuery = calls.find(call => /SELECT knowledge_id, topic, review_after/.test(call.statement));
+  assert.deepEqual(dueQuery.values.slice(0, 2), [owner, now().toISOString()]);
+  assert.equal(dueQuery.values[2], 1);
+  assert.equal(result.reviewed, 1);
+  assert.equal(result.results[0].status, "reviewed");
+});
+
+test("isolates per-record failures and continues the batch", async () => {
+  const { sql } = makeSql();
+  let attempts = 0;
+  const result = await runKnowledgeLearningCycle({
+    owner, sql, now,
+    evaluateEvidence: async () => ({ verdict: "supported" }),
+    verify: async () => {
+      attempts += 1;
+      if (attempts === 1) throw new Error("temporary provider failure");
+      return { verification_id: "v2", verdict: "mixed" };
+    },
+  });
+  assert.equal(attempts, 2);
+  assert.equal(result.failed, 1);
+  assert.equal(result.reviewed, 1);
+  assert.equal(result.status, "completed_with_errors");
+});
+
+test("does not run a second cycle while an owner lease is active", async () => {
+  const { sql, calls } = makeSql({ lease: false });
+  const result = await runKnowledgeLearningCycle({
+    owner, sql, now, evaluateEvidence: async () => ({ verdict: "supported" }),
+    verify: async () => { throw new Error("must not run"); },
+  });
+  assert.equal(result.status, "already_running");
+  assert.equal(calls.some(call => /SELECT knowledge_id, topic, review_after/.test(call.statement)), false);
+});
+
+test("rejects invalid owner and unbounded batch sizes", async () => {
+  const { sql } = makeSql();
+  await assert.rejects(runKnowledgeLearningCycle({ owner: "", sql }), /owner is invalid/);
+  await assert.rejects(runKnowledgeLearningCycle({
+    owner, sql, limit: 500, evaluateEvidence: async () => ({}),
+  }), /batch limit must be from 1 to 50/);
+});
+
+test("requires an audit result before moving the next review date", async () => {
+  const { sql, calls } = makeSql({ due: [{ knowledge_id: id1 }] });
+  const result = await runKnowledgeLearningCycle({
+    owner, sql, now, evaluateEvidence: async () => ({}),
+    verify: async () => ({ verdict: "supported" }),
+  });
+  assert.equal(result.failed, 1);
+  assert.equal(calls.some(call => /UPDATE veer_knowledge/.test(call.statement)), false);
+});
