@@ -77,3 +77,10 @@ Required repository Actions secrets remain `VEER_CLOUD_API_URL` (deployed VEER s
 ## Step 24 — Smart knowledge ranking
 
 VEER now ranks saved knowledge candidates using query-token overlap (title matches weighted more than body matches), freshness, and human-review status. Rejected records are excluded; verified records receive a modest review-status boost but are never treated as guaranteed truth. Up to 30 database candidates are evaluated and the top 8 are passed into chat context. The displayed relevance bands and numeric scores are retrieval heuristics, not factual-confidence or truth scores. Live web snippets remain separate and are not silently promoted to verified knowledge.
+
+
+## Step 24 — Knowledge backup and restore
+
+The protected `GET /api/knowledge/backup?offset=0&limit=500` endpoint exports knowledge records in pages of up to 500. The Connections → Knowledge Manager UI downloads all pages into one versioned JSON backup. The file includes source details, creation dates, and the current human-review status; it does not contain provider API keys or server secrets.
+
+Use **Restore from JSON backup** to import a version 1 VEER backup. Restore validates record fields, accepts only HTTP(S) source URLs and the three supported review statuses, and processes at most 500 records per API request. Existing records are never overwritten or deleted; matching content hashes are skipped. Imported review statuses are preserved from the backup, so only restore a file you trust. The backup and restore endpoints require the VEER cloud bearer token and a configured database. Keep backup files private.
