@@ -335,6 +335,12 @@ test("restore content hash matches normal knowledge save hash", () => {
 });
 
 
+test("duplicate unlink validation requires the expected distinct relationship IDs", () => {
+  assert.equal(isValidKnowledgeUnlink("a".repeat(32),"b".repeat(32)),true);
+  assert.equal(isValidKnowledgeUnlink("a".repeat(32),"a".repeat(32)),false);
+  assert.equal(isValidKnowledgeUnlink("bad","b".repeat(32)),false);
+});
+
 test("duplicate relationship validation requires distinct valid record IDs", () => {
   const a="a".repeat(32), b="b".repeat(32);
   assert.equal(isValidKnowledgeDuplicateLink(a,b),true);
