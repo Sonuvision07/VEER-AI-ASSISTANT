@@ -8,6 +8,7 @@ type Props = {
 type Health = { ok?: boolean; aiConfigured?: boolean; model?: string; activeProvider?: string | null; configuredProviders?: string[] };
 type ProviderId = "gemini" | "groq" | "openrouter" | "openai" | "xai";
 type Credential = { provider: ProviderId; updatedAt: string };
+type KnowledgeItem = { id:string; title:string; content:string; source_url:string; source_name:string; verification_status:string; created_at:string };
 const providers: {id:ProviderId;name:string;detail:string;docs:string}[] = [
   { id:"gemini", name:"Google Gemini", detail:"Google AI models and multimodal APIs.", docs:"https://aistudio.google.com/app/apikey" },
   { id:"groq", name:"Groq", detail:"Fast inference for supported open models.", docs:"https://console.groq.com/keys" },
@@ -27,6 +28,9 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
   const [vaultMessage,setVaultMessage] = useState("");
   const [vaultBusy,setVaultBusy] = useState(false);
   const [vaultReady,setVaultReady] = useState(false);
+  const [knowledgeItems,setKnowledgeItems] = useState<KnowledgeItem[]>([]);
+  const [knowledgeBusy,setKnowledgeBusy] = useState(false);
+  const [knowledgeMessage,setKnowledgeMessage] = useState("");
 
   useEffect(() => {
     let live = true;
@@ -56,6 +60,35 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
       setVaultReady(true); setVaultMessage("Encrypted vault connected.");
     } catch(error) { setVaultReady(false); setVaultMessage(error instanceof Error?error.message:"Could not connect to vault."); }
     finally { setVaultBusy(false); }
+  }
+  async function refreshKnowledge() {
+    setKnowledgeBusy(true); setKnowledgeMessage("");
+    try {
+      if (!adminToken.trim()) throw new Error("Enter the VEER cloud access token first.");
+      const response = await fetch("/api/knowledge/review", {
+        headers: { "Authorization": "Bearer " + adminToken.trim() }, cache:"no-store"
+      });
+      const data = await response.json().catch(()=>({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "Knowledge review request failed ("+response.status+").");
+      setKnowledgeItems(Array.isArray(data.items) ? data.items : []);
+      setKnowledgeMessage("Pending knowledge loaded.");
+    } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not load pending knowledge."); }
+    finally { setKnowledgeBusy(false); }
+  }
+  async function reviewKnowledge(knowledgeId:string, verificationStatus:"verified"|"rejected") {
+    setKnowledgeBusy(true); setKnowledgeMessage("");
+    try {
+      const response = await fetch("/api/knowledge/review", {
+        method:"POST",
+        headers: { "Authorization":"Bearer " + adminToken.trim(), "Content-Type":"application/json" },
+        body:JSON.stringify({knowledgeId,verificationStatus}), cache:"no-store"
+      });
+      const data = await response.json().catch(()=>({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "Could not update knowledge ("+response.status+").");
+      setKnowledgeItems(items=>items.filter(item=>item.id!==knowledgeId));
+      setKnowledgeMessage(verificationStatus === "verified" ? "Knowledge marked human-reviewed." : "Knowledge rejected.");
+    } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not update knowledge."); }
+    finally { setKnowledgeBusy(false); }
   }
   async function saveKey() {
     setVaultBusy(true); setVaultMessage("");
@@ -91,7 +124,7 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
   const isConfigured = (id:string) => health?.configuredProviders?.includes(id) === true;
   const selectedSaved = credentials.some(item=>item.provider===provider);
   return <section className="connections-panel">
-    <button className="connections-toggle" onClick={()=>{if(open){setAdminToken("");setApiKey("");setCredentials([]);setVaultReady(false);setVaultMessage("Vault locked. Token cleared from page memory.");}setOpen(v=>!v);}} aria-expanded={open}>
+    <button className="connections-toggle" onClick={()=>{if(open){setAdminToken("");setApiKey("");setCredentials([]);setVaultReady(false);setKnowledgeItems([]);setKnowledgeMessage("");setVaultMessage("Vault locked. Token cleared from page memory.");}setOpen(v=>!v);}} aria-expanded={open}>
       <span>⧉ VEER CONNECTIONS & PLUGINS</span>
       <small>{open ? "Hide connections" : "Manage AI providers and apps"}　⌄</small>
     </button>
@@ -131,6 +164,29 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
         <p className="connection-note">{selectedSaved?"A saved encrypted key exists for this provider.":"No saved key for this provider."}</p>
         <ul>{credentials.map(item=><li key={item.provider}>{providers.find(p=>p.id===item.provider)?.name || item.provider} · saved {new Date(item.updatedAt).toLocaleString()}</li>)}</ul>
         <button onClick={()=>{setAdminToken("");setApiKey("");setCredentials([]);setVaultReady(false);setVaultMessage("Vault locked. Token cleared from page memory.");}}>Lock vault</button>
+      </>}
+      {vaultReady && <>
+        <div className="connection-group-title">KNOWLEDGE MANAGER</div>
+        <p className="connection-note">Review source-backed notes before VEER treats them as human-reviewed. Approval is not a guarantee that a claim is true.</p>
+        <div className="knowledge-toolbar">
+          <button disabled={knowledgeBusy} onClick={()=>void refreshKnowledge()}>{knowledgeBusy?"Loading…":"Load pending knowledge"}</button>
+          <span>{knowledgeItems.length} pending</span>
+        </div>
+        {knowledgeItems.map(item=>{
+          let safeUrl = "";
+          try { const parsed = new URL(item.source_url); if (parsed.protocol === "https:" || parsed.protocol === "http:") safeUrl = parsed.toString(); } catch {}
+          return <article className="knowledge-item" key={item.id}>
+            <div className="knowledge-item-head"><b>{item.title}</b><small>{item.source_name} · {item.created_at ? new Date(item.created_at).toLocaleString() : "Date unavailable"}</small></div>
+            <p>{item.content.length > 420 ? item.content.slice(0,420)+"…" : item.content}</p>
+            {safeUrl && <a href={safeUrl} target="_blank" rel="noopener noreferrer">Open source ↗</a>}
+            <div className="knowledge-actions">
+              <button disabled={knowledgeBusy} onClick={()=>void reviewKnowledge(item.id,"verified")}>Approve as reviewed</button>
+              <button className="knowledge-reject" disabled={knowledgeBusy} onClick={()=>void reviewKnowledge(item.id,"rejected")}>Reject</button>
+            </div>
+          </article>;
+        })}
+        {!knowledgeItems.length && <p className="connection-note">No pending items loaded. Tap “Load pending knowledge”.</p>}
+        {knowledgeMessage && <p className="connection-note" role="status">{knowledgeMessage}</p>}
       </>}
       {vaultMessage && <p className="connection-note" role="status">{vaultMessage}</p>}
       <p className="connections-footnote">Vault requires DATABASE_URL (or POSTGRES_URL), VEER_CLOUD_API_TOKEN (at least 32 characters), VEER_CREDENTIAL_ENCRYPTION_KEY (64 hex characters), and HTTPS. API access may be billed separately. Saved vault keys are not yet wired into chat inference.</p>
