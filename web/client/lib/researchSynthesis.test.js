@@ -163,3 +163,12 @@ test("provider connectivity probe rejects non-matching successful responses from
     }),
   }), { status: 502 });
 });
+
+
+test("provider connectivity probe preserves timeout status when all providers time out", async () => {
+  const { checkResearchProvider } = await import("./researchSynthesis.js");
+  await assert.rejects(checkResearchProvider({
+    env: { GEMINI_API_KEY: "gemini-private", GROQ_API_KEY: "groq-private" },
+    fetchImpl: async () => { const error = new Error("aborted"); error.name = "AbortError"; throw error; },
+  }), { status: 504, message: "All configured research AI providers timed out" });
+});
