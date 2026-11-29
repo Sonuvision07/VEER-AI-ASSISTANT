@@ -1,60 +1,21 @@
 import {useEffect,useState} from "react";
+import {listConnections} from "./connectionRegistry";
 
-type Props = {
-  puterSignedIn: boolean;
-  onConnectPuter: () => void;
-  onDisconnectPuter: () => void;
-};
+type Props = { puterSignedIn:boolean; onConnectPuter:()=>void; onDisconnectPuter:()=>void };
+type Health={ok?:boolean;aiConfigured?:boolean;model?:string;activeProvider?:string|null;configuredProviders?:string[]};
+const docs:Record<string,string>={gemini:"https://aistudio.google.com/app/apikey",openai:"https://platform.openai.com/api-keys",xai:"https://console.x.ai/",groq:"https://console.groq.com/keys",openrouter:"https://openrouter.ai/keys"};
 
-type Health = { ok?: boolean; aiConfigured?: boolean; model?: string; activeProvider?: string | null; configuredProviders?: string[] };
-
-const providers = [
-  { id: "openai", name: "OpenAI / ChatGPT API", detail: "Connect with an OpenAI API key. A ChatGPT subscription alone does not include API credits.", docs: "https://platform.openai.com/api-keys", kind: "api" },
-  { id: "xai", name: "xAI Grok", detail: "Connect with an xAI API key.", docs: "https://console.x.ai/", kind: "api" },
-  { id: "groq", name: "Groq", detail: "Access supported open models through Groq.", docs: "https://console.groq.com/keys", kind: "api" },
-  { id: "openrouter", name: "OpenRouter", detail: "One API key can provide access to multiple supported models.", docs: "https://openrouter.ai/keys", kind: "api" },
-];
-
-export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconnectPuter}:Props) {
-  const [open,setOpen] = useState(false);
-  const [health,setHealth] = useState<Health|null>(null);
-  const [healthError,setHealthError] = useState("");
-  useEffect(() => {
-    let live = true;
-    fetch("/api/health").then(async response => await response.json() as Health)
-      .then(data => { if(live) setHealth(data); })
-      .catch(() => { if(live) setHealthError("Could not check server-side provider status."); });
-    return () => { live = false; };
-  }, []);
-  const geminiReady = health?.configuredProviders?.includes("gemini") === true;
-  const isConfigured = (id:string) => health?.configuredProviders?.includes(id) === true;
-  return <section className="connections-panel">
-    <button className="connections-toggle" onClick={()=>setOpen(v=>!v)} aria-expanded={open}>
-      <span>⧉ VEER CONNECTIONS & PLUGINS</span>
-      <small>{open ? "Hide connections" : "Manage AI providers and apps"}　⌄</small>
-    </button>
-    {open && <div className="connections-content">
-      <p className="connections-intro">Connect AI providers and external apps. Web API keys are stored only in the server environment, never in browser storage.</p>
-      <div className="connection-group-title">AI PROVIDERS</div>
-      <article className="connection-card">
-        <div className="connection-card-main"><b>Puter · Claude models</b><span>Account sign-in through Puter. Model access depends on your Puter account.</span></div>
-        <div className="connection-card-action"><em className={puterSignedIn?"connected":"not-connected"}>{puterSignedIn?"Connected":"Not connected"}</em>{puterSignedIn?<button onClick={onDisconnectPuter}>Disconnect</button>:<button onClick={onConnectPuter}>Connect account</button>}</div>
-      </article>
-      <article className="connection-card">
-        <div className="connection-card-main"><b>Google Gemini</b><span>{health?.model ? "Server model: "+health.model : "Server-side API connection"}</span></div>
-        <div className="connection-card-action"><em className={geminiReady?"connected":"not-connected"}>{healthError?"Status unknown":geminiReady?"Configured":health?.aiConfigured?"Not selected":"Needs setup"}</em><a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noreferrer">Get API key ↗</a></div>
-        <small className="connection-note">Add GEMINI_API_KEY to the server environment. Active web provider: {health?.activeProvider || "none"}. Never paste keys into chat or browser storage.</small>
-      </article>
-      {providers.map(provider=><article className="connection-card" key={provider.id}>
-        <div className="connection-card-main"><b>{provider.name}</b><span>{provider.detail}</span></div>
-        <div className="connection-card-action"><em className={isConfigured(provider.id)?"connected":"not-connected"}>{isConfigured(provider.id)?"Configured on server":"Needs server key"}</em><a href={provider.docs} target="_blank" rel="noreferrer">API setup ↗</a></div>
-        <small className="connection-note">{isConfigured(provider.id)?"Available to the web chat when selected with VEER_DEFAULT_PROVIDER.":"Add the matching server environment key to enable this provider."}</small>
-      </article>)}
-      <div className="connection-group-title">APP CONNECTORS</div>
-      <div className="connection-apps">
-        {["GitHub","Google Drive","Gmail","Google Calendar"].map(name=><div className="connection-app" key={name}><b>{name}</b><span>Web connector · coming next</span></div>)}
-      </div>
-      <p className="connections-footnote">API access may be billed separately by each provider. OAuth/account sign-in and API-key access are different connection methods.</p>
-    </div>}
-  </section>;
+export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconnectPuter}:Props){
+ const[open,setOpen]=useState(false),[health,setHealth]=useState<Health|null>(null),[healthError,setHealthError]=useState("");
+ useEffect(()=>{let live=true;fetch("/api/health").then(async r=>await r.json() as Health).then(d=>{if(live)setHealth(d)}).catch(()=>{if(live)setHealthError("Could not check server provider status.")});return()=>{live=false}},[]);
+ const configured=(id:string)=>health?.configuredProviders?.includes(id)===true;
+ const models=listConnections("model-provider"),tools=listConnections("tool-connector");
+ return <section className="connections-panel">
+ <button className="connections-toggle" onClick={()=>setOpen(v=>!v)} aria-expanded={open}><span>⧉ VEER CONNECTIONS & PLUGINS</span><small>{open?"Hide connections":"Manage AI providers and apps"}　⌄</small></button>
+ {open&&<div className="connections-content"><p className="connections-intro">Model access and app/tool connections are separate. Web API keys stay server-side, not in browser storage.</p>
+ <div className="connection-group-title">AI PROVIDERS (MODEL ACCESS)</div>
+ <article className="connection-card"><div className="connection-card-main"><b>Puter · models available through Puter</b><span>Account connection; model availability depends on Puter. This is separate from direct Anthropic account authentication.</span></div><div className="connection-card-action"><em className={puterSignedIn?"connected":"not-connected"}>{puterSignedIn?"Connected":"Not connected"}</em>{puterSignedIn?<button onClick={onDisconnectPuter}>Disconnect</button>:<button onClick={onConnectPuter}>Connect account</button>}</div></article>
+ {models.map(p=><article className="connection-card" key={p.id}><div className="connection-card-main"><b>{p.name}</b><span>{p.description}</span></div><div className="connection-card-action"><em className={p.auth==="unsupported"?"not-connected":configured(p.id)?"connected":"not-connected"}>{p.auth==="unsupported"?"Unsupported auth":healthError?"Status unknown":configured(p.id)?"Configured on server":"Needs server key"}</em>{docs[p.id]&&<a href={docs[p.id]} target="_blank" rel="noreferrer">API setup ↗</a>}</div><small className="connection-note">{p.id==="gemini"&&health?.model?"Active server model: "+health.model:"API access may be separately billed. Consumer subscriptions do not automatically grant API access."} {p.id==="anthropic"?"Only documented third-party API/auth methods may be enabled.":""}</small></article>)}
+ <div className="connection-group-title">APP / TOOL CONNECTORS</div>{tools.map(p=><article className="connection-card" key={p.id}><div className="connection-card-main"><b>{p.name}</b><span>{p.description}</span></div><div className="connection-card-action"><em className="not-connected">Not connected</em><span>Coming next</span></div></article>)}
+ <p className="connections-footnote">Connection status here reflects configured API providers or existing Puter sign-in. OAuth connectors shown as coming next are not yet implemented.</p></div>}</section>;
 }
