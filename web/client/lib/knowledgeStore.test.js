@@ -133,3 +133,12 @@ test("manual review updates are owner-scoped and only mark verified on explicit 
   assert.deepEqual(calls[1].params, ["owner-beta", id]);
   await assert.rejects(updateKnowledgeReview("owner-alpha", id, "approved", { sql }), /verified or needs_review/);
 });
+
+test("manual review rejects malformed UUIDs before database access", async () => {
+  const sql = async () => { throw new Error("database should not be called"); };
+  const { updateKnowledgeReview } = await import("./knowledgeStore.js");
+  await assert.rejects(
+    updateKnowledgeReview("owner-alpha", "------------------------------------", "verified", { sql }),
+    /Knowledge ID is invalid/,
+  );
+});
