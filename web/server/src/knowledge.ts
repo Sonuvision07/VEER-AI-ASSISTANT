@@ -788,19 +788,6 @@ export async function listKnowledgeRestoreAudits(limit = 20) {
 }
 
 
-export function validateKnowledgeRestoreBatchInput(input: {
-  checksum: string; kind: "items" | "links"; batchIndex: number;
-  inserted?: number; skipped?: number; invalid?: number; linked?: number;
-}) {
-  if (!/^[a-f0-9]{64}$/i.test(input.checksum) || !["items","links"].includes(input.kind)
-    || !Number.isSafeInteger(input.batchIndex) || input.batchIndex < 0 || input.batchIndex > 10000) return false;
-  const counts = [input.inserted ?? 0,input.skipped ?? 0,input.invalid ?? 0,input.linked ?? 0];
-  if (counts.some(value => !Number.isSafeInteger(value) || value < 0)) return false;
-  if (input.kind === "items" && (input.linked ?? 0) !== 0) return false;
-  if (input.kind === "links" && ((input.inserted ?? 0) !== 0 || (input.invalid ?? 0) !== 0)) return false;
-  return true;
-}
-
 export function validateKnowledgeRestoreBatchInput(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("Restore checkpoint input must be an object.");
