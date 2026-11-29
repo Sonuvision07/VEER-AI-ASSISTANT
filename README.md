@@ -43,3 +43,12 @@ Knowledge source comparison and reliability/review-priority signals count distin
 ## Step 22 — Knowledge update candidates
 
 The Knowledge Manager can scan for newer unverified records whose normalized titles match older records but whose content differs. It displays both source links, timestamps, and review statuses. The scan is read-only: it never overwrites, auto-approves, or deletes the previous record. The protected endpoint requires the VEER cloud bearer token and configured database. Matching titles are only a review hint; verify context, dates, and source quality manually.
+
+## Step 21 — Automatic background knowledge refresh
+
+A daily GitHub Actions schedule calls the protected `POST /api/knowledge/refresh-due` endpoint. Configure repository Actions secrets:
+
+- `VEER_API_BASE_URL`: deployed VEER server base URL, without a trailing slash.
+- `VEER_CLOUD_API_TOKEN`: the same bearer token configured on the VEER server.
+
+The job runs daily at 03:00 UTC and can also be started manually from Actions. Each run leases at most five due records, skips rejected records, and avoids overlapping claims. Failed refreshes receive exponential retry delays capped at 24 hours. New snippets remain `unverified`; no record is automatically approved. The schedule requires the endpoint to be deployed and both secrets to be configured.
