@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, validateKnowledgeBackupItem, normalizeKnowledgeContent, knowledgeContentHash, previewKnowledgeBackupItems, isValidKnowledgeDuplicateLink, knowledgeContentSimilarity, findKnowledgeDuplicateCandidates } from "../dist/knowledge.js";
+import { saveKnowledgeItem, searchKnowledge, saveOwnerKnowledgeItem, searchOwnerKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, validateKnowledgeBackupItem, normalizeKnowledgeContent, knowledgeContentHash, previewKnowledgeBackupItems, isValidKnowledgeDuplicateLink, knowledgeContentSimilarity, findKnowledgeDuplicateCandidates } from "../dist/knowledge.js";
 
 test("knowledge saving rejects unsafe source protocols before database access", async () => {
   await assert.rejects(
@@ -19,6 +19,34 @@ test("knowledge saving requires a meaningful title and source content", async ()
 
 test("knowledge search rejects empty queries before database access", async () => {
   await assert.rejects(() => searchKnowledge(" "), /at least 2 characters/);
+});
+
+test("owner-scoped Knowledge functions require a server-derived owner ID", async () => {
+  await assert.rejects(
+    () => searchOwnerKnowledge("", "electricity basics"),
+    /server-derived owner ID/
+  );
+  await assert.rejects(
+    () => searchOwnerKnowledge("owner-1", " "),
+    /at least 2 characters/
+  );
+  await assert.rejects(
+    () => saveOwnerKnowledgeItem(" ", {
+      title: "A valid title", content: "This is sufficiently long source content for validation.",
+      sourceUrl: "https://example.com/source", sourceName: "Example"
+    }),
+    /server-derived owner ID/
+  );
+});
+
+test("owner-scoped Knowledge writes validate source protocol before database access", async () => {
+  await assert.rejects(
+    () => saveOwnerKnowledgeItem("owner-1", {
+      title: "A valid title", content: "This is sufficiently long source content for validation.",
+      sourceUrl: "javascript:alert(1)", sourceName: "Example"
+    }),
+    /Invalid URL|Only HTTP/
+  );
 });
 
 test("knowledge write authorization requires the configured bearer token", () => {
