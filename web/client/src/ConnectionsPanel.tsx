@@ -185,7 +185,9 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
         if (!Array.isArray(page.items) || !page.items.length) throw new Error("Backup stopped early; no file was created.");
         items.push(...page.items);
       }
-      const backup = { format:"veer-knowledge-backup", version:1, exportedAt:new Date().toISOString(), total:items.length, items };
+      const checksumBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(items)));
+      const checksum = Array.from(new Uint8Array(checksumBytes)).map(byte=>byte.toString(16).padStart(2,"0")).join("");
+      const backup = { format:"veer-knowledge-backup", version:1, exportedAt:new Date().toISOString(), total:items.length, checksum:{algorithm:"SHA-256", value:checksum}, items };
       const blob = new Blob([JSON.stringify(backup,null,2)], {type:"application/json"});
       const objectUrl = URL.createObjectURL(blob);
       const link = document.createElement("a"); link.href=objectUrl; link.download="veer-knowledge-backup-"+new Date().toISOString().slice(0,10)+".json";
@@ -202,6 +204,12 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
       const backup = JSON.parse(await file.text());
       if (backup?.format !== "veer-knowledge-backup" || backup?.version !== 1 || !Array.isArray(backup.items)) throw new Error("This is not a supported VEER knowledge backup.");
       if (backup.items.length > 10000) throw new Error("This file contains over 10,000 records. Split it into smaller backups before restoring.");
+      if (backup.checksum && (backup.checksum.algorithm !== "SHA-256" || typeof backup.checksum.value !== "string")) throw new Error("Unsupported backup checksum format.");
+      if (backup.checksum) {
+        const checksumBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(backup.items)));
+        const actual = Array.from(new Uint8Array(checksumBytes)).map(byte=>byte.toString(16).padStart(2,"0")).join("");
+        if (actual !== backup.checksum.value) throw new Error("Backup checksum mismatch. File may be corrupted or altered; restore cancelled.");
+      }
       let valid=0, invalid=0;
       const statuses={unverified:0,verified:0,rejected:0};
       for (let offset=0; offset<backup.items.length; offset+=500) {
