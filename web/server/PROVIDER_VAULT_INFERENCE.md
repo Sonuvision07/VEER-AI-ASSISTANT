@@ -197,3 +197,11 @@ No conversation is stored when learning is omitted/false, the answer is too shor
 - Audit history is append-only through the review API path, but database administrators can still alter it. Apply migration 014 before using the history endpoint.
 - No edit endpoint was introduced in this step; snapshots will capture future edits made through authorized update paths and direct database updates.
 - Build, unit tests and deployment remain unverified.
+
+### Phase 11 — Step 29: versioned knowledge editing
+
+- Added authenticated editing through `PATCH /api/knowledge`. Title and content are validated and edits require the `updated_at` value originally loaded by the reviewer; stale edits return HTTP 409 instead of overwriting newer changes.
+- Editing a verified item requires explicit confirmation. The existing PostgreSQL audit trigger (migration 014) records the previous and new snapshots automatically before the API reports success.
+- Added inline edit controls to Knowledge Review Center with Save version and Cancel. The UI confirms edits to verified items and refreshes the displayed item from the API response.
+- Apply migration 014 for version history. The audit endpoint can display prior title/status snapshots; complete old/new content remains stored in the audit table.
+- Build, tests, CI and deployment remain unverified.
