@@ -2,7 +2,7 @@ import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
 import { configuredProvidersWithVault, providerVaultHealth, selectedProvider, providerFallbackOrder, streamCompatibleProvider, streamGeminiProvider } from "./providers.js";
-import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, listKnowledgeForReview, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, getKnowledgeQualityReport, getKnowledgeSourceComparison, getKnowledgeContradictions, getKnowledgeUpdateCandidates, refreshKnowledgeItem, claimDueKnowledgeItems, recordKnowledgeRefreshFailure, getKnowledgeBackupPage, restoreKnowledgeBackupItems, getKnowledgeDuplicateCandidates, markKnowledgeDuplicate, listKnowledgeDuplicateLinks, previewKnowledgeBackupItems, verifyKnowledgeBackupChecksum } from "./knowledge.js";
+import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, listKnowledgeForReview, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, getKnowledgeQualityReport, getKnowledgeSourceComparison, getKnowledgeContradictions, getKnowledgeUpdateCandidates, refreshKnowledgeItem, claimDueKnowledgeItems, recordKnowledgeRefreshFailure, getKnowledgeBackupPage, restoreKnowledgeBackupItems, getKnowledgeDuplicateCandidates, markKnowledgeDuplicate, listKnowledgeDuplicateLinks, previewKnowledgeBackupItems, restoreKnowledgeDuplicateLinks, verifyKnowledgeBackupChecksum } from "./knowledge.js";
 
 const port = Number(process.env.PORT || 8787);
 const origin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
