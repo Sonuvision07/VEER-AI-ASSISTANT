@@ -157,3 +157,8 @@ Fixed the hostname normalizer so the `www.` prefix is removed using a literal-do
 ## Step 33 — Duplicate relationship restore preview
 
 The Knowledge Manager restore preview now counts duplicate relationships in the selected backup before import: structurally valid links, malformed or self-links, and links whose canonical target is absent from the backup file. These are file-level checks only. During restore the server still checks database state and may skip links whose records already exist, are already linked, or whose target is not a canonical record. No relationship is changed during preview.
+
+
+## Step 34 — Resumable backup restore batches
+
+The Knowledge Manager now shows progress while restoring 500-record batches and duplicate-link batches. If a request fails after earlier batches were committed, the selected backup and preview remain available and the UI explains how to retry. Restore is idempotent at the record level: stable content-derived IDs and conflict-safe inserts cause records from already-completed batches to be skipped on retry rather than duplicated or overwritten. Duplicate-link updates only fill an empty relationship, so retrying completed link batches does not replace existing links. This is a safe retry workflow, not a transactional all-or-nothing restore; audit counts describe the successful retry attempt and may count previously inserted rows as skipped.
