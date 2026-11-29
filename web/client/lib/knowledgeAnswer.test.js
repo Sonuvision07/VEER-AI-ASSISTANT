@@ -11,13 +11,13 @@ test("combines retrieved saved knowledge and web sources into a cited answer", a
       sources: [{ title: "Guide", url: "https://example.com/guide", snippet: "Saved source excerpt" }],
     }],
     searchWeb: async () => ({ provider: "test-search", results: [{ title: "Web", url: "https://example.com/web", snippet: "Web excerpt" }] }),
-    fetchResearchSource: async url => ({ title: "Fetched", url, content: "Fetched excerpt" }),
     synthesizeResearch: async body => {
       input = body;
       return { answer: "Combined answer [S1] [S2].", citations: body.sources.slice(0, 2), provider: "test-ai", fallback_used: false };
     },
   });
   assert.equal(input.sources.length, 2);
+  assert.equal(input.sources[1].snippet, "Web excerpt");
   assert.match(input.sources[0].title, /VEER saved/);
   assert.equal(result.saved_knowledge_used, true);
   assert.equal(result.web_search_used, true);
@@ -37,4 +37,22 @@ test("can answer from saved notes if live search fails", async () => {
 
 test("rejects invalid question before calling dependencies", async () => {
   await assert.rejects(answerWithKnowledge("owner-1", " ", {}), /1 to 500/);
+});
+
+test("does not fetch arbitrary web result URLs in the answer path", async () => {
+  let fetchAttempted = false;
+  let received;
+  await answerWithKnowledge("owner-1", "Question", {
+    retrieveKnowledge: async () => [],
+    searchWeb: async () => ({ provider: "test-search", results: [
+      { title: "Result", url: "http://127.0.0.1/admin", snippet: "Search snippet" },
+    ] }),
+    fetchResearchSource: async () => { fetchAttempted = true; throw new Error("must not fetch"); },
+    synthesizeResearch: async ({ sources }) => {
+      received = sources;
+      return { answer: "Evidence [S1]", citations: [sources[0]], provider: "mock", fallback_used: false };
+    },
+  });
+  assert.equal(fetchAttempted, false);
+  assert.equal(received[0].snippet, "Search snippet");
 });
