@@ -64,6 +64,28 @@ test("verifies an owner-scoped saved claim and records an audit entry", async ()
   assert.ok(calls.some(call => /INSERT INTO veer_knowledge_verifications/.test(call.statement)));
 });
 
+test("filters loopback, private-network, and localhost evidence URLs", async () => {
+  const { sql, calls } = verificationSql();
+  const result = await verifyKnowledgeClaim({
+    owner: "owner-1",
+    knowledgeId: record.knowledge_id,
+    search: async () => ({ results: [
+      { title: "Public", url: "https://example.com/guide", snippet: "Public evidence." },
+      { title: "Loopback", url: "http://127.0.0.1/private", snippet: "Internal." },
+      { title: "Private", url: "http://192.168.1.10/admin", snippet: "Internal." },
+      { title: "Localhost", url: "http://localhost/private", snippet: "Internal." },
+      { title: "IPv6 loopback", url: "http://[::1]/private", snippet: "Internal." },
+    ] }),
+    evaluateEvidence: async ({ evidence }) => {
+      assert.deepEqual(evidence.map(item => item.title), ["Public"]);
+      return { verdict: "supported", confidence: 0.8, rationale: "Public source only." };
+    },
+    sql,
+  });
+  assert.equal(result.evidence.length, 1);
+  assert.equal(calls.some(call => /INSERT INTO veer_knowledge_verifications/.test(call.statement)), true);
+});
+
 test("does not save a verdict when search returns no usable evidence", async () => {
   const { sql, calls } = verificationSql();
   await assert.rejects(verifyKnowledgeClaim({
