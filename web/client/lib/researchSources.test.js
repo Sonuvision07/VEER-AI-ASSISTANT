@@ -121,3 +121,18 @@ test("source fetch accepts supported media types with charset and rejects lookal
     }),
   }), { status: 415 });
 });
+
+
+test("source fetch accepts plain text and XHTML media types", async () => {
+  for (const contentType of ["text/plain; charset=utf-8", "application/xhtml+xml"]) {
+    const result = await fetchResearchSource("https://example.com", {
+      lookupImpl: async () => [{ address: "93.184.216.34", family: 4 }],
+      fetchImpl: async () => ({
+        ok: true,
+        headers: { get: () => contentType },
+        text: async () => "<title>Supported</title><p>Content</p>",
+      }),
+    });
+    assert.equal(result.title, "Supported");
+  }
+});
