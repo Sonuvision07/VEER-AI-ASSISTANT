@@ -2,6 +2,47 @@ import { randomUUID } from "node:crypto";
 import { getDatabase } from "./cloudTaskStore.js";
 import { ensureKnowledgeSchema } from "./knowledgeStore.js";
 import { verifyKnowledgeClaim } from "./knowledgeVerification.js";
+import { searchWeb } from "./researchSearch.js";
+import { synthesizeResearch } from "./researchSynthesis.js";
+
+/**
+ * Evaluates an existing saved claim against newly searched evidence.
+ * Synthesis must cite at least one supplied source; malformed model output fails closed.
+ */
+export async function evaluateSavedKnowledgeEvidence({ claim, evidence }, {
+  synthesize = synthesizeResearch,
+} = {}) {
+  const result = await synthesize({
+    query: "Evaluate this saved claim. Topic: " + claim.topic + "\\nSaved claim: " + claim.summary +
+      "\\nReturn ONLY JSON with keys verdict (supported/refuted/mixed/inconclusive), confidence (0..1), rationale (string). " +
+      "Use only the evidence and be conservative. Cite supporting evidence using [S1], [S2] markers.",
+    sources: evidence,
+  });
+  if (!Array.isArray(result?.citations) || result.citations.length === 0) {
+    throw new KnowledgeLearningSchedulerError("Evidence evaluator returned no source citations", 502);
+  }
+  const text = String(result.answer || "");
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start < 0 || end <= start) {
+    throw new KnowledgeLearningSchedulerError("Evidence evaluator returned malformed JSON", 502);
+  }
+  let parsed;
+  try { parsed = JSON.parse(text.slice(start, end + 1)); }
+  catch { throw new KnowledgeLearningSchedulerError("Evidence evaluator returned malformed JSON", 502); }
+  if (!["supported", "refuted", "mixed", "inconclusive"].includes(parsed.verdict) ||
+      typeof parsed.confidence !== "number" || !Number.isFinite(parsed.confidence) ||
+      parsed.confidence < 0 || parsed.confidence > 1 ||
+      typeof parsed.rationale !== "string" || !parsed.rationale.trim()) {
+    throw new KnowledgeLearningSchedulerError("Evidence evaluator returned an invalid verdict", 502);
+  }
+  return {
+    verdict: parsed.verdict,
+    confidence: parsed.confidence,
+    rationale: parsed.rationale.trim().slice(0, 2000),
+  };
+}
+
 
 const MAX_BATCH = 50;
 const DEFAULT_BATCH = 10;
