@@ -78,6 +78,8 @@ async function ensureKnowledgeTable() {
     links_restored INTEGER NOT NULL DEFAULT 0, links_skipped INTEGER NOT NULL DEFAULT 0,
     links_invalid INTEGER NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`;
+  await sql`ALTER TABLE veer_knowledge_restore_audits ADD COLUMN IF NOT EXISTS item_batch_count INTEGER`;
+  await sql`ALTER TABLE veer_knowledge_restore_audits ADD COLUMN IF NOT EXISTS link_batch_count INTEGER`;
   return sql;
 }
 
@@ -795,19 +797,39 @@ export async function recordKnowledgeRestoreAudit(input: {
   const sql = await ensureKnowledgeTable();
   const id = randomUUID();
   const rows = await sql`INSERT INTO veer_knowledge_restore_audits
-    (id,checksum,item_count,inserted,skipped,invalid,links_restored,links_skipped,links_invalid)
+    (id,checksum,item_count,inserted,skipped,invalid,links_restored,links_skipped,links_invalid,item_batch_count,link_batch_count)
     VALUES (${id},${input.checksum.toLowerCase()},${input.itemCount},${input.inserted},${input.skipped},${input.invalid},
-      ${input.linksRestored ?? 0},${input.linksSkipped ?? 0},${input.linksInvalid ?? 0})
-    RETURNING id,checksum,item_count,inserted,skipped,invalid,links_restored,links_skipped,links_invalid,created_at`;
+      ${input.linksRestored ?? 0},${input.linksSkipped ?? 0},${input.linksInvalid ?? 0},${input.itemBatchCount},${input.linkBatchCount})
+    RETURNING id,checksum,item_count,inserted,skipped,invalid,links_restored,links_skipped,links_invalid,item_batch_count,link_batch_count,created_at`;
   return rows[0];
+}
+
+export function verifyKnowledgeRestoreAuditRecord(audit: Record<string, any>, checkpoints: unknown[]) {
+  if (!Number.isSafeInteger(audit.item_batch_count) || !Number.isSafeInteger(audit.link_batch_count)) {
+    return { status: "legacy_unverified" as const, reason: "This older audit does not contain expected batch counts." };
+  }
+  const valid = validateKnowledgeRestoreAuditCheckpoints({
+    itemBatchCount: audit.item_batch_count, linkBatchCount: audit.link_batch_count,
+    inserted: audit.inserted, skipped: audit.skipped, invalid: audit.invalid,
+    linksRestored: audit.links_restored, linksSkipped: audit.links_skipped
+  }, checkpoints);
+  return valid
+    ? { status: "verified" as const, reason: "Saved audit totals match all content-verified restore checkpoints." }
+    : { status: "mismatch" as const, reason: "Saved audit totals do not match the stored restore checkpoints." };
 }
 
 export async function listKnowledgeRestoreAudits(limit = 20) {
   const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
   const sql = await ensureKnowledgeTable();
-  const audits = await sql`SELECT id,checksum,item_count,inserted,skipped,invalid,links_restored,links_skipped,links_invalid,created_at
+  const audits = await sql`SELECT id,checksum,item_count,inserted,skipped,invalid,links_restored,links_skipped,links_invalid,
+      item_batch_count,link_batch_count,created_at
     FROM veer_knowledge_restore_audits ORDER BY created_at DESC,id DESC LIMIT ${safeLimit}`;
-  return audits;
+  const verified = [];
+  for (const audit of audits) {
+    const checkpoints = await listKnowledgeRestoreBatches(String(audit.checksum));
+    verified.push({ ...audit, verification: verifyKnowledgeRestoreAuditRecord(audit, checkpoints) });
+  }
+  return verified;
 }
 
 
