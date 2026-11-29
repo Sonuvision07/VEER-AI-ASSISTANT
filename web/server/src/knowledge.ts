@@ -765,11 +765,35 @@ export function validateKnowledgeRestoreAuditInput(input: {
     && input.inserted + input.skipped + input.invalid === input.itemCount;
 }
 
+export function validateKnowledgeRestoreAuditCheckpoints(input: {
+  itemBatchCount: number; linkBatchCount: number; inserted: number; skipped: number; invalid: number;
+  linksRestored?: number; linksSkipped?: number;
+}, checkpoints: unknown[]) {
+  if (!Number.isSafeInteger(input.itemBatchCount) || input.itemBatchCount < 0 || input.itemBatchCount > 10000
+    || !Number.isSafeInteger(input.linkBatchCount) || input.linkBatchCount < 0 || input.linkBatchCount > 10000) return false;
+  let progress;
+  try { progress = summarizeKnowledgeRestoreProgress(checkpoints, input.itemBatchCount, input.linkBatchCount); }
+  catch { return false; }
+  const itemSkipped = input.skipped - (input.linksSkipped ?? 0);
+  return itemSkipped >= 0
+    && progress.completedItemBatches === input.itemBatchCount
+    && progress.completedLinkBatches === input.linkBatchCount
+    && progress.totals.inserted === input.inserted
+    && progress.totals.skipped === itemSkipped + (input.linksSkipped ?? 0)
+    && progress.totals.invalid === input.invalid
+    && progress.totals.linked === (input.linksRestored ?? 0);
+}
+
 export async function recordKnowledgeRestoreAudit(input: {
   checksum: string; itemCount: number; inserted: number; skipped: number; invalid: number;
   linksRestored?: number; linksSkipped?: number; linksInvalid?: number;
+  itemBatchCount: number; linkBatchCount: number;
 }) {
   if (!validateKnowledgeRestoreAuditInput(input)) throw new Error("Restore audit checksum or counts are invalid; item totals must match.");
+  const checkpoints = await listKnowledgeRestoreBatches(input.checksum);
+  if (!validateKnowledgeRestoreAuditCheckpoints(input, checkpoints)) {
+    throw new Error("Restore audit does not match all completed, content-verified batch checkpoints.");
+  }
   const sql = await ensureKnowledgeTable();
   const id = randomUUID();
   const rows = await sql`INSERT INTO veer_knowledge_restore_audits
