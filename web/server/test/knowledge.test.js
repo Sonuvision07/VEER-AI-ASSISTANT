@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, validateKnowledgeBackupItem, normalizeKnowledgeContent, knowledgeContentHash, previewKnowledgeBackupItems, isValidKnowledgeDuplicateLink } from "../dist/knowledge.js";
+import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, validateKnowledgeBackupItem, normalizeKnowledgeContent, knowledgeContentHash, previewKnowledgeBackupItems, verifyKnowledgeBackupChecksum, isValidKnowledgeDuplicateLink } from "../dist/knowledge.js";
 
 test("knowledge saving rejects unsafe source protocols before database access", async () => {
   await assert.rejects(
@@ -305,4 +305,27 @@ test("duplicate relationship validation requires distinct valid record IDs", () 
   assert.equal(isValidKnowledgeDuplicateLink(a,a),false);
   assert.equal(isValidKnowledgeDuplicateLink("bad",b),false);
   assert.equal(isValidKnowledgeDuplicateLink(a,""),false);
+});
+
+
+test("server backup verifier accepts a matching SHA-256 checksum and rejects tampering", () => {
+  const items = [{ title:"A useful source", content:"This is a sufficiently long source record for safe backup and restoration.", source_url:"https://example.com/article", source_name:"Example", verification_status:"verified", created_at:"2026-11-01T10:00:00.000Z" }];
+  const checksum = createHash("sha256").update(JSON.stringify(items)).digest("hex");
+  const result = verifyKnowledgeBackupChecksum(items, {algorithm:"SHA-256",value:checksum.toUpperCase()});
+  assert.equal(result.verified, true);
+  assert.equal(result.itemCount, 1);
+  assert.equal(result.valid, 1);
+  assert.equal(result.invalid, 0);
+  assert.throws(() => verifyKnowledgeBackupChecksum(items, {algorithm:"SHA-256",value:"0".repeat(64)}), /checksum mismatch/i);
+  assert.throws(() => verifyKnowledgeBackupChecksum(items, {algorithm:"SHA-1",value:checksum}), /Unsupported backup checksum format/);
+  assert.throws(() => verifyKnowledgeBackupChecksum(items, null), /checksum metadata is required/);
+});
+
+test("server backup verifier reports invalid records without treating checksum as validation", () => {
+  const items = [{title:"invalid"}];
+  const checksum = createHash("sha256").update(JSON.stringify(items)).digest("hex");
+  const result = verifyKnowledgeBackupChecksum(items, {algorithm:"SHA-256",value:checksum});
+  assert.equal(result.verified, true);
+  assert.equal(result.valid, 0);
+  assert.equal(result.invalid, 1);
 });
