@@ -586,7 +586,7 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
           <b>Restore audit · {new Date(audit.created_at).toLocaleString()}</b>
           <p>{audit.inserted} inserted · {audit.skipped} duplicate skips · {audit.invalid} invalid · {audit.item_count} total</p>
           <p>Duplicate links: {audit.links_restored} restored · {audit.links_skipped} skipped · {audit.links_invalid} invalid</p>
-          <p>Checkpoint verification: <strong>{audit.verification?.status === "verified" ? "Verified" : audit.verification?.status === "mismatch" ? "Mismatch" : "Legacy · unverified"}</strong> — {audit.verification?.reason || "Verification details unavailable."}</p>
+          <p>Checkpoint verification: <strong>{audit.verification?.status === "verified" ? "Verified" : audit.verification?.status === "tampered" ? "TAMPERED" : audit.verification?.status === "mismatch" ? "Checkpoint mismatch" : "Legacy · unverified"}</strong> — {audit.verification?.reason || "Verification details unavailable."}</p>
           <small>Audit ID: {audit.id} · SHA-256: {audit.checksum}</small>
         </article>)}
         {restorePreview && <article className="knowledge-item">
