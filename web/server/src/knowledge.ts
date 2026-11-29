@@ -86,3 +86,24 @@ export function authorizeKnowledgeRequest(authorization: string | undefined): bo
   if (expected.length < 32 || supplied.length !== expected.length) return false;
   return timingSafeEqual(Buffer.from(supplied), Buffer.from(expected));
 }
+
+/** Build a private, explicitly opted-in conversation memory candidate. Never mark model output verified. */
+export function buildConversationKnowledgeCandidate(
+  learn: boolean,
+  prompt: string,
+  answer: string,
+  conversationId?: string
+): KnowledgeInput | null {
+  if (learn !== true) return null;
+  const question = prompt.trim().slice(0, 4000);
+  const response = answer.trim().slice(0, 8000);
+  if (question.length < 2 || response.length < 12) return null;
+  return {
+    title: question.slice(0, 240),
+    content: "Question: " + question + "\nAnswer: " + response,
+    sourceType: "conversation",
+    sourceRef: conversationId?.trim().slice(0, 500) || undefined,
+    tags: ["conversation", "needs-review"],
+    status: "unverified"
+  };
+}
