@@ -30,7 +30,7 @@ internal class VeerGeminiHttpTransport(
             try {
                 return generateOnce(endpoint, apiKey, body, turn)
             } catch (failure: AgentProviderException) {
-                if (!failure.retryable || attempt >= maxRetries || false) {
+                if (!failure.retryable || attempt >= maxRetries ) {
                     throw failure
                 }
                 waitBeforeRetry(attempt++, turn)
