@@ -118,3 +118,21 @@ test("health route accepts the configured bearer token and returns safe readines
     else process.env.POSTGRES_URL = previousPostgres;
   }
 });
+
+test("health route rejects an incorrect bearer token", async () => {
+  const previousToken = process.env.VEER_CLOUD_API_TOKEN;
+  process.env.VEER_CLOUD_API_TOKEN = "c".repeat(40);
+  const res = createResponse();
+  try {
+    await (await import("./health.js")).default({
+      method: "GET",
+      headers: { authorization: "Bearer " + "w".repeat(40) },
+    }, res);
+    assert.equal(res.statusCode, 401);
+    assert.match(JSON.parse(res.body).error, /invalid cloud bearer credential/i);
+    assert.equal(res.headers["Cache-Control"], "no-store");
+  } finally {
+    if (previousToken === undefined) delete process.env.VEER_CLOUD_API_TOKEN;
+    else process.env.VEER_CLOUD_API_TOKEN = previousToken;
+  }
+});
