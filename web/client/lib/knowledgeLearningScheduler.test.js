@@ -131,3 +131,29 @@ test("rejects malformed or out-of-range AI verdict JSON", async () => {
     }),
   }), /invalid verdict/);
 });
+
+
+test("releases the owner lease when due-record selection fails", async () => {
+  const calls = [];
+  const sql = async (strings, ...values) => {
+    const statement = strings.join(" ").replace(/\\s+/g, " ").trim();
+    calls.push({ statement, values });
+    if (/INSERT INTO veer_knowledge_review_leases/.test(statement)) {
+      return [{ lease_token: values[1] }];
+    }
+    if (/SELECT knowledge_id, topic, review_after/.test(statement)) {
+      throw new Error("temporary database failure");
+    }
+    return [];
+  };
+  await assert.rejects(runKnowledgeLearningCycle({
+    owner,
+    sql,
+    now,
+    evaluateEvidence: async () => ({ verdict: "supported" }),
+  }), /temporary database failure/);
+  const release = calls.find(call => /DELETE FROM veer_knowledge_review_leases/.test(call.statement));
+  assert.ok(release, "lease cleanup query should run after selection failure");
+  assert.equal(release.values[0], owner);
+  assert.ok(release.values[1], "lease cleanup must be scoped to the acquired token");
+});
