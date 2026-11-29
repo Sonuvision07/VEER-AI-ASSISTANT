@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createCipheriv, randomBytes } from "node:crypto";
-import { configuredProviders, configuredProvidersWithVault, selectedProvider, decryptProviderCredential } from "../dist/providers.js";
+import { configuredProviders, configuredProvidersWithVault, selectedProvider, decryptProviderCredential, isRetryableProviderError, providerFallbackOrder } from "../dist/providers.js";
 
 const envNames = ["GEMINI_API_KEY","GROQ_API_KEY","OPENROUTER_API_KEY","OPENAI_API_KEY","XAI_API_KEY","VEER_DEFAULT_PROVIDER","DATABASE_URL","POSTGRES_URL","VEER_CREDENTIAL_ENCRYPTION_KEY"];
 function cleanEnv(run) {
@@ -47,4 +47,25 @@ test("AES-256-GCM credential rejects malformed metadata", () => {
   assert.throws(()=>decryptProviderCredential("aa","00","00".repeat(16),"a".repeat(64)),/IV/);
   assert.throws(()=>decryptProviderCredential("aa","00".repeat(12),"00","a".repeat(64)),/authentication tag/);
   assert.throws(()=>decryptProviderCredential("aa","00".repeat(12),"00".repeat(16),"short"),/encryption key/);
+});
+
+test("fallback retries only transient upstream failures", () => {
+  assert.equal(isRetryableProviderError(new Error("Provider request failed (429): busy")), true);
+  assert.equal(isRetryableProviderError(new Error("Provider request failed (503): unavailable")), true);
+  assert.equal(isRetryableProviderError(new Error("Provider request failed (408): timeout")), true);
+  assert.equal(isRetryableProviderError(new Error("Provider request failed (401): invalid key")), false);
+  assert.equal(isRetryableProviderError(new Error("Provider request failed (403): policy")), false);
+  assert.equal(isRetryableProviderError(new Error("Provider request failed (400): bad request")), false);
+  const abort = new Error("cancelled"); abort.name = "AbortError";
+  assert.equal(isRetryableProviderError(abort), false);
+});
+test("fallback order respects explicit selection and excludes incompatible Gemini fallback", () => {
+  const list = [
+    {id:"gemini",key:"g",model:"m"},
+    {id:"groq",key:"g",baseUrl:"https://groq.invalid",model:"m"},
+    {id:"openai",key:"o",baseUrl:"https://openai.invalid",model:"m"}
+  ];
+  assert.deepEqual(providerFallbackOrder(list,"groq",true).map(p=>p.id),["groq","openai"]);
+  assert.deepEqual(providerFallbackOrder(list,"groq",false).map(p=>p.id),["groq"]);
+  assert.deepEqual(providerFallbackOrder(list,undefined,true).map(p=>p.id),["gemini","groq","openai"]);
 });
