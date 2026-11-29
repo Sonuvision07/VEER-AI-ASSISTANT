@@ -228,6 +228,17 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
         const actual = Array.from(new Uint8Array(checksumBytes)).map(byte=>byte.toString(16).padStart(2,"0")).join("");
         if (!matchesKnowledgeBackupChecksum(actual, backup.checksum)) throw new Error("Backup checksum mismatch. File may be corrupted or altered; restore cancelled.");
       }
+      if (!backup.checksum) throw new Error("This legacy backup has no checksum. Create a fresh backup before restoring so its integrity can be verified.");
+      const integrityResponse = await fetch("/api/knowledge/backup/verify", {
+        method:"POST",
+        headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"},
+        body:JSON.stringify({format:backup.format,version:backup.version,items:backup.items,checksum:backup.checksum}),
+        cache:"no-store"
+      });
+      const integrity = await integrityResponse.json().catch(()=>({}));
+      if (!integrityResponse.ok || integrity.verified !== true) {
+        throw new Error(typeof integrity.error === "string" ? integrity.error : "Server-side backup integrity verification failed.");
+      }
       let valid=0, invalid=0;
       const statuses={unverified:0,verified:0,rejected:0};
       for (let offset=0; offset<backup.items.length; offset+=500) {
