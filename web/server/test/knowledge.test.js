@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeKnowledgeContent, knowledgeFingerprint, clampKnowledgeSearchLimit, escapeKnowledgeLikePattern, authorizeKnowledgeRequest, buildConversationKnowledgeCandidate, buildVerifiedKnowledgeContext, createKnowledgeCitationStreamFilter } from "../dist/knowledge.js";
+import { normalizeKnowledgeContent, findKnowledgeReviewCandidates, knowledgeFingerprint, clampKnowledgeSearchLimit, escapeKnowledgeLikePattern, authorizeKnowledgeRequest, buildConversationKnowledgeCandidate, buildVerifiedKnowledgeContext, createKnowledgeCitationStreamFilter } from "../dist/knowledge.js";
 
 test("knowledge normalization makes whitespace and Unicode-equivalent content deduplicate", () => {
   assert.equal(normalizeKnowledgeContent("  Hello   WORLD "), "hello world");
@@ -73,4 +73,24 @@ test("knowledge citation stream filter preserves allowed split tokens only", () 
   assert.equal(filter.push("RCE:22]] and [[VEER_SOURCE:99"), " [[VEER_SOURCE:22]] and ");
   assert.equal(filter.push("]] done"), " done");
   assert.equal(filter.flush(), "");
+});
+
+test("same-title divergent verified knowledge is flagged for human review only", () => {
+  const candidates = findKnowledgeReviewCandidates(
+    { title: "Transformer safety", content: "Always isolate the supply before maintenance." },
+    [
+      { id: 31, title: "Transformer safety", content: "Never work on energized equipment without isolation.", status: "verified" },
+      { id: 32, title: "Transformer safety", content: "Always isolate the supply before maintenance.", status: "verified" },
+      { id: 33, title: "Transformer safety", content: "Unreviewed conflicting note.", status: "unverified" },
+      { id: 34, title: "Different title", content: "Different information.", status: "verified" }
+    ]
+  );
+  assert.deepEqual(candidates, [{ id: "31", title: "Transformer safety" }]);
+});
+
+test("knowledge review candidate detection safely ignores invalid records", () => {
+  assert.deepEqual(findKnowledgeReviewCandidates(
+    { title: "Relay", content: "A new sufficiently long description." },
+    [{ id: "bad", title: "Relay", content: "An older sufficiently long description.", status: "verified" }]
+  ), []);
 });
