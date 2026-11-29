@@ -9,6 +9,8 @@ type Health = { ok?: boolean; aiConfigured?: boolean; model?: string; activeProv
 type ProviderId = "gemini" | "groq" | "openrouter" | "openai" | "xai";
 type Credential = { provider: ProviderId; updatedAt: string };
 type KnowledgeItem = { id:string; title:string; content:string; source_url:string; source_name:string; verification_status:string; created_at:string };
+type QualityConflict = { first_id:string; first_title:string; first_content:string; first_source_url:string; first_source_name:string; first_status:string; second_id:string; second_title:string; second_content:string; second_source_url:string; second_source_name:string; second_status:string };
+type QualityReport = { possibleConflicts:QualityConflict[]; staleItems:KnowledgeItem[]; policy:string };
 const providers: {id:ProviderId;name:string;detail:string;docs:string}[] = [
   { id:"gemini", name:"Google Gemini", detail:"Google AI models and multimodal APIs.", docs:"https://aistudio.google.com/app/apikey" },
   { id:"groq", name:"Groq", detail:"Fast inference for supported open models.", docs:"https://console.groq.com/keys" },
@@ -33,6 +35,7 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
   const [knowledgeMessage,setKnowledgeMessage] = useState("");
   const [knowledgeFilter,setKnowledgeFilter] = useState<"all"|"unverified"|"verified"|"rejected">("unverified");
   const [knowledgeQuery,setKnowledgeQuery] = useState("");
+  const [qualityReport,setQualityReport] = useState<QualityReport|null>(null);
 
   useEffect(() => {
     let live = true;
@@ -77,6 +80,20 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
       setKnowledgeItems(Array.isArray(data.items) ? data.items : []);
       setKnowledgeMessage("Pending knowledge loaded.");
     } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not load pending knowledge."); }
+    finally { setKnowledgeBusy(false); }
+  }
+  async function refreshQuality() {
+    setKnowledgeBusy(true); setKnowledgeMessage("");
+    try {
+      if (!adminToken.trim()) throw new Error("Enter the VEER cloud access token first.");
+      const response = await fetch("/api/knowledge/quality", {
+        headers: { "Authorization": "Bearer " + adminToken.trim() }, cache:"no-store"
+      });
+      const data = await response.json().catch(()=>({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "Quality report failed ("+response.status+").");
+      setQualityReport(data as QualityReport);
+      setKnowledgeMessage("Knowledge quality report refreshed.");
+    } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not load quality report."); }
     finally { setKnowledgeBusy(false); }
   }
   async function reviewKnowledge(knowledgeId:string, verificationStatus:"verified"|"rejected") {
@@ -172,6 +189,22 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
       {adminToken.trim() && <>
         <div className="connection-group-title">KNOWLEDGE MANAGER</div>
         <p className="connection-note">Review source-backed notes before VEER treats them as human-reviewed. Approval is not a guarantee that a claim is true.</p>
+        <div className="knowledge-toolbar">
+          <button disabled={knowledgeBusy} onClick={()=>void refreshQuality()}>{knowledgeBusy?"Checking…":"Check knowledge quality"}</button>
+          {qualityReport && <span>{qualityReport.possibleConflicts.length} possible conflicts · {qualityReport.staleItems.length} old records</span>}
+        </div>
+        {qualityReport && <div className="knowledge-quality-report" role="status">
+          <p>{qualityReport.policy}</p>
+          <b>Possible same-title conflicts</b>
+          {qualityReport.possibleConflicts.length ? qualityReport.possibleConflicts.map((item,i)=><article className="knowledge-item" key={item.first_id+item.second_id}>
+            <b>{item.first_title}</b>
+            <p>{item.first_source_name}: {item.first_content.slice(0,220)}</p>
+            <p>{item.second_source_name}: {item.second_content.slice(0,220)}</p>
+            <small>Different source records · compare original sources before deciding</small>
+          </article>) : <p>No matching-title differences found in the report.</p>}
+          <b>Records older than 180 days</b>
+          {qualityReport.staleItems.length ? qualityReport.staleItems.map(item=><p key={item.id}>{item.title} · {item.source_name} · {new Date(item.created_at).toLocaleDateString()}</p>) : <p>No records older than 180 days found.</p>}
+        </div>}
         <div className="knowledge-controls">
           <input aria-label="Search saved knowledge" value={knowledgeQuery} onChange={event=>setKnowledgeQuery(event.target.value)} onKeyDown={event=>{if(event.key==="Enter")void refreshKnowledge();}} placeholder="Search title, content or source…" />
           <select aria-label="Knowledge status filter" value={knowledgeFilter} onChange={event=>setKnowledgeFilter(event.target.value as "all"|"unverified"|"verified"|"rejected")}>
