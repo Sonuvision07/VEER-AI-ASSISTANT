@@ -18,3 +18,12 @@ Security notes:
 - API key billing and provider quotas remain the responsibility of the provider account.
 
 This is a server-side inference integration, not a claim that OAuth model sign-in is enabled.
+
+
+## Persistent provider circuit state (Step 12)
+
+Apply `migrations/012_veer_provider_health.sql` to the same PostgreSQL database configured by `DATABASE_URL` (or `POSTGRES_URL`). The migration creates `veer_provider_health`, keyed by server-derived `VEER_CLOUD_OWNER_ID` and provider ID. It stores only failure counts, cooldown/probe state and timestamps — never API keys, prompts or responses.
+
+When the table is available, the chat route uses a conditional PostgreSQL UPSERT to reserve the single half-open probe atomically across server instances. Success resets the shared circuit; transient failures increment the shared count. The health endpoint reads persisted state. If the database/table is unavailable, inference falls back to process-local state rather than failing chat.
+
+The default owner `primary` remains single-owner only. Do not use it for multi-user deployments; bind `VEER_CLOUD_OWNER_ID` to authenticated server-side identity before enabling shared multi-user operation. Persistent behavior is active only after the migration is applied.
