@@ -1,7 +1,7 @@
 import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
-import { configuredProvidersWithVault, providerVaultHealth, selectedProvider, streamCompatibleProvider } from "./providers.js";
+import { configuredProvidersWithVault, providerVaultHealth, selectedProvider, providerFallbackOrder, streamCompatibleProvider, streamGeminiProvider } from "./providers.js";
 
 const port = Number(process.env.PORT || 8787);
 const origin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
@@ -56,9 +56,12 @@ const server = createServer(async (req, res) => {
       json(res, 400, { error: "Invalid request. Prompt limit is 100,000 characters and history limit is 30 messages." }); return;
     }
     const availableProviders = await configuredProvidersWithVault();
-    const provider = input.provider ? availableProviders.find(p => p.id === input.provider) : selectedProvider(availableProviders);
-    if (!provider) { json(res, 503, { error: input.provider ? "Selected AI provider is not configured on the server." : "No AI provider is configured. Add a provider API key to the server environment." }); return; }
-    const apiKey = provider.id === "gemini" ? provider.key : "";
+    const explicitProvider = input.provider ? availableProviders.find(p => p.id === input.provider) : undefined;
+    if (input.provider && !explicitProvider) { json(res, 503, { error: "Selected AI provider is not configured on the server." }); return; }
+    const providerOrder = input.provider
+      ? [explicitProvider!]
+      : providerFallbackOrder(availableProviders);
+    if (!providerOrder.length) { json(res, 503, { error: "No AI provider is configured. Add a provider API key to the server environment." }); return; }
     const parts: Array<Record<string, unknown>> = [{ text: input.prompt }];
     for (const file of (input.attachments || []).slice(0, 4)) {
       if (allowedImage(file.mimeType, file.data))
@@ -75,40 +78,46 @@ const server = createServer(async (req, res) => {
     const beginnerGuide = preferences.beginnerMode === false ? "Do not simplify unnecessarily; match the user's level." : "Assume the user may be a beginner: explain simply, define technical terms, and use steps when helpful.";
     const systemInstruction = "You are VEER, a helpful personal AI. " + [styleGuide, lengthGuide, languageGuide, beginnerGuide, "Be honest about limitations; never fake actions. Never initiate payments, transfers, purchases, messages or other consequential actions without explicit user confirmation and an authorized integration."].join(" ");
     const maxOutputTokens = preferences.length === "short" ? 1024 : preferences.length === "detailed" ? 3072 : 2048;
-    if (provider.id !== "gemini") {
-      if ((input.attachments || []).length) { json(res, 400, { error: "Image attachments currently require Gemini. Set VEER_DEFAULT_PROVIDER=gemini for image input." }); return; }
-      res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive" });
+    if ((input.attachments || []).length && !providerOrder.some(provider => provider.id === "gemini")) {
+      json(res, 400, { error: "Image attachments currently require Gemini. Configure Gemini to use image input." }); return;
+    }
+    let emittedText = false;
+    let completed = false;
+    let lastFailure: unknown;
+    for (const candidate of providerOrder) {
+      if ((input.attachments || []).length && candidate.id !== "gemini") continue;
       try {
-        await streamCompatibleProvider(provider, systemInstruction, (input.messages ?? []).slice(-20).map((m, i, all) => ({ role: m.role === "assistant" ? "assistant" as const : "user" as const, content: i === all.length - 1 ? input.prompt!.slice(0, 100000) : m.content.slice(0, 12000) })), maxOutputTokens, controller.signal, chunk => { if (!disconnected && !res.destroyed) res.write("data: " + JSON.stringify({ text: chunk }) + "\n\n"); });
-        if (!disconnected && !res.destroyed) { res.write("data: [DONE]\n\n"); res.end(); }
+        const onText = (chunk: string) => {
+          if (!chunk || disconnected || res.destroyed) return;
+          if (!res.headersSent) res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive" });
+          emittedText = true;
+          res.write("data: " + JSON.stringify({ text: chunk }) + "\\n\\n");
+        };
+        if (candidate.id === "gemini") {
+          await streamGeminiProvider(candidate, systemInstruction, contents, maxOutputTokens, controller.signal, onText);
+        } else {
+          await streamCompatibleProvider(candidate, systemInstruction,
+            (input.messages ?? []).slice(-20).map((m, i, all) => ({
+              role: m.role === "assistant" ? "assistant" as const : "user" as const,
+              content: i === all.length - 1 ? input.prompt!.slice(0, 100000) : m.content.slice(0, 12000)
+            })), maxOutputTokens, controller.signal, onText);
+        }
+        if (emittedText || !completed) { completed = true; break; }
       } catch (error) {
-        if (!res.destroyed) { res.write("data: " + JSON.stringify({ error: error instanceof Error ? error.message : "AI provider request failed." }) + "\n\n"); res.end(); }
-      }
-      return;
-    }
-    const upstream = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" +
-      encodeURIComponent(provider.model) + ":streamGenerateContent?alt=sse&key=" + encodeURIComponent(apiKey), {
-      method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
-      body: JSON.stringify({ system_instruction: { parts: [{ text: systemInstruction }] },
-        contents, generationConfig: { temperature: .7, maxOutputTokens } })
-    });
-    if (!upstream.ok || !upstream.body) { json(res, 502, { error: "AI provider request failed. Please try again." }); return; }
-    res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive" });
-    const reader = upstream.body.getReader(), decoder = new TextDecoder(); let pending = "";
-    while (!disconnected) {
-      const { value, done } = await reader.read(); if (done) break;
-      pending += decoder.decode(value, { stream: true });
-      const events = pending.split("\n\n"); pending = events.pop() || "";
-      for (const event of events) for (const line of event.split("\n")) if (line.startsWith("data:")) {
-        try {
-          const packet = JSON.parse(line.slice(5).trim()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
-          const text = packet.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
-          if (text && !res.destroyed) res.write("data: " + JSON.stringify({ text }) + "\n\n");
-        } catch { /* ignore malformed provider events */ }
+        lastFailure = error;
+        // Once tokens have reached the client, switching providers would mix two answers.
+        if (emittedText || controller.signal.aborted) break;
       }
     }
-    if (!disconnected && !res.destroyed) { res.write("data: [DONE]\n\n"); res.end(); }
-    reader.releaseLock();
+    if (!disconnected && !res.destroyed) {
+      if (!completed) {
+        if (!res.headersSent) json(res, 502, { error: "All configured AI providers failed. Check provider keys, quotas, and availability." });
+        else { res.write("data: " + JSON.stringify({ error: "AI provider stream was interrupted." }) + "\\n\\n"); res.end(); }
+      } else {
+        if (!res.headersSent) res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive" });
+        res.write("data: [DONE]\\n\\n"); res.end();
+      }
+    }
   } catch (e) {
     if (!res.headersSent && !res.destroyed) json(res, controller.signal.aborted ? 504 : 400, { error: controller.signal.aborted ? "Request timed out or was cancelled." : e instanceof Error ? e.message : "Invalid request" });
     else if (!res.destroyed) res.end();
