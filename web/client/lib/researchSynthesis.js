@@ -177,14 +177,17 @@ export async function synthesizeResearch(body, { env = process.env, fetchImpl = 
       failures.push({ provider: provider.name, status: error?.status || 502 });
     }
   }
-  const lastFailure = failures[failures.length - 1];
   if (failures.length && failures.every(item => item.status === 422 && item.reason === "missing_valid_citations")) {
     throw new ResearchSearchError("No configured research AI provider returned valid source citations; nothing was saved", 422);
   }
+  const allRateLimited = failures.length > 0 && failures.every(item => item.status === 429);
+  const allTimedOut = failures.length > 0 && failures.every(item => item.status === 504);
+  const status = allRateLimited ? 429 : allTimedOut ? 504 : 502;
   throw new ResearchSearchError(
-    lastFailure?.status === 429 ? "All configured research AI providers are rate limited" :
-      "All configured research AI providers failed",
-    lastFailure?.status === 429 ? 429 : 502,
+    allRateLimited ? "All configured research AI providers are rate limited" :
+      allTimedOut ? "All configured research AI providers timed out" :
+        "All configured research AI providers failed",
+    status,
   );
 }
 
