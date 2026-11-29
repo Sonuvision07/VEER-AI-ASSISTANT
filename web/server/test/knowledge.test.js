@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, isKnowledgeStale } from "../dist/knowledge.js";
+import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, isKnowledgeStale, calculateReviewPriority } from "../dist/knowledge.js";
 
 test("knowledge saving rejects unsafe source protocols before database access", async () => {
   await assert.rejects(
@@ -117,4 +117,12 @@ test("shared knowledge access requires the administrator bearer token", () => {
     if (previous === undefined) delete process.env.VEER_CLOUD_API_TOKEN;
     else process.env.VEER_CLOUD_API_TOKEN = previous;
   }
+});
+
+
+test("review priority escalates stale pending and multi-source pending knowledge", () => {
+  assert.equal(calculateReviewPriority({ sourceCount: 3, recordCount: 3, hasUnverified: true, isStale: false }), "high");
+  assert.equal(calculateReviewPriority({ sourceCount: 2, recordCount: 2, hasUnverified: true, isStale: false }), "medium");
+  assert.equal(calculateReviewPriority({ sourceCount: 1, recordCount: 1, hasUnverified: false, isStale: false }), "low");
+  assert.equal(calculateReviewPriority({ sourceCount: 2, recordCount: 2, hasUnverified: true, isStale: true }), "high");
 });
