@@ -483,3 +483,14 @@ test("restore checkpoint validation rejects unsafe counters and kind-incompatibl
   assert.throws(() => validateKnowledgeRestoreBatchInput({ ...base, kind: "links", inserted: 1 }), /only contain linked and skipped/);
   assert.throws(() => validateKnowledgeRestoreBatchInput({ ...base, kind: "links", invalid: 1 }), /only contain linked and skipped/);
 });
+
+
+test("restore batch checksums protect both record batches and duplicate-link batches", () => {
+  const recordBatch = [{ id:"a".repeat(32), title:"A record", content:"This is a sufficiently long knowledge record for batch integrity testing.", source_url:"https://example.com/a", source_name:"Example", verification_status:"unverified", created_at:"2026-01-01T00:00:00.000Z" }];
+  const linkBatch = [{ duplicate_id:"b".repeat(32), canonical_id:"a".repeat(32) }];
+  const digest = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+  assert.equal(verifyKnowledgeBackupChecksum(recordBatch,{algorithm:"SHA-256",value:digest(recordBatch)}).verified,true);
+  assert.equal(verifyKnowledgeBackupChecksum(linkBatch,{algorithm:"SHA-256",value:digest(linkBatch)}).verified,true);
+  assert.throws(()=>verifyKnowledgeBackupChecksum(recordBatch,{algorithm:"SHA-256",value:digest(linkBatch)}),/checksum mismatch/i);
+  assert.throws(()=>verifyKnowledgeBackupChecksum(linkBatch,{algorithm:"SHA-256",value:digest(recordBatch)}),/checksum mismatch/i);
+});
