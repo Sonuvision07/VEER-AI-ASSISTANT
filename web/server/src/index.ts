@@ -3,7 +3,7 @@ import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
 import { createPasswordVerifier, verifyPassword, createSessionToken, readCookie, sessionCookie, clearSessionCookie, isAllowedOrigin } from "./auth.js";
 import { storeOwnerSession, revokeOwnerSession, sessionExpiry, OWNER_SESSION_MAX_AGE_SECONDS } from "./sessionStore.js";
-import { resolveOwnerContext } from "./ownerContext.js";
+import { resolveOwnerContext, isOwnerMutationOriginAllowed } from "./ownerContext.js";
 import { ownerKnowledgeWritesAllowed } from "./knowledgeAccess.js";
 import { configuredProvidersWithVault, providerVaultHealth, selectedProvider, providerFallbackOrder, streamCompatibleProvider, streamGeminiProvider } from "./providers.js";
 import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, listKnowledgeForReview, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, getKnowledgeQualityReport, getKnowledgeSourceComparison, saveOwnerKnowledgeItem, searchOwnerKnowledge, listOwnerKnowledgeForReview, manageOwnerKnowledge, updateOwnerKnowledgeVerification, getOwnerKnowledgeQualityReport, getOwnerKnowledgeSourceComparison } from "./knowledge.js";
@@ -182,7 +182,7 @@ const server = createServer(async (req, res) => {
   if (req.method === "POST" && url.pathname === "/api/knowledge/review") {
     try {
       const owner = await resolveOwnerContext(req.headers.cookie).catch(() => null);
-      if (owner && !isAllowedOrigin(req.headers.origin, origin)) { json(res, 403, { error: "Request origin is not allowed." }); return; }
+      if (!isOwnerMutationOriginAllowed(owner, req.headers.origin, origin, isAllowedOrigin)) { json(res, 403, { error: "Request origin is not allowed." }); return; }
       if (!owner && !validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "Owner login or administrator bearer token is required." }); return; }
       if (owner && !ownerKnowledgeWritesAllowed(owner.ownerId, ownerKnowledgeWritesEnabled)) {
         json(res, 503, { error: "Owner Knowledge writes are disabled until the owner-scoped database migration is applied and verified." }); return;
@@ -201,7 +201,7 @@ const server = createServer(async (req, res) => {
   if (req.method === "POST" && url.pathname === "/api/knowledge/learn") {
     try {
       const owner = await resolveOwnerContext(req.headers.cookie).catch(() => null);
-      if (owner && !isAllowedOrigin(req.headers.origin, origin)) { json(res, 403, { error: "Request origin is not allowed." }); return; }
+      if (!isOwnerMutationOriginAllowed(owner, req.headers.origin, origin, isAllowedOrigin)) { json(res, 403, { error: "Request origin is not allowed." }); return; }
       if (!owner && !validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "Owner login or administrator bearer token is required to save knowledge." }); return; }
       if (owner && !ownerKnowledgeWritesEnabled) { json(res, 503, { error: "Owner Knowledge writes are disabled until the owner-scoped database migration is applied and verified." }); return; }
       const input = await body(req);
