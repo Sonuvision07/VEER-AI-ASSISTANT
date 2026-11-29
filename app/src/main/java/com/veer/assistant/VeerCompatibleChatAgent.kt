@@ -168,7 +168,7 @@ internal class VeerCompatibleChatAgent(
             val replay = JSONArray().put(message)
             if (replay.toString().length > 40_000) return null
             AgentDecision(
-                message = "Boss, " + args["app"] + " open karne ke liye aapki permission chahiye.",
+                message = if (name == VeerAgentToolPolicy.WEB_SEARCH) "Boss, main web par current sources search kar raha hoon." else "Boss, " + args["app"] + " open karne ke liye aapki permission chahiye.",
                 toolCall = call,
                 finished = false,
                 providerContext = replay.toString(),
