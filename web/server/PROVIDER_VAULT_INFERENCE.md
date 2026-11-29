@@ -84,3 +84,14 @@ No conversation is stored when learning is omitted/false, the answer is too shor
 - The current cloud retrieval integration is on the Vercel Gemini `/api/chat` route. Other provider routes are not wired to this retrieval path yet.
 - Requires migration `013_veer_knowledge.sql` and the same server-side database/owner configuration used by conversation learning and review.
 - Build, test execution, and deployment remain unverified until matching CI and deployment results are available.
+
+
+## Step 18 — Verified knowledge source citations
+
+- Retrieved verified records are assigned stable numeric source IDs in the prompt context.
+- The Gemini system instruction requires the model to append the exact `[[VEER_SOURCE:<id>]]` token immediately after a factual sentence that relies on a retrieved record. It is explicitly forbidden from inventing IDs or URLs.
+- The stream sends a separate source-metadata event containing only the IDs, titles, source types and references returned by the owner-scoped verified database query.
+- The web client validates source IDs and displays a **Verified knowledge cited** section only for source IDs whose exact citation token appears in the assistant answer. Tokens are hidden from the rendered answer.
+- Source references are clickable only when they use an HTTP(S) URL; other references remain plain text. Links open in a new tab with `noopener noreferrer`.
+- This feature applies to the Vercel Gemini chat route. It cites saved VEER knowledge, not live web research; external search citations are a separate future integration.
+- Build, unit tests and deployment are not marked complete until CI/deployment reports verify them.
