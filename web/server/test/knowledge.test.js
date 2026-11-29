@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeKnowledgeContent, knowledgeFingerprint, authorizeKnowledgeRequest, buildConversationKnowledgeCandidate } from "../dist/knowledge.js";
+import { normalizeKnowledgeContent, knowledgeFingerprint, authorizeKnowledgeRequest, buildConversationKnowledgeCandidate, buildVerifiedKnowledgeContext, createKnowledgeCitationStreamFilter } from "../dist/knowledge.js";
 
 test("knowledge normalization makes whitespace and Unicode-equivalent content deduplicate", () => {
   assert.equal(normalizeKnowledgeContent("  Hello   WORLD "), "hello world");
@@ -28,4 +28,34 @@ test("conversation learning is opt-in and always creates unverified candidates",
   assert.equal(candidate.sourceRef, "conv-123");
   assert.match(candidate.content, /^Question: How does a relay work\?\nAnswer:/);
   assert.equal(buildConversationKnowledgeCandidate(true, "Hi", "Too short"), null);
+});
+
+
+test("verified knowledge context excludes unverified and rejected entries", () => {
+  const context = buildVerifiedKnowledgeContext([
+    { id: 12, title: "Ohm law", content: "Voltage equals current multiplied by resistance.", status: "verified", sourceRef: "Electrical basics" },
+    { id: 13, title: "Unreviewed", content: "Do not include this unreviewed answer.", status: "unverified" },
+    { id: 14, title: "Rejected", content: "Do not include this rejected answer.", status: "rejected" }
+  ]);
+  assert.match(context, /\[\[VEER_SOURCE:12\]\]/);
+  assert.match(context, /Electrical basics/);
+  assert.doesNotMatch(context, /Unreviewed|Rejected/);
+});
+
+test("verified knowledge context rejects invalid IDs and obeys bounds", () => {
+  const context = buildVerifiedKnowledgeContext([
+    { id: "not-a-number", title: "Bad ID", content: "This should never enter a citation context.", status: "verified" },
+    { id: 22, title: "Good", content: "A".repeat(3000), status: "verified" }
+  ], 700);
+  assert.doesNotMatch(context, /Bad ID/);
+  assert.match(context, /\[\[VEER_SOURCE:22\]\]/);
+  assert.ok(context.length <= 700);
+});
+
+test("knowledge citation stream filter preserves allowed split tokens only", () => {
+  const filter = createKnowledgeCitationStreamFilter(new Set(["[[VEER_SOURCE:22]]"]));
+  assert.equal(filter.push("Fact [[VEER_SOU"), "Fact ");
+  assert.equal(filter.push("RCE:22]] and [[VEER_SOURCE:99"), " [[VEER_SOURCE:22]] and ");
+  assert.equal(filter.push("]] done"), " done");
+  assert.equal(filter.flush(), "");
 });
