@@ -116,30 +116,50 @@ export async function fetchResearchSource(inputUrl, { fetchImpl = fetch, lookupI
     if (Number.isFinite(length) && length > MAX_PAGE_BYTES) {
       throw new ResearchSearchError("Source page is too large", 413);
     }
-    let raw;
-    if (response.body?.getReader) {
-      const reader = response.body.getReader(), chunks = [];
-      let total = 0;
-      try {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          total += value.byteLength;
-          if (total > MAX_PAGE_BYTES) {
-            await reader.cancel();
-            throw new ResearchSearchError("Source page is too large", 413);
+    let activeReader;
+    let abortListener;
+    const abortPromise = new Promise((_, reject) => {
+      abortListener = () => {
+        if (activeReader) Promise.resolve(activeReader.cancel()).catch(() => {});
+        reject(new ResearchSearchError("Source retrieval timed out", 504));
+      };
+      if (controller.signal.aborted) abortListener();
+      else controller.signal.addEventListener("abort", abortListener, { once: true });
+    });
+    try {
+      const raw = await Promise.race([(async () => {
+        if (response.body?.getReader) {
+          const reader = response.body.getReader();
+          activeReader = reader;
+          const chunks = [];
+          let total = 0;
+          try {
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              total += value.byteLength;
+              if (total > MAX_PAGE_BYTES) {
+                try { await reader.cancel(); } catch { /* best-effort cancellation */ }
+                throw new ResearchSearchError("Source page is too large", 413);
+              }
+              chunks.push(Buffer.from(value));
+            }
+            return Buffer.concat(chunks, total).toString("utf8");
+          } finally {
+            activeReader = null;
+            reader.releaseLock?.();
           }
-          chunks.push(Buffer.from(value));
         }
-        raw = Buffer.concat(chunks, total).toString("utf8");
-      } finally { reader.releaseLock?.(); }
-    } else {
-      raw = await response.text();
-      if (Buffer.byteLength(raw, "utf8") > MAX_PAGE_BYTES) {
-        throw new ResearchSearchError("Source page is too large", 413);
-      }
+        const text = await response.text();
+        if (Buffer.byteLength(text, "utf8") > MAX_PAGE_BYTES) {
+          throw new ResearchSearchError("Source page is too large", 413);
+        }
+        return text;
+      })(), abortPromise]);
+      const title = extractTitle(raw);
+      return { url, title, content: extractPageText(raw), fetchedAt: new Date().toISOString() };
+    } finally {
+      if (abortListener) controller.signal.removeEventListener("abort", abortListener);
     }
-    const title = extractTitle(raw);
-    return { url, title, content: extractPageText(raw), fetchedAt: new Date().toISOString() };
   } finally { clearTimeout(timeout); }
 }
