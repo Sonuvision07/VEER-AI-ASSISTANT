@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification } from "../dist/knowledge.js";
+import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge } from "../dist/knowledge.js";
 
 test("knowledge saving rejects unsafe source protocols before database access", async () => {
   await assert.rejects(
@@ -59,4 +59,12 @@ test("retrieved context labels unverified notes and untrusted web snippets with 
 
 test("knowledge review rejects malformed IDs before database access", async () => {
   await assert.rejects(() => updateKnowledgeVerification("not-an-id", "verified"), /Invalid knowledge item ID/);
+});
+
+test("knowledge management rejects invalid status before database access", async () => {
+  await assert.rejects(() => manageKnowledge({ status: "unknown" }), /Invalid knowledge status filter/);
+});
+
+test("knowledge management rejects one-character search before database access", async () => {
+  await assert.rejects(() => manageKnowledge({ query: "x", status: "all" }), /at least 2 characters/);
 });
