@@ -23,22 +23,22 @@ export default async function handler(req, res) {
   if (!id||!auditId||typeof body?.expectedUpdatedAt!=="string"||!Number.isFinite(Date.parse(body.expectedUpdatedAt))) return sendJson(res,400,{ok:false,error:"Valid item ID, audit ID and expectedUpdatedAt are required."});
   try {
     const sql=getDatabase(),owner=process.env.VEER_CLOUD_OWNER_ID||"primary";
+    const snapshots=await sql`SELECT old_record FROM veer_knowledge_audit WHERE audit_id=${auditId}::bigint AND knowledge_id=${id}::bigint AND owner_id=${owner} AND action='updated' LIMIT 1`;
+    const old=snapshots[0]?.old_record;
+    if (!old || typeof old.title!=="string" || typeof old.content!=="string" || old.content.length<12 || old.content.length>12000) return sendJson(res,404,{ok:false,error:"Restorable version not found."});
     const rows=await sql`UPDATE veer_knowledge AS k SET
-      title = a.old_record->>'title',
-      content = a.old_record->>'content',
-      fingerprint = ${${fingerprint(String(body?.restoreContent ?? ''))}},
-      source_type = COALESCE(a.old_record->>'source_type','user'),
-      source_ref = a.old_record->>'source_ref',
-      tags = CASE WHEN jsonb_typeof(a.old_record->'tags')='array' THEN ARRAY(SELECT jsonb_array_elements_text(a.old_record->'tags')) ELSE '{}'::text[] END,
+      title = ${old.title.slice(0,240)},
+      content = ${old.content},
+      fingerprint = ${fingerprint(old.content)},
+      source_type = ${String(old.source_type||"user").slice(0,40)},
+      source_ref = ${typeof old.source_ref==="string"?old.source_ref.slice(0,500):null},
+      tags = ${Array.isArray(old.tags)?old.tags.filter(tag=>typeof tag==="string").map(tag=>tag.slice(0,40)).slice(0,20):[]},
       status = 'unverified',
       updated_at = NOW()
-      FROM veer_knowledge_audit AS a
       WHERE k.id=${id}::bigint AND k.owner_id=${owner}
         AND k.updated_at=${body.expectedUpdatedAt}::timestamptz
-        AND a.audit_id=${auditId}::bigint AND a.knowledge_id=k.id AND a.owner_id=k.owner_id
-        AND a.action='updated' AND a.old_record ? 'title' AND a.old_record ? 'content'
       RETURNING k.id::text,k.title,k.content,k.source_type,k.source_ref,k.tags,k.status,k.created_at,k.updated_at`;
-    if (!rows.length) return sendJson(res,409,{ok:false,conflict:true,error:"Restore source is unavailable or this item changed. Reload history and try again."});
+    if (!rows.length) return sendJson(res,409,{ok:false,conflict:true,error:"This item changed since it was loaded. Reload it before restoring."});
     return sendJson(res,200,{ok:true,item:rows[0],status:"unverified"});
   } catch (error) {
     if (error && typeof error==="object" && error.code==="23505") return sendJson(res,409,{ok:false,conflict:true,error:"That earlier content already exists as another knowledge item. No changes were made."});
