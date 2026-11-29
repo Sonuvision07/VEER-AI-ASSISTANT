@@ -2,7 +2,7 @@ import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
 import { configuredProvidersWithVault, providerVaultHealth, selectedProvider, providerFallbackOrder, streamCompatibleProvider, streamGeminiProvider } from "./providers.js";
-import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, listKnowledgeForReview, updateKnowledgeVerification, manageKnowledge } from "./knowledge.js";
+import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, listKnowledgeForReview, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates } from "./knowledge.js";
 
 const port = Number(process.env.PORT || 8787);
 const origin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
@@ -25,7 +25,7 @@ async function body(req: IncomingMessage) {
     prompt?: string; messages?: Array<{ role: string; content: string }>;
     attachments?: Array<{ mimeType: string; data: string }>;
     preferences?: { style?: string; length?: string; language?: string; beginnerMode?: boolean }; provider?: "gemini"|"groq"|"openrouter"|"openai"|"xai";
-    title?: string; content?: string; sourceUrl?: string; sourceName?: string; webSearch?: boolean; knowledgeId?: string; verificationStatus?: "verified"|"rejected";
+    title?: string; content?: string; sourceUrl?: string; sourceName?: string; webSearch?: boolean; autoLearn?: boolean; knowledgeId?: string; verificationStatus?: "verified"|"rejected";
   };
 }
 const server = createServer(async (req, res) => {
@@ -139,6 +139,14 @@ const server = createServer(async (req, res) => {
       ? searchWeb(input.prompt || "", AbortSignal.any([controller.signal, AbortSignal.timeout(12000)])).catch(() => [])
       : Promise.resolve([]);
     const [savedKnowledge, webResults] = await Promise.all([savedKnowledgeTask, webSearchTask]);
+    // Auto-learning is doubly opt-in: the user must enable both composer toggles and the server owner must enable VEER_AUTO_LEARN.
+    // Only source snippets are stored, at most three per request, and saveKnowledgeItem always marks them unverified.
+    const learnableResults = autoLearnCandidates(webResults, input.webSearch === true && input.autoLearn === true, process.env.VEER_AUTO_LEARN === "true");
+    if (hasDatabase && learnableResults.length) {
+      await Promise.allSettled(learnableResults.map(item => saveKnowledgeItem({
+        title: item.title, content: item.snippet, sourceUrl: item.url, sourceName: item.source
+      })));
+    }
     const retrievedContext = buildRetrievedContext(savedKnowledge, webResults);
     const sourceRefs = [
       ...savedKnowledge.slice(0, 5).map(item => ({ title: String(item.title || "Saved knowledge").slice(0, 200), url: String(item.source_url || ""), kind: "saved" as const, status: String(item.verification_status || "unverified") })),
