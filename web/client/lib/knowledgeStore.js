@@ -184,9 +184,10 @@ export async function updateKnowledgeReview(owner, knowledgeId, reviewStatus, { 
   }
   await ensureKnowledgeSchema(sql);
   const rows = reviewStatus === "verified"
-    ? await sql`UPDATE veer_knowledge SET review_status = 'verified', last_verified_at = NOW(), updated_at = NOW()
+    ? await sql`UPDATE veer_knowledge SET review_status = 'verified', last_verified_at = NOW(),
+        review_after = NOW() + INTERVAL '30 days', updated_at = NOW()
         WHERE owner = ${owner} AND knowledge_id = ${knowledgeId}
-        RETURNING knowledge_id, topic, review_status, last_verified_at`
+        RETURNING knowledge_id, topic, review_status, last_verified_at, review_after`
     : await sql`UPDATE veer_knowledge SET review_status = 'needs_review', last_verified_at = NULL, updated_at = NOW()
         WHERE owner = ${owner} AND knowledge_id = ${knowledgeId}
         RETURNING knowledge_id, topic, review_status, last_verified_at`;
