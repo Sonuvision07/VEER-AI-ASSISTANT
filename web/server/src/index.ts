@@ -2,7 +2,7 @@ import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
 import { configuredProvidersWithVault, providerVaultHealth, selectedProvider, providerFallbackOrder, streamCompatibleProvider, streamGeminiProvider } from "./providers.js";
-import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, listKnowledgeForReview, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, getKnowledgeQualityReport, getKnowledgeSourceComparison, getKnowledgeContradictions, getKnowledgeUpdateCandidates }, refreshKnowledgeItem, claimDueKnowledgeItems, recordKnowledgeRefreshFailure from "./knowledge.js";
+import { searchWeb, searchKnowledge, saveKnowledgeItem, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, listKnowledgeForReview, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, getKnowledgeQualityReport, getKnowledgeSourceComparison, getKnowledgeContradictions, getKnowledgeUpdateCandidates, getKnowledgeDuplicateCandidates }, refreshKnowledgeItem, claimDueKnowledgeItems, recordKnowledgeRefreshFailure from "./knowledge.js";
 
 const port = Number(process.env.PORT || 8787);
 const origin = process.env.CLIENT_ORIGIN || "http://localhost:5173";
@@ -78,6 +78,15 @@ const server = createServer(async (req, res) => {
       json(res, 200, { updates, policy: "Newer unverified records with matching normalized titles are shown as update candidates. Previous records remain unchanged; verify dates, context, and original sources before approving." }); return;
     } catch (error) {
       json(res, 503, { error: error instanceof Error ? error.message : "Knowledge update scan failed." }); return;
+    }
+  }
+  if (req.method === "GET" && url.pathname === "/api/knowledge/duplicates") {
+    if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
+    try {
+      const duplicates = await getKnowledgeDuplicateCandidates();
+      json(res, 200, { duplicates, policy: "High text similarity is a review suggestion only. No records are merged, deleted, or automatically approved; compare source URLs, dates, and context manually." }); return;
+    } catch (error) {
+      json(res, 503, { error: error instanceof Error ? error.message : "Knowledge duplicate scan failed." }); return;
     }
   }
   if (req.method === "GET" && url.pathname === "/api/knowledge/contradictions") {
