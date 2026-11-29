@@ -68,7 +68,7 @@ function settingsUrl(env, result) {
 /** POST start: requires an existing authenticated session and exact-origin CSRF proof. */
 export async function handleOAuthStart(req, res, provider, {
   env = process.env,
-  sql = getDatabase(),
+  sql,
   now = Date.now(),
 } = {}) {
   const config = PROVIDER_CONFIG[provider];
@@ -80,6 +80,7 @@ export async function handleOAuthStart(req, res, provider, {
   }
 
   try {
+    sql ||= getDatabase();
     const sessionToken = getSessionToken(req);
     const session = await getUserSession({ sql, sessionToken, now });
     if (!session) return sendJson(res, 401, { ok: false, error: "Sign in before connecting an account." });
@@ -119,7 +120,7 @@ export async function handleOAuthStart(req, res, provider, {
 /** GET callback: owner is resolved only from the existing HttpOnly session cookie. */
 export async function handleOAuthCallback(req, res, provider, {
   env = process.env,
-  sql = getDatabase(),
+  sql,
   fetchImpl = globalThis.fetch,
   now = Date.now(),
 } = {}) {
