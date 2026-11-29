@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {
   shouldSearchLiveWeb,
   normalizeLiveWebResults,
-  buildLiveWebContext
+  buildLiveWebContext,
+  fitLiveWebResults
 } from "../dist/webSearch.js";
 
 test("live search intent detects current and Hindi freshness queries", () => {
@@ -34,4 +35,17 @@ test("context labels search data as untrusted and respects the character cap", (
   assert.match(context, /untrusted reference material/);
   assert.match(context, /\[WEB_SOURCE:1\]/);
   assert.ok(context.length <= 500);
+});
+
+
+test("source allowlist can be restricted to context that actually fits", () => {
+  const items = normalizeLiveWebResults({ results: [
+    { title: "Source A", url: "https://a.example", content: "A".repeat(1200) },
+    { title: "Source B", url: "https://b.example", content: "B".repeat(1200) },
+    { title: "Source C", url: "https://c.example", content: "C".repeat(1200) }
+  ] });
+  const fitted = fitLiveWebResults(items, 1600);
+  assert.equal(fitted.length, 1);
+  assert.equal(fitted[0].id, "1");
+  assert.equal(buildLiveWebContext(fitted, 1600).includes("[WEB_SOURCE:2]"), false);
 });
