@@ -208,3 +208,56 @@ export async function runWithProviderTimeout<T>(
     parentSignal.removeEventListener("abort", abortFromParent);
   }
 }
+
+
+type CircuitRecord = { failures: number; openedAt: number | null; lastFailureAt: number | null; lastSuccessAt: number | null };
+const providerCircuits = new Map<ProviderId, CircuitRecord>();
+const CIRCUIT_FAILURE_THRESHOLD = 3;
+const CIRCUIT_COOLDOWN_MS = 30_000;
+
+function circuitRecord(id: ProviderId): CircuitRecord {
+  let record = providerCircuits.get(id);
+  if (!record) {
+    record = { failures: 0, openedAt: null, lastFailureAt: null, lastSuccessAt: null };
+    providerCircuits.set(id, record);
+  }
+  return record;
+}
+
+/** Circuit state is process-local and deliberately excludes credentials. */
+export function providerCircuitStatus(id: ProviderId, now = Date.now()) {
+  const record = circuitRecord(id);
+  const open = record.openedAt !== null && now - record.openedAt < CIRCUIT_COOLDOWN_MS;
+  const remainingMs = open ? Math.max(0, CIRCUIT_COOLDOWN_MS - (now - record.openedAt!)) : 0;
+  return {
+    provider: id,
+    state: open ? "open" as const : record.failures >= CIRCUIT_FAILURE_THRESHOLD ? "half_open" as const : "closed" as const,
+    consecutiveFailures: record.failures,
+    remainingMs,
+    lastFailureAt: record.lastFailureAt,
+    lastSuccessAt: record.lastSuccessAt,
+  };
+}
+
+export function providerCircuitAllowsAttempt(id: ProviderId, now = Date.now()): boolean {
+  return providerCircuitStatus(id, now).state !== "open";
+}
+
+export function recordProviderSuccess(id: ProviderId, now = Date.now()): void {
+  const record = circuitRecord(id);
+  record.failures = 0;
+  record.openedAt = null;
+  record.lastSuccessAt = now;
+}
+
+export function recordProviderFailure(id: ProviderId, error: unknown, now = Date.now()): void {
+  if (!isRetryableProviderError(error)) return;
+  const record = circuitRecord(id);
+  record.failures += 1;
+  record.lastFailureAt = now;
+  if (record.failures >= CIRCUIT_FAILURE_THRESHOLD) record.openedAt = now;
+}
+
+export function resetProviderCircuitsForTests(): void {
+  providerCircuits.clear();
+}
