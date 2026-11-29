@@ -156,9 +156,14 @@ export default async function handler(req, res) {
     res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
     res.setHeader("Cache-Control", "no-cache, no-transform");
     res.setHeader("Connection", "keep-alive");
-    if (citedSources.length) res.write("data: " + JSON.stringify({ sources: citedSources }) + "\n\n");\n    if (citedSources.length) res.write("data: " + JSON.stringify({ sources: citedSources }) + "\\n\\n");
+    const citedSources = verifiedItems.filter(item => item && /^\d{1,20}$/.test(String(item.id || ""))).map(item => ({
+      id: String(item.id),
+      title: String(item.title || "Untitled").slice(0, 240),
+      sourceType: String(item.sourceType || "knowledge").slice(0, 60),
+      sourceRef: String(item.sourceRef || "").slice(0, 500),
+    }));
+    if (citedSources.length) res.write("data: " + JSON.stringify({ sources: citedSources }) + "\n\n");
 
-    const citedSources = (Array.isArray(verifiedItems) ? verifiedItems : []).filter(item => item && /^\\d{1,20}$/.test(String(item.id || ""))).map(item => ({ id: String(item.id), title: String(item.title || "Untitled").slice(0, 240), sourceType: String(item.sourceType || "knowledge").slice(0, 60), sourceRef: String(item.sourceRef || "").slice(0, 500) }));\n    const citedSources = verifiedItems.filter(item => item && /^\d{1,20}$/.test(String(item.id || ""))).map(item => ({ id: String(item.id), title: String(item.title || "Untitled").slice(0, 240), sourceType: String(item.sourceType || "knowledge").slice(0, 60), sourceRef: String(item.sourceRef || "").slice(0, 500) }));
     const reader = upstream.body.getReader();
     const decoder = new TextDecoder();
     let pending = "";
