@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createCipheriv, randomBytes } from "node:crypto";
-import { configuredProviders, configuredProvidersWithVault, selectedProvider, decryptProviderCredential, isRetryableProviderError, providerFallbackOrder, streamGeminiProvider, runWithProviderTimeout, providerCircuitStatus, providerCircuitAllowsAttempt, acquireProviderAttempt, recordProviderSuccess, recordProviderFailure, resetProviderCircuitsForTests } from "../dist/providers.js";
+import { configuredProviders, configuredProvidersWithVault, selectedProvider, decryptProviderCredential, isRetryableProviderError, providerFallbackOrder, streamGeminiProvider, runWithProviderTimeout, providerCircuitStatus, providerCircuitAllowsAttempt, acquireProviderAttempt, recordProviderSuccess, recordProviderFailure, acquirePersistentProviderAttempt, persistentProviderHealth, resetProviderCircuitsForTests } from "../dist/providers.js";
 
 const envNames = ["GEMINI_API_KEY","GROQ_API_KEY","OPENROUTER_API_KEY","OPENAI_API_KEY","XAI_API_KEY","VEER_DEFAULT_PROVIDER","DATABASE_URL","POSTGRES_URL","VEER_CREDENTIAL_ENCRYPTION_KEY"];
 function cleanEnv(run) {
@@ -145,4 +145,27 @@ test("only one concurrent half-open probe is admitted per process", () => {
   assert.equal(acquireProviderAttempt("groq", 31200), false);
   recordProviderSuccess("groq", 31201);
   assert.equal(acquireProviderAttempt("groq", 31202), true);
+});
+
+
+test("persistent circuit adapter safely falls back to process memory without database config", async () => {
+  const oldDatabase = process.env.DATABASE_URL;
+  const oldPostgres = process.env.POSTGRES_URL;
+  delete process.env.DATABASE_URL;
+  delete process.env.POSTGRES_URL;
+  resetProviderCircuitsForTests();
+  try {
+    const failure = new Error("Provider request failed (503): unavailable");
+    recordProviderFailure("xai", failure, 1000);
+    recordProviderFailure("xai", failure, 1100);
+    recordProviderFailure("xai", failure, 1200);
+    assert.equal(await acquirePersistentProviderAttempt("xai", new Date(2000)), false);
+    const health = await persistentProviderHealth("xai");
+    assert.equal(health.state, "open");
+    assert.equal(health.consecutiveFailures, 3);
+  } finally {
+    if (oldDatabase === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = oldDatabase;
+    if (oldPostgres === undefined) delete process.env.POSTGRES_URL; else process.env.POSTGRES_URL = oldPostgres;
+    resetProviderCircuitsForTests();
+  }
 });
