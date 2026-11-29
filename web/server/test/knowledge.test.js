@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction } from "../dist/knowledge.js";
+import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, isPotentialKnowledgeUpdate } from "../dist/knowledge.js";
 
 test("knowledge saving rejects unsafe source protocols before database access", async () => {
   await assert.rejects(
@@ -186,4 +186,13 @@ test("source diversity counts distinct HTTP(S) hostnames, not URL paths", () => 
   assert.equal(normalizeSourceDomain("https://news.example.org/story"), "news.example.org");
   assert.equal(normalizeSourceDomain("javascript:alert(1)"), "");
   assert.equal(countDistinctSourceDomains(["https://www.example.com/a", "https://example.com/b", "https://news.example.org/story"]), 2);
+});
+
+
+test("knowledge update detection requires same normalized title, different content and a newer candidate", () => {
+  const previous = { title:"Power supply voltage", content_hash:"old", created_at:"2026-01-01T00:00:00Z" };
+  assert.equal(isPotentialKnowledgeUpdate(previous, { title:"Power-supply voltage", content_hash:"new", created_at:"2026-02-01T00:00:00Z" }), true);
+  assert.equal(isPotentialKnowledgeUpdate(previous, { title:"Power supply voltage", content_hash:"old", created_at:"2026-02-01T00:00:00Z" }), false);
+  assert.equal(isPotentialKnowledgeUpdate(previous, { title:"Different topic entirely", content_hash:"new", created_at:"2026-02-01T00:00:00Z" }), false);
+  assert.equal(isPotentialKnowledgeUpdate(previous, { title:"Power supply voltage", content_hash:"new", created_at:"2025-12-01T00:00:00Z" }), false);
 });
