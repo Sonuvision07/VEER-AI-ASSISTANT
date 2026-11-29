@@ -20,7 +20,7 @@ export function knowledgeFingerprint(value: string): string {
 }
 
 export function clampKnowledgeSearchLimit(value?: number): number {
-  const requested = Number.isFinite(value) ? Math.floor(value as number) : 8;
+  const requested = typeof value === "number" && Number.isFinite(value) ? Math.floor(value) : 8;
   return Math.min(20, Math.max(1, requested || 8));
 }
 
