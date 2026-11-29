@@ -34,3 +34,10 @@ For persistent storage, configure `DATABASE_URL` (or `POSTGRES_URL`) and `VEER_C
 ## Step 15–16: Knowledge Manager
 
 In the Connections & Plugins panel, enter the server-side `VEER_CLOUD_API_TOKEN` in the password field. The token is held only in page memory and cleared when the panel closes or the page reloads. The Knowledge Manager can load pending items, approve them as human-reviewed, or reject them. Step 16 adds search across title/content/source name and status filters for pending, approved, rejected, or all records. The protected endpoint is `GET /api/knowledge/manage?status=all&q=topic`; allowed status values are `all`, `unverified`, `verified`, and `rejected`. Results are capped at 40. A human-reviewed status is not a guarantee that the stored claim is correct. The older `/api/knowledge/review` endpoints remain available.
+
+
+## Step 17: Opt-in automatic knowledge learning
+
+The chat composer has a separate **Learn** toggle. To collect search material, the user must turn on both **Web** and **Learn** for that request. The server owner must also set `VEER_AUTO_LEARN=true`; it is disabled by default. Persistent storage additionally requires `DATABASE_URL` (or `POSTGRES_URL`).
+
+When all three conditions are met, VEER saves at most three eligible DuckDuckGo result snippets from that request. Items are deduplicated by SHA-256 and remain `unverified`; this feature never approves or verifies content. Short snippets and non-HTTP(S) URLs are skipped. Database save failures do not block the chat response. The Knowledge Manager remains the place to review, reject, or mark items as human-reviewed. Do not enable this on a public shared instance unless users understand that opted-in search snippets are stored in its database.
