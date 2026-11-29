@@ -3,12 +3,17 @@ import { authenticateKnowledgeReview, parseKnowledgeId, parseKnowledgeLimit } fr
 export default async function handler(req, res) {
   if (process.env.CLIENT_ORIGIN && req.headers?.origin === process.env.CLIENT_ORIGIN) res.setHeader("Access-Control-Allow-Origin", process.env.CLIENT_ORIGIN);
   res.setHeader("Vary", "Origin");
+  res.setHeader("Cache-Control", "no-store, private");
+  res.setHeader("Pragma", "no-cache");
+  res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
   if (req.method === "OPTIONS") { res.statusCode = 204; return res.end(); }
   if (req.method !== "GET") { res.setHeader("Allow", "GET, OPTIONS"); return sendJson(res, 405, { ok:false,error:"Method not allowed" }); }
   if (!authenticateKnowledgeReview(req.headers?.authorization, process.env.VEER_KNOWLEDGE_REVIEW_TOKEN)) return sendJson(res,401,{ok:false,error:"Knowledge review access token is missing or invalid."});
-  const id=parseKnowledgeId(String(req.query?.id ?? "")),limit=parseKnowledgeLimit(req.query?.limit ?? 20);
+  const rawId=req.query?.id, rawLimit=req.query?.limit ?? 20;
+  if ((rawId !== undefined && typeof rawId !== "string") || (typeof rawLimit !== "string" && typeof rawLimit !== "number")) return sendJson(res,400,{ok:false,error:"A single item ID and a numeric limit are required."});
+  const id=parseKnowledgeId(String(rawId ?? "")),limit=parseKnowledgeLimit(rawLimit);
   if(!id||!limit)return sendJson(res,400,{ok:false,error:"A valid item ID and limit from 1 to 100 are required."});
   try {
     const sql=getDatabase(),owner=process.env.VEER_CLOUD_OWNER_ID||"primary";
