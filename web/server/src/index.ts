@@ -1,7 +1,7 @@
 import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { URL } from "node:url";
 import { validateInput, allowedImage } from "./validation.js";
-import { configuredProvidersWithVault, selectedProvider, streamCompatibleProvider } from "./providers.js";
+import { configuredProvidersWithVault, selectedProvider, streamCompatibleProvider, providerFallbackOrder, isRetryableProviderError } from "./providers.js";
 import { listExternalConnections, connectionReadiness } from "./connectionEngine.js";
 
 const port = Number(process.env.PORT || 8787);
@@ -79,12 +79,32 @@ const server = createServer(async (req, res) => {
     const maxOutputTokens = preferences.length === "short" ? 1024 : preferences.length === "detailed" ? 3072 : 2048;
     if (provider.id !== "gemini") {
       if ((input.attachments || []).length) { json(res, 400, { error: "Image attachments currently require Gemini. Set VEER_DEFAULT_PROVIDER=gemini for image input." }); return; }
-      res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive" });
-      try {
-        await streamCompatibleProvider(provider, systemInstruction, (input.messages ?? []).slice(-20).map((m, i, all) => ({ role: m.role === "assistant" ? "assistant" as const : "user" as const, content: i === all.length - 1 ? input.prompt!.slice(0, 100000) : m.content.slice(0, 12000) })), maxOutputTokens, controller.signal, chunk => { if (!disconnected && !res.destroyed) res.write("data: " + JSON.stringify({ text: chunk }) + "\n\n"); });
-        if (!disconnected && !res.destroyed) { res.write("data: [DONE]\n\n"); res.end(); }
-      } catch (error) {
-        if (!res.destroyed) { res.write("data: " + JSON.stringify({ error: error instanceof Error ? error.message : "AI provider request failed." }) + "\n\n"); res.end(); }
+      const candidates = providerFallbackOrder(availableProviders, input.provider, !input.provider);
+      let lastError: unknown;
+      for (const candidate of candidates) {
+        let emitted = false;
+        try {
+          await streamCompatibleProvider(candidate, systemInstruction, (input.messages ?? []).slice(-20).map((m, i, all) => ({ role: m.role === "assistant" ? "assistant" as const : "user" as const, content: i === all.length - 1 ? input.prompt!.slice(0, 100000) : m.content.slice(0, 12000) })), maxOutputTokens, controller.signal, chunk => {
+            if (!disconnected && !res.destroyed) {
+              if (!res.headersSent) res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive" });
+              emitted = true;
+              res.write("data: " + JSON.stringify({ text: chunk, provider: candidate.id }) + "\n\n");
+            }
+          });
+          if (!disconnected && !res.destroyed) {
+            if (!res.headersSent) res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive" });
+            res.write("data: [DONE]\n\n"); res.end();
+          }
+          return;
+        } catch (error) {
+          lastError = error;
+          // Never switch after user-visible output, on cancellation, or on auth/policy/client errors.
+          if (emitted || controller.signal.aborted || !isRetryableProviderError(error)) break;
+        }
+      }
+      if (!res.destroyed) {
+        if (!res.headersSent) json(res, 502, { error: "AI provider request failed. Check provider status or credentials and try again." });
+        else { res.write("data: " + JSON.stringify({ error: "AI provider stream interrupted; fallback was not attempted after output began." }) + "\n\n"); res.end(); }
       }
       return;
     }
