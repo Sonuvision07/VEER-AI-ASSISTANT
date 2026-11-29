@@ -18,32 +18,32 @@ function parseBody(req) {
     throw new KnowledgeStoreError("Provide a valid knowledge_id and review_status");
   }
   return { knowledgeId: body.knowledge_id, reviewStatus: body.review_status };
-  };
 }
 
 export function createKnowledgeReviewHandler({ authenticateRequest = authenticate, updateReviewRecord = updateKnowledgeReview } = {}) {
   return async function handler(req, res) {
-  setCors(req, res);
-  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-  res.setHeader("Cache-Control", "no-store");
-  if (req.method === "OPTIONS") { res.statusCode = 204; return res.end(); }
-  if (req.method !== "POST") {
-    res.setHeader("Allow", "POST, OPTIONS");
-    return sendJson(res, 405, { ok: false, error: "Method not allowed" });
-  }
-  try {
-    const owner = authenticateRequest(req);
-    const { knowledgeId, reviewStatus } = parseBody(req);
-    const record = await updateReviewRecord(owner, knowledgeId, reviewStatus);
-    if (!record) return sendJson(res, 404, { ok: false, error: "Knowledge item not found" });
-    return sendJson(res, 200, { ok: true, knowledge: record });
-  } catch (error) {
-    const status = error instanceof CloudTaskError || error instanceof KnowledgeStoreError ? error.status : 500;
-    return sendJson(res, status, {
-      ok: false,
-      error: status === 500 ? "Knowledge review is temporarily unavailable" : error.message,
-    });
-  }
+    setCors(req, res);
+    res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+    res.setHeader("Cache-Control", "no-store");
+    if (req.method === "OPTIONS") { res.statusCode = 204; return res.end(); }
+    if (req.method !== "POST") {
+      res.setHeader("Allow", "POST, OPTIONS");
+      return sendJson(res, 405, { ok: false, error: "Method not allowed" });
+    }
+    try {
+      const owner = authenticateRequest(req);
+      const { knowledgeId, reviewStatus } = parseBody(req);
+      const record = await updateReviewRecord(owner, knowledgeId, reviewStatus);
+      if (!record) return sendJson(res, 404, { ok: false, error: "Knowledge item not found" });
+      return sendJson(res, 200, { ok: true, knowledge: record });
+    } catch (error) {
+      const status = error instanceof CloudTaskError || error instanceof KnowledgeStoreError ? error.status : 500;
+      return sendJson(res, status, {
+        ok: false,
+        error: status === 500 ? "Knowledge review is temporarily unavailable" : error.message,
+      });
+    }
+  };
 }
 
 const handler = createKnowledgeReviewHandler();
