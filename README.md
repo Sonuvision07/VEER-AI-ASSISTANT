@@ -137,3 +137,8 @@ New exports use backup version 2 and include each record's optional `duplicate_o
 ## Step 30 — Restore duplicate and conflict safety
 
 Restore preparation now validates a chunk and removes repeated canonical content hashes before any database insert, reporting those in-file duplicates as skipped. Database inserts use untargeted `ON CONFLICT DO NOTHING`, so either a content-hash conflict or a primary-key collision is skipped instead of aborting the import. Restore remains additive: it never overwrites or deletes existing rows. Automated tests cover repeated records, formatting-normalized duplicates, distinct source URLs, invalid records, and the 500-record request cap. Each 500-record request is still a separate restore unit; the complete multi-request file is not an all-or-nothing transaction.
+
+
+## Step 28 — Safe duplicate relationship unlink
+
+The Knowledge Manager now lets an administrator explicitly unlink a marked duplicate from its canonical record. The protected `POST /api/knowledge/duplicates/unlink` endpoint requires both IDs and clears the relationship only when the stored pair exactly matches the request. This prevents a stale UI action from clearing a different relationship. The knowledge record is never deleted; after unlinking, it becomes eligible for chat retrieval and duplicate scanning again. Unlinking does not alter verification status or source content.
