@@ -109,3 +109,27 @@ test("list and delete operations always scope SQL by authenticated owner", async
   assert.match(calls[1].statement, /WHERE owner = \? AND knowledge_id = \?/);
   assert.deepEqual(calls[1].params, ["owner-beta", "123e4567-e89b-12d3-a456-426614174000"]);
 });
+
+test("manual review updates are owner-scoped and only mark verified on explicit approval", async () => {
+  const calls = [];
+  const sql = async (strings, ...params) => {
+    const statement = strings.join("?");
+    if (/UPDATE veer_knowledge/.test(statement)) {
+      calls.push({ statement, params });
+      return [{ knowledge_id: params[0], review_status: statement.includes("'verified'") ? "verified" : "needs_review" }];
+    }
+    return [];
+  };
+  const { updateKnowledgeReview } = await import("./knowledgeStore.js");
+  const id = "123e4567-e89b-12d3-a456-426614174000";
+  const approved = await updateKnowledgeReview("owner-alpha", id, "verified", { sql });
+  assert.equal(approved.review_status, "verified");
+  assert.match(calls[0].statement, /review_status = 'verified', last_verified_at = NOW\(\)/);
+  assert.match(calls[0].statement, /WHERE owner = \? AND knowledge_id = \?/);
+  assert.deepEqual(calls[0].params, ["owner-alpha", id]);
+  const reverted = await updateKnowledgeReview("owner-beta", id, "needs_review", { sql });
+  assert.equal(reverted.review_status, "needs_review");
+  assert.match(calls[1].statement, /last_verified_at = NULL/);
+  assert.deepEqual(calls[1].params, ["owner-beta", id]);
+  await assert.rejects(updateKnowledgeReview("owner-alpha", id, "approved", { sql }), /verified or needs_review/);
+});
