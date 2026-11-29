@@ -168,3 +168,12 @@ All seven Knowledge HTTP routes now use this shared policy rather than repeating
 Added tests to `web/server/test/knowledge-route-auth.test.js` for valid owner identity, expired session denial, revoked/missing session denial, separate administrator scope, forged owner ID resistance, and distinct owner identities from two session lookups. The existing anonymous HTTP subprocess test remains in that file.
 
 Verification limitation: these tests are committed but have not been run here. The server TypeScript build and full test suite remain unverified; no CI run is available for the latest commit. The two-owner test exercises the authorization resolver with injected session records, **not** PostgreSQL row-level isolation. Live migrations 001/002 remain unapplied, and owner writes must stay disabled until database verification.
+
+## Step 19 — migration safety regression coverage (2026-11-29)
+
+- Added `web/server/test/knowledge-migrations.test.js` to assert that migration 001 adds nullable `owner_id`, leaves legacy rows unadopted, and does not drop existing uniqueness.
+- Added static checks that migration 002 runs transactionally, verifies the `content_hash` column, replaces the old single-column unique constraint, and creates separate partial unique indexes for legacy NULL-owner rows and authenticated owners.
+- Added a regression check that the SQL conflict-target predicates match the two application upserts, plus a guard check that owner writes remain behind `VEER_OWNER_KNOWLEDGE_WRITES_ENABLED`.
+- These are source-level migration contract tests, not PostgreSQL execution tests. No live database was available in this step; neither migration has been applied or validated against a real PostgreSQL instance.
+- The server test script runs the TypeScript build before `node --test`, but this step did not execute the build or test suite. No passing build/test/CI result is claimed.
+- Owner writes must remain disabled until migrations 001 and 002 are applied in a controlled environment and PostgreSQL integration tests verify two-owner isolation, duplicate handling, review/update paths, comparison, and quality-report queries.
