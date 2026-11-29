@@ -30,7 +30,9 @@ export function buildVerifiedKnowledgeContext(items, maxChars = 7000) {
     const content = String(item.content || "").slice(0, 1800);
     if (!content.trim()) continue;
     const source = String(item.sourceRef || item.sourceType || "VEER knowledge").slice(0, 300);
-    const sourceId = String(item.id || "").replace(/[^0-9]/g, "").slice(0, 20);\n    const citation = sourceId ? "Citation token: [[VEER_SOURCE:" + sourceId + "]]\\n" : "";\n    const section = "[Verified knowledge: " + title + "]\\n" + citation + "Source reference: " + source + "\\n" + content;
+    const sourceId = String(item.id || "").replace(/[^0-9]/g, "").slice(0, 20);
+    const citation = sourceId ? "Citation token: [[VEER_SOURCE:" + sourceId + "]]\n" : "";
+    const section = "[Verified knowledge: " + title + "]\n" + citation + "Source reference: " + source + "\n" + content;
     if (used + section.length > limit) {
       const remaining = limit - used;
       if (remaining > 200) sections.push(section.slice(0, remaining));
