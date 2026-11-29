@@ -85,3 +85,49 @@ test("requires an audit result before moving the next review date", async () => 
   assert.equal(result.failed, 1);
   assert.equal(calls.some(call => /UPDATE veer_knowledge/.test(call.statement)), false);
 });
+
+import { evaluateSavedKnowledgeEvidence } from "./knowledgeLearningScheduler.js";
+
+test("parses a constrained AI verdict only when synthesis cites supplied evidence", async () => {
+  const result = await evaluateSavedKnowledgeEvidence({
+    claim: { topic: "Battery safety", summary: "The device has thermal protection." },
+    evidence: [{ title: "Manual", url: "https://example.org/manual", snippet: "Thermal protection is described." }],
+  }, {
+    synthesize: async input => {
+      assert.match(input.query, /Battery safety/);
+      return {
+        answer: '{"verdict":"supported","confidence":0.88,"rationale":"Manual confirms the feature."} [S1]',
+        citations: [{ id: "S1", url: "https://example.org/manual" }],
+      };
+    },
+  });
+  assert.deepEqual(result, {
+    verdict: "supported",
+    confidence: 0.88,
+    rationale: "Manual confirms the feature.",
+  });
+});
+
+test("fails closed when AI verdict has no cited evidence", async () => {
+  await assert.rejects(evaluateSavedKnowledgeEvidence({
+    claim: { topic: "Topic", summary: "Claim" },
+    evidence: [{ title: "Source", url: "https://example.org", snippet: "Evidence" }],
+  }, {
+    synthesize: async () => ({
+      answer: '{"verdict":"supported","confidence":0.9,"rationale":"Looks true."}',
+      citations: [],
+    }),
+  }), /no source citations/);
+});
+
+test("rejects malformed or out-of-range AI verdict JSON", async () => {
+  await assert.rejects(evaluateSavedKnowledgeEvidence({
+    claim: { topic: "Topic", summary: "Claim" },
+    evidence: [{ title: "Source", url: "https://example.org", snippet: "Evidence" }],
+  }, {
+    synthesize: async () => ({
+      answer: '{"verdict":"maybe","confidence":4,"rationale":""} [S1]',
+      citations: [{ id: "S1" }],
+    }),
+  }), /invalid verdict/);
+});
