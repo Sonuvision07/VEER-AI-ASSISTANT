@@ -170,3 +170,24 @@ export async function listKnowledge(owner, { sql = getDatabase(), limit = 20 } =
       last_verified_at, review_after, review_status, (review_after <= NOW()) AS stale
     FROM veer_knowledge WHERE owner=${owner} ORDER BY updated_at DESC LIMIT ${limit}`;
 }
+
+export async function updateKnowledgeReview(owner, knowledgeId, reviewStatus, { sql = getDatabase() } = {}) {
+  if (typeof owner !== "string" || !owner.trim() || owner.length > 200) {
+    throw new KnowledgeStoreError("Knowledge owner is invalid", 401);
+  }
+  if (typeof knowledgeId !== "string" || !/^[0-9a-f-]{36}$/i.test(knowledgeId)) {
+    throw new KnowledgeStoreError("Knowledge ID is invalid");
+  }
+  if (reviewStatus !== "verified" && reviewStatus !== "needs_review") {
+    throw new KnowledgeStoreError("Review status must be verified or needs_review");
+  }
+  await ensureKnowledgeSchema(sql);
+  const rows = reviewStatus === "verified"
+    ? await sql`UPDATE veer_knowledge SET review_status = 'verified', last_verified_at = NOW(), updated_at = NOW()
+        WHERE owner = ${owner} AND knowledge_id = ${knowledgeId}
+        RETURNING knowledge_id, topic, review_status, last_verified_at`
+    : await sql`UPDATE veer_knowledge SET review_status = 'needs_review', last_verified_at = NULL, updated_at = NOW()
+        WHERE owner = ${owner} AND knowledge_id = ${knowledgeId}
+        RETURNING knowledge_id, topic, review_status, last_verified_at`;
+  return rows[0] || null;
+}
