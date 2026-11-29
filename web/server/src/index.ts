@@ -83,7 +83,10 @@ const server = createServer(async (req, res) => {
       role: m.role === "assistant" ? "assistant" as const : "user" as const,
       content: i === all.length - 1 ? input.prompt!.slice(0, 100000) : m.content.slice(0, 12000)
     }));
-    const configuredTimeout = Number(process.env.VEER_PROVIDER_TIMEOUT_MS || 20000);\n    const providerTimeoutMs = Number.isFinite(configuredTimeout) ? Math.min(60000, Math.max(1000, configuredTimeout)) : 20000;\n    for (const candidate of candidates) {
+    const configuredTimeout = Number(process.env.VEER_PROVIDER_TIMEOUT_MS || 20000);
+    const providerTimeoutMs = Number.isFinite(configuredTimeout) ? Math.min(60000, Math.max(1000, configuredTimeout)) : 20000;
+    for (const candidate of candidates) {
+      if (!providerCircuitAllowsAttempt(candidate.id)) continue;
       let emitted = false;
       try {
         const emit = (chunk:string) => {
@@ -94,10 +97,14 @@ const server = createServer(async (req, res) => {
           }
         };
         if (candidate.id === "gemini") {
-          await runWithProviderTimeout(providerTimeoutMs, controller.signal, signal =>\n            streamGeminiProvider(candidate, systemInstruction, contents, maxOutputTokens, signal, emit)\n          );
+          await runWithProviderTimeout(providerTimeoutMs, controller.signal, signal =>
+            streamGeminiProvider(candidate, systemInstruction, contents, maxOutputTokens, signal, emit)
+          );
         } else {
           if ((input.attachments || []).length) throw new Error("Image attachments require Gemini.");
-          await runWithProviderTimeout(providerTimeoutMs, controller.signal, signal =>\n            streamCompatibleProvider(candidate, systemInstruction, compatibleMessages, maxOutputTokens, signal, emit)\n          );
+          await runWithProviderTimeout(providerTimeoutMs, controller.signal, signal =>
+            streamCompatibleProvider(candidate, systemInstruction, compatibleMessages, maxOutputTokens, signal, emit)
+          );
         }
         if (!disconnected && !res.destroyed) {
           if (!res.headersSent) res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "Connection": "keep-alive" });
