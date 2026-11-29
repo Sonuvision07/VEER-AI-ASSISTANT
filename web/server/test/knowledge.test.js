@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, knowledgeContentSimilarity, findKnowledgeDuplicateCandidates, validateKnowledgeBackupItem, normalizeKnowledgeContent, knowledgeContentHash, previewKnowledgeBackupItems, verifyKnowledgeBackupChecksum, isValidKnowledgeDuplicateLink, isValidKnowledgeUnlink, validateKnowledgeRestoreAuditInput, prepareKnowledgeBackupRestore } from "../dist/knowledge.js";
+import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, knowledgeContentSimilarity, findKnowledgeDuplicateCandidates, validateKnowledgeBackupItem, normalizeKnowledgeContent, knowledgeContentHash, previewKnowledgeBackupItems, verifyKnowledgeBackupChecksum, isValidKnowledgeDuplicateLink, isValidKnowledgeUnlink, isSafeKnowledgeDuplicateTransition, validateKnowledgeRestoreAuditInput, prepareKnowledgeBackupRestore } from "../dist/knowledge.js";
 
 test("backup checksum verification accepts intact payloads and reports record validity", () => {
   const items = [{
@@ -444,4 +444,13 @@ test("backup manifest verifies item and duplicate-link counts", () => {
   assert.equal(result.duplicateLinkCount, 1);
   assert.throws(() => verifyKnowledgeBackupChecksum(items, { algorithm: "SHA-256", value }, { ...manifest, item_count: 3 }), /manifest counts/i);
   assert.throws(() => verifyKnowledgeBackupChecksum(items, { algorithm: "SHA-256", value }, { ...manifest, duplicate_link_count: 0 }), /manifest counts/i);
+});
+
+
+test("duplicate relationship safety prevents canonical chains and reparenting existing canonicals", () => {
+  const duplicate = "a".repeat(32), canonical = "b".repeat(32);
+  assert.equal(isSafeKnowledgeDuplicateTransition(duplicate, canonical, false, false), true);
+  assert.equal(isSafeKnowledgeDuplicateTransition(duplicate, canonical, true, false), false);
+  assert.equal(isSafeKnowledgeDuplicateTransition(duplicate, canonical, false, true), false);
+  assert.equal(isSafeKnowledgeDuplicateTransition(duplicate, duplicate, false, false), false);
 });
