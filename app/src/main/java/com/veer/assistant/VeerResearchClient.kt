@@ -46,17 +46,11 @@ class VeerResearchClient(baseUrl: String, token: String) {
 
     /** Imports exactly one curated topic so each request stays within serverless/provider time limits. */
     fun bootstrapKnowledge(pack: String, startIndex: Int): JSONObject {
-        require(pack in BOOTSTRAP_PACKS) { "Choose a valid knowledge pack" }
-        require(startIndex >= 0) { "Invalid bootstrap cursor" }
+        validateBootstrapRequest(pack, startIndex)
         val body = JSONObject().put("pack", pack).put("start_index", startIndex).put("batch_size", 1)
         val response = request("/api/knowledge/bootstrap", body, connectTimeoutMs = 5_000, readTimeoutMs = 65_000)
         if (!response.optBoolean("ok", false)) throw IOException(response.optString("error").ifBlank { "Knowledge bootstrap failed" })
-        val total = response.optInt("total_topics", -1)
-        val next = response.optInt("next_index", -1)
-        if (total < 1 || next !in 0..total || response.optInt("processed", -1) !in 0..1) {
-            throw IOException("Bootstrap service returned invalid progress")
-        }
-        return response
+        return validateBootstrapResponse(response, startIndex)
     }
 
     /** Returns only fresh owner-scoped knowledge, with source attribution, for answer-time context. */
@@ -168,4 +162,36 @@ private fun validateResearchToken(raw:String):String {
     val value=raw.trim()
     require(value.length>=32 && value.none { it.isWhitespace() || it.isISOControl() }) { "Cloud API token must be at least 32 characters with no spaces" }
     return value
+}
+
+
+/** Validates bootstrap inputs independently of networking so Android tests can exercise them. */
+internal fun validateBootstrapRequest(pack: String, startIndex: Int) {
+    require(pack in setOf("foundation", "india", "technology", "career", "life_skills")) {
+        "Choose a valid knowledge pack"
+    }
+    require(startIndex >= 0) { "Invalid bootstrap cursor" }
+}
+
+/** Rejects malformed progress while preserving a legitimate per-topic research failure for retry. */
+internal fun validateBootstrapResponse(response: JSONObject, expectedStartIndex: Int): JSONObject {
+    val total = response.optInt("total_topics", -1)
+    val start = response.optInt("start_index", -1)
+    val next = response.optInt("next_index", -1)
+    val processed = response.optInt("processed", -1)
+    val succeeded = response.optInt("succeeded", -1)
+    val failed = response.optInt("failed", -1)
+    val done = response.optBoolean("done", false)
+    val results = response.optJSONArray("results")
+    val item = results?.optJSONObject(0)
+    val itemOk = item?.optBoolean("ok", false) == true
+
+    if (total < 1 || expectedStartIndex !in 0 until total ||
+        start != expectedStartIndex || next != expectedStartIndex + 1 ||
+        processed != 1 || results?.length() != 1 || item == null ||
+        succeeded != (if (itemOk) 1 else 0) || failed != (if (itemOk) 0 else 1) ||
+        done != (next == total)) {
+        throw IOException("Bootstrap service returned invalid progress")
+    }
+    return response
 }
