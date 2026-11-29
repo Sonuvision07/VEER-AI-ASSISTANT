@@ -774,12 +774,11 @@ export function validateKnowledgeRestoreAuditCheckpoints(input: {
   let progress;
   try { progress = summarizeKnowledgeRestoreProgress(checkpoints, input.itemBatchCount, input.linkBatchCount); }
   catch { return false; }
-  const itemSkipped = input.skipped - (input.linksSkipped ?? 0);
-  return itemSkipped >= 0
+  return
     && progress.completedItemBatches === input.itemBatchCount
     && progress.completedLinkBatches === input.linkBatchCount
     && progress.totals.inserted === input.inserted
-    && progress.totals.skipped === itemSkipped + (input.linksSkipped ?? 0)
+    && progress.totals.skipped === input.skipped + (input.linksSkipped ?? 0)
     && progress.totals.invalid === input.invalid
     && progress.totals.linked === (input.linksRestored ?? 0);
 }
