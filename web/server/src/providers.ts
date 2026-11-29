@@ -180,3 +180,31 @@ export async function streamGeminiProvider(
     }
   } finally { reader.releaseLock(); }
 }
+
+
+/** Run one upstream attempt with its own deadline while preserving client cancellation. */
+export async function runWithProviderTimeout<T>(
+  timeoutMs: number,
+  parentSignal: AbortSignal,
+  run: (signal: AbortSignal) => Promise<T>
+): Promise<T> {
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 1) throw new TypeError("Provider timeout must be positive.");
+  const attempt = new AbortController();
+  let timedOut = false;
+  const abortFromParent = () => attempt.abort(parentSignal.reason);
+  if (parentSignal.aborted) abortFromParent();
+  else parentSignal.addEventListener("abort", abortFromParent, { once: true });
+  const timer = setTimeout(() => {
+    timedOut = true;
+    attempt.abort(new Error("Provider attempt timed out."));
+  }, timeoutMs);
+  try {
+    return await run(attempt.signal);
+  } catch (error) {
+    if (timedOut) throw new Error("Provider request failed (408): provider timeout");
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    parentSignal.removeEventListener("abort", abortFromParent);
+  }
+}
