@@ -8,7 +8,7 @@ The server now includes reusable PKCE S256 and signed OAuth state primitives.
 - Callback handlers must still authenticate the same user session, validate exact provider/redirect URI, consume state once, exchange the code server-side, and store tokens in an encrypted vault.
 - Do not expose verifier, state secret, access tokens, or refresh tokens to browser code or logs.
 
-This is a security primitive, not a live OAuth integration. No callback route or token storage is enabled in this change.
+The API route handlers and encrypted token vault are implemented, but they are not yet a live usable sign-in experience: no trusted login/session-issuance endpoint exists, provider credentials are not registered here, and no deployment or end-to-end provider test has been performed.
 
 
 ## Authenticated OAuth API routes (Phase 11, Step 11.11)
