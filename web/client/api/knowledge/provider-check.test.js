@@ -249,3 +249,35 @@ test("provider check preserves rate-limit status without exposing credentials or
     globalThis.fetch = previous.fetch;
   }
 });
+
+
+test("invalid bearer token never triggers an external AI provider request", async () => {
+  const previous = {
+    token: process.env.VEER_CLOUD_API_TOKEN,
+    gemini: process.env.GEMINI_API_KEY,
+    fetch: globalThis.fetch,
+  };
+  process.env.VEER_CLOUD_API_TOKEN = "expected-token-value-".padEnd(40, "x");
+  process.env.GEMINI_API_KEY = "private-provider-key";
+  let fetchCalls = 0;
+  globalThis.fetch = async () => {
+    fetchCalls += 1;
+    throw new Error("Provider must not be called for unauthorized requests");
+  };
+  const res = createResponse();
+  try {
+    await handler({
+      method: "POST",
+      headers: { authorization: "Bearer wrong-token-value-".padEnd(40, "x") },
+    }, res);
+    assert.equal(res.statusCode, 401);
+    assert.equal(fetchCalls, 0);
+    assert.equal(JSON.parse(res.body).ok, false);
+  } finally {
+    if (previous.token === undefined) delete process.env.VEER_CLOUD_API_TOKEN;
+    else process.env.VEER_CLOUD_API_TOKEN = previous.token;
+    if (previous.gemini === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = previous.gemini;
+    globalThis.fetch = previous.fetch;
+  }
+});
