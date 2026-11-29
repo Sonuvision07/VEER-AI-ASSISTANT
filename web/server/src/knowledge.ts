@@ -250,7 +250,7 @@ export async function getKnowledgeDuplicateCandidates() {
   const sql = await ensureKnowledgeTable();
   const items = await sql`SELECT id,title,content,source_url,source_name,verification_status,created_at
     FROM veer_knowledge_items ORDER BY created_at DESC LIMIT 300`;
-  return findKnowledgeDuplicateCandidates(items);
+  return findKnowledgeDuplicateCandidates(items as Array<{ id:string; title:string; content:string; source_url:string; source_name:string; verification_status:string; created_at:string|Date }>);
 }
 
 export function normalizeKnowledgeTitle(title: string): string {
