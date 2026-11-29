@@ -72,3 +72,15 @@ Added an owner-scoped write/search path in `knowledge.ts`:
 - Added migration `002_owner_scoped_knowledge_dedupe.sql`: drops the old table-level unique constraint on content_hash and creates a partial unique index for non-NULL owner IDs. Migration 001 must be applied first.
 
 Safety boundary: these new functions are not yet wired to HTTP routes or chat. The new save path requires migration 002 to have been applied; until then its ON CONFLICT target is not backed by the matching index and must not be exposed. Existing admin bearer routes continue using legacy global functions. Owner-scoped review, update, comparison, quality-report SQL, provider vault scoping, route authorization and live database integration tests remain outstanding. No migration has been applied to a live database.
+
+
+### Step 13 implementation note (2026-11-29)
+
+Added additive owner-scoped review/report functions in `knowledge.ts`:
+- `listOwnerKnowledgeForReview(ownerId)` filters the review list by owner.
+- `manageOwnerKnowledge(ownerId, input)` puts the owner predicate outside status/search OR branches.
+- `updateOwnerKnowledgeVerification(ownerId, id, status)` updates only a matching owner's unverified row and accepts UUID-shaped IDs.
+- `getOwnerKnowledgeSourceComparison(ownerId)` filters rows before aggregation.
+- `getOwnerKnowledgeQualityReport(ownerId)` builds an owner-filtered CTE for every query; conflict joins and correlated source-count subqueries read only that CTE.
+
+Validation tests cover missing owner context, malformed IDs, and invalid management filters. These remain additive functions and are not wired to routes. They require the owner_id column migration before database use. No live database integration test or CI run has verified the SQL. Existing admin/global functions and routes remain unchanged pending an atomic route/data-layer transition.
