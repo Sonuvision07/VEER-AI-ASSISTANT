@@ -159,6 +159,42 @@ export function isKnowledgeStale(createdAt: string | Date, now = Date.now()): bo
   return Number.isFinite(timestamp) && now - timestamp > 180 * 24 * 60 * 60 * 1000;
 }
 
+export type KnowledgeReviewPriority = "high" | "medium" | "low";
+
+export function calculateReviewPriority(input: { sourceCount: number; recordCount: number; hasUnverified: boolean; isStale: boolean }): KnowledgeReviewPriority {
+  const sources = Math.max(0, Math.floor(input.sourceCount || 0));
+  const records = Math.max(0, Math.floor(input.recordCount || 0));
+  if ((sources >= 3 && input.hasUnverified) || records >= 4 || (input.isStale && input.hasUnverified && sources >= 2)) return "high";
+  if (sources >= 2 || input.hasUnverified || input.isStale) return "medium";
+  return "low";
+}
+
+export async function getKnowledgeSourceComparison() {
+  const sql = await ensureKnowledgeTable();
+  const rows = await sql`SELECT
+      lower(regexp_replace(title, '[^a-zA-Z0-9]+', '', 'g')) AS normalized_title,
+      MIN(title) AS title,
+      COUNT(*)::int AS record_count,
+      COUNT(DISTINCT lower(regexp_replace(split_part(split_part(source_url, '://', 2), '/', 1), '^www\\.', '', 'i')))::int AS source_count,
+      array_agg(DISTINCT source_name) AS source_names,
+      array_agg(DISTINCT source_url) AS source_urls,
+      bool_or(verification_status = 'unverified') AS has_unverified,
+      MAX(created_at) AS latest_created_at,
+      MIN(created_at) AS oldest_created_at
+    FROM veer_knowledge_items
+    GROUP BY lower(regexp_replace(title, '[^a-zA-Z0-9]+', '', 'g'))
+    HAVING length(lower(regexp_replace(title, '[^a-zA-Z0-9]+', '', 'g'))) >= 8 AND COUNT(*) > 1
+    ORDER BY COUNT(DISTINCT lower(regexp_replace(split_part(split_part(source_url, '://', 2), '/', 1), '^www\\.', '', 'i'))) DESC,
+      MAX(created_at) DESC
+    LIMIT 30`;
+  return rows.map((row: any) => {
+    const isStale = isKnowledgeStale(row.oldest_created_at);
+    const hasUnverified = Boolean(row.has_unverified);
+    return { ...row, priority: calculateReviewPriority({ sourceCount: Number(row.source_count), recordCount: Number(row.record_count), hasUnverified, isStale }), isStale,
+      note: "Matching titles are grouped for comparison only; different sources do not prove that a claim is true." };
+  });
+}
+
 export async function getKnowledgeQualityReport() {
   const sql = await ensureKnowledgeTable();
   const possibleConflicts = await sql`SELECT a.id AS first_id, a.title AS first_title, a.content AS first_content,
