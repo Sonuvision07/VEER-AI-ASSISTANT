@@ -11,6 +11,7 @@ type Credential = { provider: ProviderId; updatedAt: string };
 type KnowledgeItem = { id:string; title:string; content:string; source_url:string; source_name:string; verification_status:string; created_at:string };
 type QualityConflict = { first_id:string; first_title:string; first_content:string; first_source_url:string; first_source_name:string; first_status:string; second_id:string; second_title:string; second_content:string; second_source_url:string; second_source_name:string; second_status:string };
 type PotentialContradiction = QualityConflict & { flagged:boolean; reasons:string[] };
+type KnowledgeUpdate = { candidate_id:string; candidate_title:string; candidate_content:string; candidate_source_url:string; candidate_source_name:string; candidate_status:string; candidate_created_at:string; previous_id:string; previous_title:string; previous_source_url:string; previous_source_name:string; previous_status:string; previous_created_at:string };
 type QualitySource = { id:string; title:string; source_url:string; source_name:string; verification_status:string; created_at:string };
 type SourceComparison = { normalized_title:string; display_title:string; record_count:number; distinct_source_count:number; distinct_content_count:number; sources:QualitySource[] };
 type ReviewQueueItem = KnowledgeItem & { review_priority:"high"|"normal"|"low"; distinct_source_count?:number };
@@ -44,6 +45,8 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
   const [qualityReport,setQualityReport] = useState<QualityReport | null>(null);
   const [contradictions,setContradictions] = useState<PotentialContradiction[]>([]);
   const [contradictionPolicy,setContradictionPolicy] = useState("");
+  const [knowledgeUpdates,setKnowledgeUpdates] = useState<KnowledgeUpdate[]>([]);
+  const [updatePolicy,setUpdatePolicy] = useState("");
 
   useEffect(() => {
     let live = true;
@@ -117,6 +120,19 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
       await refreshQuality();
       setKnowledgeMessage("Refresh complete: "+(data.discovered ?? 0)+" new source record(s) saved as unverified. Original record remains unchanged.");
     } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not refresh knowledge."); }
+    finally { setKnowledgeBusy(false); }
+  }
+  async function scanKnowledgeUpdates() {
+    setKnowledgeBusy(true); setKnowledgeMessage("");
+    try {
+      if (!adminToken.trim()) throw new Error("Enter the VEER cloud access token first.");
+      const response = await fetch("/api/knowledge/updates", { headers: { "Authorization":"Bearer " + adminToken.trim() }, cache:"no-store" });
+      const data = await response.json().catch(()=>({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "Knowledge update scan failed ("+response.status+").");
+      setKnowledgeUpdates(Array.isArray(data.updates)?data.updates:[]);
+      setUpdatePolicy(typeof data.policy === "string" ? data.policy : "");
+      setKnowledgeMessage("Knowledge update candidates refreshed. Previous records were not changed.");
+    } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not scan knowledge updates."); }
     finally { setKnowledgeBusy(false); }
   }
   async function scanContradictions() {
@@ -231,6 +247,18 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
         </div>
         {qualityReport && <div className="knowledge-quality-report" role="status">
           <p>{qualityReport.policy}</p>
+          <div className="knowledge-toolbar">
+            <button disabled={knowledgeBusy} onClick={()=>void scanKnowledgeUpdates()}>{knowledgeBusy?"Scanning…":"Check for newer knowledge"}</button>
+            {knowledgeUpdates.length>0 && <span>{knowledgeUpdates.length} update candidates</span>}
+          </div>
+          {updatePolicy && <p>{updatePolicy}</p>}
+          {knowledgeUpdates.length>0 ? knowledgeUpdates.map(item=><article className="knowledge-item" key={item.candidate_id+item.previous_id}>
+            <b>{item.candidate_title}</b>
+            <small>New candidate · {item.candidate_source_name} · {new Date(item.candidate_created_at).toLocaleString()}</small>
+            <p>{item.candidate_content.slice(0,240)}</p>
+            <small>Previous record: {item.previous_source_name} · {new Date(item.previous_created_at).toLocaleString()} · {item.previous_status}</small>
+            <p><a href={item.candidate_source_url} target="_blank" rel="noopener noreferrer">Open newer source ↗</a> · <a href={item.previous_source_url} target="_blank" rel="noopener noreferrer">Open previous source ↗</a></p>
+          </article>) : <p>No update candidates loaded. Run a scan to check.</p>}
           <div className="knowledge-toolbar">
             <button disabled={knowledgeBusy} onClick={()=>void scanContradictions()}>{knowledgeBusy?"Scanning…":"Scan potential contradictions"}</button>
             {contradictions.length>0 && <span>{contradictions.length} potential flags</span>}
