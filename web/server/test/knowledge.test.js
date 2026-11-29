@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction } from "../dist/knowledge.js";
+import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction } from "../dist/knowledge.js";
 
 test("knowledge saving rejects unsafe source protocols before database access", async () => {
   await assert.rejects(
@@ -178,4 +178,12 @@ test("knowledge refresh schedules next review within bounded day range", () => {
   assert.equal(nextKnowledgeCheckDate(now).toISOString(), "2026-12-29T00:00:00.000Z");
   assert.equal(nextKnowledgeCheckDate(now, 0).toISOString(), "2026-11-30T00:00:00.000Z");
   assert.equal(nextKnowledgeCheckDate(now, 999).toISOString(), "2027-11-29T00:00:00.000Z");
+});
+
+test("source diversity counts distinct HTTP(S) hostnames, not URL paths", () => {
+  assert.equal(normalizeSourceDomain("https://www.example.com/a"), "example.com");
+  assert.equal(normalizeSourceDomain("https://example.com/b"), "example.com");
+  assert.equal(normalizeSourceDomain("https://news.example.org/story"), "news.example.org");
+  assert.equal(normalizeSourceDomain("javascript:alert(1)"), "");
+  assert.equal(countDistinctSourceDomains(["https://www.example.com/a", "https://example.com/b", "https://news.example.org/story"]), 2);
 });
