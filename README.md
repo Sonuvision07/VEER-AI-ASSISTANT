@@ -166,3 +166,8 @@ The Knowledge Manager now shows progress while restoring 500-record batches and 
 ## Step 35 — Defensive duplicate-link restore filtering
 
 Duplicate relationships are now collected by a shared, independently tested client helper before restore requests are sent. It rejects malformed record IDs, missing canonical IDs, non-record values, and self-links even when the same ID differs only by letter case. Valid relationships retain their original IDs and are still checked against database state by the protected server endpoint. This avoids sending structurally invalid link rows while keeping restore additive and retry-safe.
+
+
+## Step 35 — Backup export manifest and pagination integrity
+
+New version-2 exports include a manifest with the item count, duplicate-link count, and declared SHA-256 algorithm. The checksum continues to cover the complete serialized item array, including duplicate relationship fields. During export, the client checks each page's format, version, offset, total, page size, and continuation flag; it also verifies the final record count and rejects malformed or repeated record IDs before creating a file. During restore verification, the server independently checks the checksum and, when present, validates manifest counts against the actual items and duplicate-link fields. Older version-2 backups without a manifest remain accepted. These checks detect common truncation, pagination, and metadata errors; they do not provide a database snapshot transaction, prove backup authenticity, or guarantee factual accuracy.
