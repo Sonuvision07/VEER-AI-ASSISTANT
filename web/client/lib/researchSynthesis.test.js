@@ -106,3 +106,25 @@ test("rejects all uncited provider answers so knowledge is never persisted", asy
   }), { status: 422 });
   assert.equal(calls, 2);
 });
+
+
+test("provider connectivity probe returns the first working provider without exposing credentials", async () => {
+  const result = await (await import("./researchSynthesis.js")).checkResearchProvider({
+    env: { GEMINI_API_KEY: "private-gemini-key", GROQ_API_KEY: "private-groq-key" },
+    fetchImpl: async (url) => {
+      if (url.includes("generativelanguage.googleapis.com")) return { ok: false, status: 503 };
+      return { ok: true, text: async () => JSON.stringify({
+        choices: [{ message: { content: "VEER_PROVIDER_OK" } }],
+      }) };
+    },
+  });
+  assert.deepEqual(result, { ok: true, provider: "groq", fallback_used: true });
+  assert.equal(JSON.stringify(result).includes("private-"), false);
+});
+
+test("provider connectivity probe fails safely when no provider is configured", async () => {
+  await assert.rejects(
+    (await import("./researchSynthesis.js")).checkResearchProvider({ env: {}, fetchImpl: async () => { throw new Error("must not call"); } }),
+    { status: 503 },
+  );
+});
