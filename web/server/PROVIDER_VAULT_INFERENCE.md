@@ -207,3 +207,11 @@ No conversation is stored when learning is omitted/false, the answer is too shor
 - The PATCH handler requires `expectedUpdatedAt` and returns HTTP 409 on stale writes, preventing one reviewer from silently overwriting a newer edit. Verified records require explicit confirmation.
 - Apply migration 014 for version history. The database trigger snapshots full before/after content for updates and the old content for deletions; the authenticated audit endpoint returns these owner-scoped snapshots.
 - Build, tests, CI and deployment remain unverified.
+
+
+## Phase 11 — Step 30: enforce re-review after every knowledge edit
+
+- Hardened the authenticated PATCH endpoint so content edits and review-status changes cannot be combined in one request.
+- Every successful title/content edit now sets the record status to `unverified`, regardless of its prior status. This prevents a caller from changing verified content while leaving it trusted, including by attempting to submit `status: "verified"` in the same request.
+- Verified-item edits still require explicit confirmation, and `expectedUpdatedAt` optimistic concurrency checks remain in place. Migration 014 continues to capture before/after snapshots.
+- Build, tests, CI and deployment remain unverified.
