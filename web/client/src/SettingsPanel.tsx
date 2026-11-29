@@ -6,6 +6,8 @@ export default function SettingsPanel({knowledgeToken,useKnowledgeBrain,onKnowle
  const[open,setOpen]=useState(false),[voices,setVoices]=useState<SpeechSynthesisVoice[]>([]),[knowledge,setKnowledge]=useState<KnowledgeItem[]>([]),[knowledgeBusy,setKnowledgeBusy]=useState(false),[knowledgeError,setKnowledgeError]=useState(""),[knowledgeLoaded,setKnowledgeLoaded]=useState(false);
  useEffect(()=>{const synth=window.speechSynthesis;if(!synth)return;const refresh=()=>setVoices(synth.getVoices());refresh();synth.addEventListener("voiceschanged",refresh);return()=>synth.removeEventListener("voiceschanged",refresh)},[]);
  const matching=voices.filter(v=>v.lang.toLowerCase().startsWith(language.toLowerCase().split("-")[0]));
+ useEffect(()=>{setKnowledge([]);setKnowledgeLoaded(false);setKnowledgeError("");},[knowledgeToken,useKnowledgeBrain]);
+
 
  async function loadKnowledge(){
   if(!knowledgeToken.trim()){setKnowledgeError("Enter the cloud token above first.");return}
