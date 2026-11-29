@@ -32,3 +32,26 @@ test("empty or invalid results produce no context", () => {
   assert.equal(buildVerifiedKnowledgeContext([]), "");
   assert.equal(buildVerifiedKnowledgeContext(null), "");
 });
+
+test("database search is owner-scoped and only queries verified records", async () => {
+  let captured;
+  const fakeSql = async (strings, ...values) => {
+    captured = { query: strings.join(" ? "), values };
+    return [];
+  };
+  const { searchVerifiedKnowledge } = await import("./verifiedKnowledge.js");
+  await searchVerifiedKnowledge(fakeSql, "owner-7", "relay theory", 99);
+  assert.match(captured.query, /owner_id = \?/);
+  assert.match(captured.query, /status = 'verified'/);
+  assert.doesNotMatch(captured.query, /unverified|rejected/);
+  assert.ok(captured.values.includes("owner-7"));
+  assert.ok(captured.values.includes("relay theory"));
+  assert.ok(captured.values.includes(8));
+});
+test("short search terms skip the database", async () => {
+  const { searchVerifiedKnowledge } = await import("./verifiedKnowledge.js");
+  let called = false;
+  const fakeSql = async () => { called = true; return []; };
+  assert.deepEqual(await searchVerifiedKnowledge(fakeSql, "owner-7", "a"), []);
+  assert.equal(called, false);
+});
