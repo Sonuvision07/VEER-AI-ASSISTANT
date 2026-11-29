@@ -335,7 +335,9 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
         if (saved) {
           inserted += Number(saved.inserted||0); skipped += Number(saved.skipped||0); invalid += Number(saved.invalid||0);
         } else {
-          const response = await fetch("/api/knowledge/restore", { method:"POST", headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"}, body:JSON.stringify({format:"veer-knowledge-backup",version:2,items:batch}), cache:"no-store" });
+          const batchDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(batch)));
+          const batchChecksum = Array.from(new Uint8Array(batchDigest)).map(byte=>byte.toString(16).padStart(2,"0")).join("");
+          const response = await fetch("/api/knowledge/restore", { method:"POST", headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"}, body:JSON.stringify({format:"veer-knowledge-backup",version:2,items:batch,batch_checksum:{algorithm:"SHA-256",value:batchChecksum}}), cache:"no-store" });
           const result = await response.json().catch(()=>({}));
           if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "Restore failed ("+response.status+").");
           const counts={inserted:Number(result.inserted||0),skipped:Number(result.skipped||0),invalid:Number(result.invalid||0)};
@@ -355,7 +357,9 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
         if (saved) { linked+=Number(saved.linked||0); linkSkipped+=Number(saved.skipped||0); }
         else {
           setRestoreProgress("Restoring duplicate links: batch "+(batchIndex+1)+"/"+linkBatches+"…");
-          const response = await fetch("/api/knowledge/restore/links", {method:"POST",headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"},body:JSON.stringify({format:"veer-knowledge-backup",version:2,links:batch}),cache:"no-store"});
+          const linkDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(batch)));
+          const linkChecksum = Array.from(new Uint8Array(linkDigest)).map(byte=>byte.toString(16).padStart(2,"0")).join("");
+          const response = await fetch("/api/knowledge/restore/links", {method:"POST",headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"},body:JSON.stringify({format:"veer-knowledge-backup",version:2,links:batch,batch_checksum:{algorithm:"SHA-256",value:linkChecksum}}),cache:"no-store"});
           const result = await response.json().catch(()=>({}));
           if (!response.ok) throw new Error(typeof result.error==="string"?result.error:"Duplicate link restore failed ("+response.status+").");
           const counts={linked:Number(result.linked||0),skipped:Number(result.skipped||0)};
