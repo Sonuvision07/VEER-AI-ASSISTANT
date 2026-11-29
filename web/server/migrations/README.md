@@ -35,3 +35,16 @@ A later reviewed migration must coordinate with application code to:
 - Add integration tests for two distinct owners before deployment.
 
 No migration should automatically claim NULL-owner records for the first account that logs in.
+
+
+## 002_owner_scoped_knowledge_dedupe.sql
+
+Apply only after migration 001 and during a coordinated deployment of the matching application code.
+
+- Removes the old table-level global unique constraint on `content_hash`.
+- Creates `veer_knowledge_legacy_content_hash_uidx` for the legacy administrator namespace (`owner_id IS NULL`).
+- Creates `veer_knowledge_owner_content_hash_uidx` for authenticated owner rows (`owner_id IS NOT NULL`).
+- The legacy admin upsert must use `ON CONFLICT (content_hash) WHERE owner_id IS NULL`; the owner upsert uses `ON CONFLICT (owner_id, content_hash) WHERE owner_id IS NOT NULL`.
+- This preserves independent deduplication in each namespace and allows two owners to save identical content without overwriting each other.
+
+The migration is committed but has not been applied to a live database. Keep `VEER_OWNER_KNOWLEDGE_WRITES_ENABLED` unset/false until an operator applies and verifies both partial unique indexes and the application code deployed with them.
