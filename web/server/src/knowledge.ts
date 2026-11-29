@@ -78,7 +78,8 @@ export async function saveKnowledgeItem(input: { title: string; content: string;
   const sql = await ensureKnowledgeTable();
   const rows = await sql`INSERT INTO veer_knowledge_items (id,title,content,source_url,source_name,content_hash,verification_status)
     VALUES (${id},${title},${content},${source.toString()},${sourceName},${hash},'unverified')
-    ON CONFLICT (content_hash) DO UPDATE SET title=EXCLUDED.title, content=EXCLUDED.content, source_url=EXCLUDED.source_url
+    ON CONFLICT (content_hash) WHERE owner_id IS NULL
+    DO UPDATE SET title=EXCLUDED.title, content=EXCLUDED.content, source_url=EXCLUDED.source_url
     RETURNING id,title,source_url,source_name,verification_status,created_at`;
   return rows[0];
 }
