@@ -37,3 +37,23 @@ Register exact callback URLs with each provider:
 - `https://your-deployed-domain.example/api/auth/google/callback`
 
 **Important rollout blocker:** these routes do not create a login session. A trusted sign-in/session-issuance flow must first verify a provider identity and call `createUserSession`; do not create sessions from a user-supplied owner ID or the shared `VEER_CLOUD_OWNER_ID`. Until that login issuer exists and is deployed, the OAuth start routes correctly return 401 for users without a valid session. Provider app credentials and environment secrets must also be configured in the deployment environment. No live provider connection has been verified.
+
+
+## Login and session issuance (Phase 11, Step 11.12)
+
+Login endpoints are now provided for the two configured OAuth identity providers:
+
+- `POST /api/auth/login/github`
+- `POST /api/auth/login/google`
+
+The login start endpoint requires an exact HTTPS `Origin` matching `VEER_PUBLIC_URL`. It creates a short-lived, one-time login transaction, sets a Secure + HttpOnly + SameSite=Lax browser-binding cookie, and returns the fixed provider authorization URL. The transaction stores only a hash of the browser nonce and an AES-GCM encrypted PKCE verifier. The callback reuses the provider's fixed callback path and distinguishes login from account linking by whether a valid VEER session already exists.
+
+On login callback, VEER verifies the state signature, provider, exact callback URI, expiry, one-time database consumption, and browser-binding cookie before exchanging the code. It then obtains the provider's verified stable subject, derives the owner ID exclusively from that identity (`github:<id>` or `google:<sub>`), creates a random session, stores only token hashes, and returns Secure HttpOnly session + CSRF cookies. No owner ID is accepted from the browser. Login does not automatically merge a Google identity and GitHub identity; they remain separate owner accounts until a deliberate account-linking feature is implemented.
+
+The callback path is shared with the account-link flow:
+- If a valid VEER session exists, it performs account linking for that session owner.
+- If no valid VEER session exists, it completes login using the browser-bound login transaction.
+
+The login transaction table is `veer_login_oauth_transactions`; it is created lazily by the login transaction store. Existing OAuth client IDs/secrets and server encryption/state secrets remain required. Configure the exact provider callback URLs listed above.
+
+**Still not verified:** no provider app credentials have been installed, no database-backed end-to-end login has been run, and no deployment or Android browser session test has been performed. Google/GitHub login cannot work in production until the operator configures those secrets and the app's exact callback URLs.
