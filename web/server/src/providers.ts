@@ -1,5 +1,8 @@
+import { createDecipheriv } from "node:crypto";
+import { neon } from "@neondatabase/serverless";
+
 export type ProviderId = "gemini" | "groq" | "openrouter" | "openai" | "xai";
-type ProviderConfig = { id: ProviderId; key: string; baseUrl?: string; model: string };
+export type ProviderConfig = { id: ProviderId; key: string; baseUrl?: string; model: string };
 
 const definitions: Array<{id:ProviderId;env:string;baseUrl?:string;modelEnv:string;fallbackModel:string}> = [
   { id:"gemini", env:"GEMINI_API_KEY", modelEnv:"GEMINI_MODEL", fallbackModel:"gemini-2.5-flash" },
@@ -16,10 +19,46 @@ export function configuredProviders(): ProviderConfig[] {
   });
 }
 
-export function selectedProvider(): ProviderConfig | undefined {
-  const available = configuredProviders();
+export function selectedProvider(available: ProviderConfig[] = configuredProviders()): ProviderConfig | undefined {
   const requested = (process.env.VEER_DEFAULT_PROVIDER || "gemini").toLowerCase() as ProviderId;
   return available.find(p => p.id === requested) || available[0];
+}
+
+export function decryptProviderCredential(encryptedHex: string, ivHex: string, authTagHex: string, encryptionSecret: string): string {
+  if (!/^[a-fA-F0-9]{64}$/.test(encryptionSecret)) throw new Error("Invalid credential encryption key.");
+  if (!/^(?:[a-fA-F0-9]{2})+$/.test(encryptedHex)) throw new Error("Invalid encrypted credential payload.");
+  if (!/^[a-fA-F0-9]{24}$/.test(ivHex)) throw new Error("Invalid credential IV.");
+  if (!/^[a-fA-F0-9]{32}$/.test(authTagHex)) throw new Error("Invalid credential authentication tag.");
+  const decipher = createDecipheriv("aes-256-gcm", Buffer.from(encryptionSecret, "hex"), Buffer.from(ivHex, "hex"));
+  decipher.setAuthTag(Buffer.from(authTagHex, "hex"));
+  return Buffer.concat([decipher.update(Buffer.from(encryptedHex, "hex")), decipher.final()]).toString("utf8");
+}
+
+export async function configuredProvidersWithVault(): Promise<ProviderConfig[]> {
+  const environmentProviders = configuredProviders();
+  const databaseUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  const encryptionSecret = process.env.VEER_CREDENTIAL_ENCRYPTION_KEY || "";
+  if (!databaseUrl || !/^[a-fA-F0-9]{64}$/.test(encryptionSecret)) return environmentProviders;
+  try {
+    const sql = neon(databaseUrl);
+    const owner = process.env.VEER_CLOUD_OWNER_ID || "primary";
+    const rows = await sql`SELECT provider,encrypted_data,iv,auth_tag FROM veer_provider_credentials WHERE owner=${owner}`;
+    const saved = new Map<ProviderId,string>();
+    for (const row of rows) {
+      if (!["gemini","groq","openrouter","openai","xai"].includes(row.provider)) continue;
+      const plain = decryptProviderCredential(String(row.encrypted_data), String(row.iv), String(row.auth_tag), encryptionSecret);
+      if (plain) saved.set(row.provider as ProviderId, plain);
+    }
+    return definitions.flatMap(definition => {
+      const envProvider = environmentProviders.find(item => item.id === definition.id);
+      const savedKey = saved.get(definition.id);
+      const keyValue = envProvider?.key || savedKey;
+      return keyValue ? [{ id:definition.id, key:keyValue, baseUrl:definition.baseUrl, model:envProvider?.model || process.env[definition.modelEnv]?.trim() || definition.fallbackModel }] : [];
+    });
+  } catch {
+    // A vault outage must not expose secrets or take down chat; environment providers remain available.
+    return environmentProviders;
+  }
 }
 
 export async function streamCompatibleProvider(
