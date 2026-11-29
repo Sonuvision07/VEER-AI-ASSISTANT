@@ -85,3 +85,37 @@ export async function searchLiveWeb(prompt: string, parentSignal?: AbortSignal):
     parentSignal?.removeEventListener("abort", abortFromParent);
   }
 }
+
+
+export function createWebCitationStreamFilter(allowedTokens: Set<string>) {
+  const marker = "[[VEER_WEB_SOURCE:";
+  let pending = "";
+  const clean = (value: string) => value.replace(/\[\[VEER_WEB_SOURCE:[^\]]+\]\]/g,
+    token => allowedTokens.has(token) ? token : "");
+  return {
+    push(chunk: string): string {
+      let combined = pending + chunk;
+      pending = "";
+      const completeMarker = combined.lastIndexOf(marker);
+      if (completeMarker >= 0 && combined.indexOf("]]", completeMarker) < 0) {
+        pending = combined.slice(completeMarker);
+        combined = combined.slice(0, completeMarker);
+      } else {
+        const max = Math.min(marker.length - 1, combined.length);
+        for (let size = max; size > 0; size--) {
+          if (combined.endsWith(marker.slice(0, size))) {
+            pending = combined.slice(-size);
+            combined = combined.slice(0, -size);
+            break;
+          }
+        }
+      }
+      return clean(combined);
+    },
+    flush(): string {
+      const remaining = pending;
+      pending = "";
+      return clean(remaining);
+    }
+  };
+}
