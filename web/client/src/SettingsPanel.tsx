@@ -1,8 +1,9 @@
 import{useEffect,useRef,useState}from"react";
+import{isSafeKnowledgeSourceUrl}from"../lib/knowledgeSourceUrl.js";
 type Props={knowledgeToken:string;useKnowledgeBrain:boolean;onKnowledgeTokenChange:(value:string)=>void;onUseKnowledgeBrainChange:(value:boolean)=>void;language:string;rate:number;voiceName:string;responseStyle:string;responseLength:string;responseLanguage:string;beginnerMode:boolean;onResponseStyleChange:(value:string)=>void;onResponseLengthChange:(value:string)=>void;onResponseLanguageChange:(value:string)=>void;onBeginnerModeChange:(value:boolean)=>void;onVoiceNameChange:(value:string)=>void;onLanguageChange:(value:string)=>void;onRateChange:(value:number)=>void};
 
 type KnowledgeItem={id:string;topic:string;summary:string;sources?:Array<{title:string;url:string;snippet?:string}>;review_status?:string;last_verified_at?:string|null;review_after?:string;stale:boolean};
-function isSafeKnowledgeSourceUrl(value:unknown):value is string{if(typeof value!=="string")return false;try{const url=new URL(value);return (url.protocol==="https:"||url.protocol==="http:")&&Boolean(url.hostname)&&!url.username&&!url.password}catch{return false}}
+
 export default function SettingsPanel({knowledgeToken,useKnowledgeBrain,onKnowledgeTokenChange,onUseKnowledgeBrainChange,language,rate,voiceName,responseStyle,responseLength,responseLanguage,beginnerMode,onResponseStyleChange,onResponseLengthChange,onResponseLanguageChange,onBeginnerModeChange,onVoiceNameChange,onLanguageChange,onRateChange}:Props){
  const[open,setOpen]=useState(false),[voices,setVoices]=useState<SpeechSynthesisVoice[]>([]),[knowledge,setKnowledge]=useState<KnowledgeItem[]>([]),[knowledgeBusy,setKnowledgeBusy]=useState(false),[knowledgeError,setKnowledgeError]=useState(""),[knowledgeLoaded,setKnowledgeLoaded]=useState(false);
  const knowledgeRequestId=useRef(0);
