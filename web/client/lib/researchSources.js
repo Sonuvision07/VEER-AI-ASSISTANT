@@ -109,7 +109,9 @@ export async function fetchResearchSource(inputUrl, { fetchImpl = fetch, lookupI
     }
     if (!response.ok) throw new ResearchSearchError("Source page request failed", 502);
     const type = response.headers?.get?.("content-type") || "";
-    if (!/text\/(html|plain)|application\/xhtml\+xml/i.test(type)) {
+    // Accept only exact textual media types, with optional charset parameters.
+    const mediaType = type.split(";", 1)[0].trim().toLowerCase();
+    if (!["text/html", "text/plain", "application/xhtml+xml"].includes(mediaType)) {
       throw new ResearchSearchError("Unsupported source content type", 415);
     }
     const length = Number(response.headers?.get?.("content-length"));
