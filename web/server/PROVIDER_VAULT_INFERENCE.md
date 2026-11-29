@@ -256,3 +256,11 @@ No conversation is stored when learning is omitted/false, the answer is too shor
 - Audit reads remain bearer-token authenticated and filtered by the server-configured owner ID. No owner ID is accepted from the client.
 - **Deployment action:** apply migration 015 after migration 014. This is append-only protection against ordinary SQL mutations; privileged database owners can still alter triggers/schema, so it is not tamper-proof against database administrators.
 - Build, tests, CI and deployment remain unverified.
+
+
+## Step 31 — Knowledge quality review hints
+- Added authenticated, owner-scoped `POST /api/knowledge/quality` for exact/near-duplicate suggestions across the owner's non-rejected knowledge records.
+- Similarity uses bounded token-set Jaccard overlap over title plus content; up to 100 recent same-owner records are compared and up to 10 candidates are returned. It is a heuristic, not semantic verification.
+- Added source metadata guidance (conversation-derived, web reference, attached reference, or no reference). These labels do not certify source reliability or factual accuracy.
+- Added a Knowledge Review Center quality panel showing possible duplicates, similarity percentages and source guidance. It never changes status or auto-verifies content.
+- Build/tests/CI/deployment remain unverified.
