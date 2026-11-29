@@ -322,11 +322,15 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
     if (!restoreItems) return;
     setKnowledgeBusy(true); setKnowledgeMessage(""); setRestoreProgress("Starting restore…");
     try {
-      const checkpointResponse = await fetch("/api/knowledge/restore/checkpoints?checksum="+encodeURIComponent(restoreChecksum), {headers:{"Authorization":"Bearer "+adminToken.trim()},cache:"no-store"});
+      const expectedItemBatches=Math.ceil(restoreItems.length/500);
+      const expectedLinkBatches=Math.ceil(collectKnowledgeBackupLinks(restoreItems).length/500);
+      const checkpointResponse = await fetch("/api/knowledge/restore/progress?checksum="+encodeURIComponent(restoreChecksum)+"&item_batches="+expectedItemBatches+"&link_batches="+expectedLinkBatches, {headers:{"Authorization":"Bearer "+adminToken.trim()},cache:"no-store"});
       const checkpointData = await checkpointResponse.json().catch(()=>({}));
       if (!checkpointResponse.ok) throw new Error(typeof checkpointData.error==="string"?checkpointData.error:"Could not load saved restore checkpoints.");
       const savedCheckpoints = Array.isArray(checkpointData.checkpoints)?checkpointData.checkpoints:[];
       const checkpointMap = new Map(savedCheckpoints.map((item:any)=>[item.batch_kind+":"+item.batch_index,item]));
+      const resume=checkpointData.progress;
+      if (resume) setRestoreProgress("Resume found: records "+resume.completedItemBatches+"/"+resume.totalItemBatches+" batches, links "+resume.completedLinkBatches+"/"+resume.totalLinkBatches+" batches already checkpointed. Remaining: "+(resume.remainingItemBatches+resume.remainingLinkBatches)+".");
       let inserted=0, skipped=0, invalid=0;
       const itemBatches=Math.ceil(restoreItems.length/500);
       for (let batchIndex=0; batchIndex<itemBatches; batchIndex++) {
