@@ -61,10 +61,10 @@ const server = createServer(async (req, res) => {
     if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
     try {
       const input = await body(req);
-      if (typeof input.title !== "string" || !/^[a-f0-9]{32,64}$/i.test(input.title) || (input.sourceName !== "verified" && input.sourceName !== "rejected")) {
-        json(res, 400, { error: "Provide item ID as title and sourceName as verified or rejected." }); return;
+      if (typeof input.knowledgeId !== "string" || (input.verificationStatus !== "verified" && input.verificationStatus !== "rejected")) {
+        json(res, 400, { error: "Provide knowledgeId and verificationStatus (verified or rejected)." }); return;
       }
-      const item = await updateKnowledgeVerification(input.title, input.sourceName);
+      const item = await updateKnowledgeVerification(input.knowledgeId, input.verificationStatus);
       if (!item) { json(res, 404, { error: "Unverified knowledge item not found." }); return; }
       json(res, 200, { item }); return;
     } catch (error) { json(res, 400, { error: error instanceof Error ? error.message : "Could not update knowledge status." }); return; }
