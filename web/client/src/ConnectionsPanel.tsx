@@ -335,17 +335,17 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
       const itemBatches=Math.ceil(restoreItems.length/500);
       for (let batchIndex=0; batchIndex<itemBatches; batchIndex++) {
         const offset=batchIndex*500, batch=restoreItems.slice(offset,offset+500), key="items:"+batchIndex;
+        const batchDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(batch)));
+        const batchChecksum = Array.from(new Uint8Array(batchDigest)).map(byte=>byte.toString(16).padStart(2,"0")).join("");
         const saved:any=checkpointMap.get(key);
-        if (saved) {
+        if (saved && String(saved.batch_checksum||"").toLowerCase()===batchChecksum) {
           inserted += Number(saved.inserted||0); skipped += Number(saved.skipped||0); invalid += Number(saved.invalid||0);
         } else {
-          const batchDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(batch)));
-          const batchChecksum = Array.from(new Uint8Array(batchDigest)).map(byte=>byte.toString(16).padStart(2,"0")).join("");
           const response = await fetch("/api/knowledge/restore", { method:"POST", headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"}, body:JSON.stringify({format:"veer-knowledge-backup",version:2,items:batch,batch_checksum:{algorithm:"SHA-256",value:batchChecksum}}), cache:"no-store" });
           const result = await response.json().catch(()=>({}));
           if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "Restore failed ("+response.status+").");
           const counts={inserted:Number(result.inserted||0),skipped:Number(result.skipped||0),invalid:Number(result.invalid||0)};
-          const savedResponse=await fetch("/api/knowledge/restore/checkpoint",{method:"POST",headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"},body:JSON.stringify({checksum:restoreChecksum,kind:"items",batchIndex,...counts}),cache:"no-store"});
+          const savedResponse=await fetch("/api/knowledge/restore/checkpoint",{method:"POST",headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"},body:JSON.stringify({checksum:restoreChecksum,batchChecksum,kind:"items",batchIndex,...counts}),cache:"no-store"});
           const savedResult=await savedResponse.json().catch(()=>({}));
           if(!savedResponse.ok) throw new Error(typeof savedResult.error==="string"?savedResult.error:"Batch was imported but its checkpoint could not be saved; retry is safe.");
           inserted+=counts.inserted; skipped+=counts.skipped; invalid+=counts.invalid;
@@ -357,17 +357,17 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
       const linkBatches=Math.ceil(backupLinks.length/500);
       for (let batchIndex=0; batchIndex<linkBatches; batchIndex++) {
         const offset=batchIndex*500, batch=backupLinks.slice(offset,offset+500), key="links:"+batchIndex;
+        const linkDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(batch)));
+        const linkChecksum = Array.from(new Uint8Array(linkDigest)).map(byte=>byte.toString(16).padStart(2,"0")).join("");
         const saved:any=checkpointMap.get(key);
-        if (saved) { linked+=Number(saved.linked||0); linkSkipped+=Number(saved.skipped||0); }
+        if (saved && String(saved.batch_checksum||"").toLowerCase()===linkChecksum) { linked+=Number(saved.linked||0); linkSkipped+=Number(saved.skipped||0); }
         else {
           setRestoreProgress("Restoring duplicate links: batch "+(batchIndex+1)+"/"+linkBatches+"…");
-          const linkDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(batch)));
-          const linkChecksum = Array.from(new Uint8Array(linkDigest)).map(byte=>byte.toString(16).padStart(2,"0")).join("");
           const response = await fetch("/api/knowledge/restore/links", {method:"POST",headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"},body:JSON.stringify({format:"veer-knowledge-backup",version:2,links:batch,batch_checksum:{algorithm:"SHA-256",value:linkChecksum}}),cache:"no-store"});
           const result = await response.json().catch(()=>({}));
           if (!response.ok) throw new Error(typeof result.error==="string"?result.error:"Duplicate link restore failed ("+response.status+").");
           const counts={linked:Number(result.linked||0),skipped:Number(result.skipped||0)};
-          const savedResponse=await fetch("/api/knowledge/restore/checkpoint",{method:"POST",headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"},body:JSON.stringify({checksum:restoreChecksum,kind:"links",batchIndex,...counts}),cache:"no-store"});
+          const savedResponse=await fetch("/api/knowledge/restore/checkpoint",{method:"POST",headers:{"Authorization":"Bearer "+adminToken.trim(),"Content-Type":"application/json"},body:JSON.stringify({checksum:restoreChecksum,batchChecksum:linkChecksum,kind:"links",batchIndex,...counts}),cache:"no-store"});
           const savedResult=await savedResponse.json().catch(()=>({}));
           if(!savedResponse.ok) throw new Error(typeof savedResult.error==="string"?savedResult.error:"Duplicate links were applied but their checkpoint could not be saved; retry is safe.");
           linked+=counts.linked; linkSkipped+=counts.skipped;
