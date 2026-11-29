@@ -87,7 +87,7 @@ test("automatic learning is capped at three source snippets", () => {
   const results = Array.from({ length: 8 }, (_, i) => ({
     title: "Source " + i, url: "https://example.com/" + i,
     snippet: "This is a sufficiently detailed source snippet with more than forty characters " + i,
-    source: "DuckDuckGo" as const
+    source: "DuckDuckGo"
   }));
   assert.equal(autoLearnCandidates(results, true, true).length, 3);
 });
