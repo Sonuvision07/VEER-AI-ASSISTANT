@@ -56,7 +56,7 @@ export function assessKnowledgeRecord(record, { now = new Date() } = {}) {
   if (!sources.length) warnings.push("no_cited_sources");
   if (stale) warnings.push("review_overdue");
   if (confidence < 0.65) warnings.push("low_confidence");
-  if (sourceQuality === "low") warnings.push("weak_source_signals");
+  if (sources.length > 0 && sourceQuality === "low") warnings.push("weak_source_signals");
   return {
     score: combinedScore,
     source_quality: sourceQuality,
