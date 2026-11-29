@@ -56,7 +56,7 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
   const [restoreItems,setRestoreItems] = useState<unknown[] | null>(null);
   const [restoreChecksum,setRestoreChecksum] = useState<string>("");
   const [restoreAudits,setRestoreAudits] = useState<any[]>([]);
-  const [restorePreview,setRestorePreview] = useState<{valid:number;invalid:number;statuses:{unverified:number;verified:number;rejected:number}} | null>(null);
+  const [restorePreview,setRestorePreview] = useState<{valid:number;invalid:number;statuses:{unverified:number;verified:number;rejected:number};linksValid:number;linksInvalid:number;linksMissingTarget:number} | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -266,8 +266,16 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
         statuses.verified += Number(result.statuses?.verified||0);
         statuses.rejected += Number(result.statuses?.rejected||0);
       }
+      const backupIds = new Set(backup.items.filter((item:any)=>item && typeof item==="object" && typeof item.id==="string" && /^[a-f0-9]{32,64}$/i.test(item.id)).map((item:any)=>item.id.toLowerCase()));
+      let linksValid=0, linksInvalid=0, linksMissingTarget=0;
+      for (const item of backup.items as any[]) {
+        if (!item || typeof item!=="object" || item.duplicate_of == null) continue;
+        if (typeof item.id!=="string" || !/^[a-f0-9]{32,64}$/i.test(item.id) || typeof item.duplicate_of!=="string" || !/^[a-f0-9]{32,64}$/i.test(item.duplicate_of) || item.id.toLowerCase()===item.duplicate_of.toLowerCase()) { linksInvalid++; continue; }
+        if (!backupIds.has(item.duplicate_of.toLowerCase())) { linksMissingTarget++; continue; }
+        linksValid++;
+      }
       setRestoreItems(backup.items);
-      setRestorePreview({valid,invalid,statuses});
+      setRestorePreview({valid,invalid,statuses,linksValid,linksInvalid,linksMissingTarget});
       setRestoreChecksum(backup.checksum.value.toLowerCase());
       setKnowledgeMessage("Restore preview ready. Nothing has been imported yet.");
     } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not preview backup."); }
@@ -514,7 +522,8 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
           <b>Restore preview — no changes made yet</b>
           <p>{restorePreview.valid} valid record(s) · {restorePreview.invalid} invalid record(s)</p>
           <p>Pending: {restorePreview.statuses.unverified} · Human-reviewed: {restorePreview.statuses.verified} · Rejected: {restorePreview.statuses.rejected}</p>
-          <small>Preview checks the backup structure and fields. It cannot confirm factual accuracy or identify every duplicate already stored in the database.</small>
+          <p>Duplicate links in file: {restorePreview.linksValid} structurally valid · {restorePreview.linksMissingTarget} missing target · {restorePreview.linksInvalid} invalid/self-link</p>
+          <small>Link counts validate the backup file only. The server may skip links if records already exist, are already linked, or the target is not canonical. Preview cannot confirm factual accuracy.</small>
           <div className="knowledge-actions"><button disabled={knowledgeBusy||restorePreview.valid===0} onClick={()=>void applyKnowledgeRestore()}>Confirm restore ({restorePreview.valid} valid)</button><button disabled={knowledgeBusy} onClick={()=>{setRestoreItems(null);setRestorePreview(null);setRestoreChecksum("");setKnowledgeMessage("Restore preview cancelled.");}}>Cancel</button></div>
         </article>}
 
