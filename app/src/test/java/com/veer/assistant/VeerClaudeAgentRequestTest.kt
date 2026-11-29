@@ -10,7 +10,10 @@ class VeerClaudeAgentRequestTest {
         assertEquals(VeerClaudeAgentRequest.DEFAULT_MODEL,request.getString("model"))
         assertEquals(1200,request.getInt("max_tokens"))
         val tools=request.getJSONArray("tools")
-        assertEquals(1,tools.length())
+        assertEquals(2,tools.length())
+        assertEquals(VeerAgentToolPolicy.ANDROID_LAUNCH_APP, tools.getJSONObject(0).getString("name"))
+        assertEquals(VeerAgentToolPolicy.WEB_SEARCH, tools.getJSONObject(1).getString("name"))
+        assertTrue(tools.getJSONObject(1).has("input_schema"))
         assertTrue(tools.getJSONObject(0).has("input_schema"))
         assertFalse(tools.getJSONObject(0).has("parameters"))
     }
