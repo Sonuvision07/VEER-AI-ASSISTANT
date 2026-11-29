@@ -73,3 +73,7 @@ The workflow does not contain API credentials. Monitoring requires the server de
 The daily source-monitor workflow now checks the HTTP result and per-record statuses. If the endpoint is unreachable, returns a non-2xx response, or reports any `retry_scheduled` item, the workflow creates one open GitHub issue titled **VEER knowledge source monitoring needs attention** or comments on the existing open issue. The workflow remains failed so the run is visible in Actions. Resolve the issue and close it after fixing the cause.
 
 Required repository Actions secrets remain `VEER_CLOUD_API_URL` (deployed VEER server base URL) and `VEER_CLOUD_API_TOKEN` (server bearer token). The API token is passed only as an Authorization header and is not printed in logs. Only the source-monitor workflow is scheduled; the older duplicate refresh workflow was removed to prevent competing cron runs.
+
+## Step 24 — Smart knowledge ranking
+
+VEER now ranks saved knowledge candidates using query-token overlap (title matches weighted more than body matches), freshness, and human-review status. Rejected records are excluded; verified records receive a modest review-status boost but are never treated as guaranteed truth. Up to 30 database candidates are evaluated and the top 8 are passed into chat context. The displayed relevance bands and numeric scores are retrieval heuristics, not factual-confidence or truth scores. Live web snippets remain separate and are not silently promoted to verified knowledge.
