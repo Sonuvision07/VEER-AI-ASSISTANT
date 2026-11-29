@@ -612,13 +612,27 @@ export async function getKnowledgeBackupPage(offset = 0, limit = 500) {
     hasMore: safeOffset + items.length < Number(countRows[0]?.total || 0), items };
 }
 
-export async function restoreKnowledgeBackupItems(values: unknown[]) {
+export function prepareKnowledgeBackupRestore(values: unknown[]) {
   if (!Array.isArray(values) || values.length > 500) throw new Error("Restore accepts at most 500 records per request.");
-  const sql = await ensureKnowledgeTable();
-  let inserted = 0, skipped = 0, invalid = 0;
+  const validItems: KnowledgeBackupItem[] = [];
+  const seenHashes = new Set<string>();
+  let invalid = 0, duplicateInFile = 0;
   for (const value of values) {
     if (!validateKnowledgeBackupItem(value)) { invalid++; continue; }
     const item = value;
+    const hash = knowledgeContentHash(item.title.trim(), item.content.trim(), new URL(item.source_url).toString());
+    if (seenHashes.has(hash)) { duplicateInFile++; continue; }
+    seenHashes.add(hash);
+    validItems.push(item);
+  }
+  return { validItems, invalid, duplicateInFile };
+}
+
+export async function restoreKnowledgeBackupItems(values: unknown[]) {
+  const prepared = prepareKnowledgeBackupRestore(values);
+  const sql = await ensureKnowledgeTable();
+  let inserted = 0, skipped = prepared.duplicateInFile;
+  for (const item of prepared.validItems) {
     const title = item.title.trim(), content = item.content.trim(), sourceUrl = new URL(item.source_url).toString();
     const sourceName = item.source_name.trim();
     const hash = knowledgeContentHash(title, content, sourceUrl);
@@ -626,11 +640,11 @@ export async function restoreKnowledgeBackupItems(values: unknown[]) {
     const rows = await sql`INSERT INTO veer_knowledge_items
       (id,title,content,source_url,source_name,content_hash,verification_status,created_at)
       VALUES (${id},${title},${content},${sourceUrl},${sourceName},${hash},${item.verification_status},${new Date(item.created_at).toISOString()})
-      ON CONFLICT (content_hash) DO NOTHING RETURNING id`;
+      ON CONFLICT DO NOTHING RETURNING id`;
     if (rows.length) inserted++; else skipped++;
   }
-  return { inserted, skipped, invalid, received: values.length,
-    note: "Restore is additive only. Existing records are never overwritten or deleted; imported review statuses are preserved from the backup." };
+  return { inserted, skipped, invalid: prepared.invalid, received: values.length,
+    note: "Restore is additive only. Existing records are never overwritten or deleted; duplicate records in the file and database conflicts are skipped. Imported review statuses are preserved from the backup." };
 }
 
 
