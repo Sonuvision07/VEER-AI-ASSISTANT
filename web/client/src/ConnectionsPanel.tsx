@@ -11,6 +11,7 @@ type Credential = { provider: ProviderId; updatedAt: string };
 type KnowledgeItem = { id:string; title:string; content:string; source_url:string; source_name:string; verification_status:string; created_at:string };
 type QualityConflict = { first_id:string; first_title:string; first_content:string; first_source_url:string; first_source_name:string; first_status:string; second_id:string; second_title:string; second_content:string; second_source_url:string; second_source_name:string; second_status:string };
 type PotentialContradiction = QualityConflict & { flagged:boolean; reasons:string[] };
+type DuplicateCandidate = { first:KnowledgeItem; second:KnowledgeItem; similarity:number; exact:boolean };
 type KnowledgeUpdate = { candidate_id:string; candidate_title:string; candidate_content:string; candidate_source_url:string; candidate_source_name:string; candidate_status:string; candidate_created_at:string; previous_id:string; previous_title:string; previous_source_url:string; previous_source_name:string; previous_status:string; previous_created_at:string };
 type QualitySource = { id:string; title:string; source_url:string; source_name:string; verification_status:string; created_at:string };
 type SourceComparison = { normalized_title:string; display_title:string; record_count:number; distinct_source_count:number; distinct_content_count:number; sources:QualitySource[] };
@@ -47,6 +48,8 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
   const [contradictionPolicy,setContradictionPolicy] = useState("");
   const [knowledgeUpdates,setKnowledgeUpdates] = useState<KnowledgeUpdate[]>([]);
   const [updatePolicy,setUpdatePolicy] = useState("");
+  const [duplicateCandidates,setDuplicateCandidates] = useState<DuplicateCandidate[]>([]);
+  const [duplicatePolicy,setDuplicatePolicy] = useState("");
 
   useEffect(() => {
     let live = true;
@@ -149,6 +152,19 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
       setUpdatePolicy(typeof data.policy === "string" ? data.policy : "");
       setKnowledgeMessage("Knowledge update candidates refreshed. Previous records were not changed.");
     } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not scan knowledge updates."); }
+    finally { setKnowledgeBusy(false); }
+  }
+  async function scanDuplicates() {
+    setKnowledgeBusy(true); setKnowledgeMessage("");
+    try {
+      if (!adminToken.trim()) throw new Error("Enter the VEER cloud access token first.");
+      const response = await fetch("/api/knowledge/duplicates", { headers: { "Authorization":"Bearer " + adminToken.trim() }, cache:"no-store" });
+      const data = await response.json().catch(()=>({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "Duplicate scan failed ("+response.status+").");
+      setDuplicateCandidates(Array.isArray(data.duplicates)?data.duplicates:[]);
+      setDuplicatePolicy(typeof data.policy === "string" ? data.policy : "");
+      setKnowledgeMessage("Duplicate scan complete. No records were changed.");
+    } catch(error) { setKnowledgeMessage(error instanceof Error ? error.message : "Could not scan duplicates."); }
     finally { setKnowledgeBusy(false); }
   }
   async function scanContradictions() {
@@ -291,7 +307,18 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
             <small>{item.reasons.join(" ")}</small>
             <p><a href={item.first_source_url} target="_blank" rel="noopener noreferrer">Compare first source ↗</a> · <a href={item.second_source_url} target="_blank" rel="noopener noreferrer">Compare second source ↗</a></p>
           </article>) : <p>No potential contradictions flagged yet. Run a scan to check.</p>}
-          <b>Possible same-title conflicts</b>
+          <div className="knowledge-toolbar">
+             <button disabled={knowledgeBusy} onClick={()=>void scanDuplicates()}>{knowledgeBusy?"Scanning…":"Find possible duplicate records"}</button>
+             {duplicateCandidates.length>0 && <span>{duplicateCandidates.length} candidates</span>}
+           </div>
+           {duplicatePolicy && <p>{duplicatePolicy}</p>}
+           {duplicateCandidates.length>0 ? duplicateCandidates.map(pair=><article className="knowledge-item" key={pair.first.id+pair.second.id}>
+             <b>{pair.similarity*100}% text similarity {pair.exact?"· exact normalized match":"· possible near-duplicate"}</b>
+             <p>{pair.first.title} · {pair.first.source_name} · {pair.first.verification_status}</p>
+             <p>{pair.second.title} · {pair.second.source_name} · {pair.second.verification_status}</p>
+             <p><a href={pair.first.source_url} target="_blank" rel="noopener noreferrer">Open first source ↗</a> · <a href={pair.second.source_url} target="_blank" rel="noopener noreferrer">Open second source ↗</a></p>
+           </article>) : <p>No duplicate candidates loaded. Run a scan to check.</p>}
+           <b>Possible same-title conflicts</b>
           {qualityReport.possibleConflicts.length ? qualityReport.possibleConflicts.map((item,i)=><article className="knowledge-item" key={item.first_id+item.second_id}>
             <b>{item.first_title}</b>
             <p>{item.first_source_name}: {item.first_content.slice(0,220)}</p>
