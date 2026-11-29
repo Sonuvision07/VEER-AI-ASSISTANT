@@ -454,3 +454,34 @@ export async function updateKnowledgeVerification(id: string, status: "verified"
     RETURNING id,title,source_url,source_name,verification_status,created_at`;
   return rows[0] || null;
 }
+
+export function refreshRetryDelayMinutes(attempts: number): number {
+  const safeAttempts = Math.max(1, Math.min(8, Math.floor(attempts || 1)));
+  return Math.min(1440, 15 * 2 ** (safeAttempts - 1));
+}
+export async function claimDueKnowledgeItems(limit = 5) {
+  const safeLimit = Math.max(1, Math.min(10, Math.floor(limit)));
+  const sql = await ensureKnowledgeTable();
+  return sql`WITH due AS (
+    SELECT id FROM veer_knowledge_items
+    WHERE verification_status <> 'rejected'
+      AND ((next_check_at IS NOT NULL AND next_check_at <= NOW())
+        OR (next_check_at IS NULL AND created_at <= NOW() - INTERVAL '180 days'))
+    ORDER BY COALESCE(next_check_at, created_at + INTERVAL '180 days') ASC
+    LIMIT ${safeLimit}
+    FOR UPDATE SKIP LOCKED
+  )
+  UPDATE veer_knowledge_items AS item
+  SET next_check_at = NOW() + INTERVAL '15 minutes'
+  FROM due WHERE item.id = due.id
+  RETURNING item.id,item.title,item.refresh_attempts`;
+}
+export async function recordKnowledgeRefreshFailure(id: string) {
+  const safeId = id.trim().slice(0, 64);
+  if (!/^[a-f0-9]{32,64}$/i.test(safeId)) throw new Error("Invalid knowledge item ID.");
+  const sql = await ensureKnowledgeTable();
+  return sql`UPDATE veer_knowledge_items
+    SET last_checked_at = NOW(), refresh_attempts = refresh_attempts + 1,
+        next_check_at = NOW() + ((${refreshRetryDelayMinutes(1)} * POWER(2, LEAST(refresh_attempts, 7))) * INTERVAL '1 minute')
+    WHERE id = ${safeId} RETURNING id,refresh_attempts,next_check_at`;
+}
