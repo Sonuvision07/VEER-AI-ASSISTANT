@@ -1,9 +1,9 @@
 import{useEffect,useState}from"react";
 type Props={knowledgeToken:string;useKnowledgeBrain:boolean;onKnowledgeTokenChange:(value:string)=>void;onUseKnowledgeBrainChange:(value:boolean)=>void;language:string;rate:number;voiceName:string;responseStyle:string;responseLength:string;responseLanguage:string;beginnerMode:boolean;onResponseStyleChange:(value:string)=>void;onResponseLengthChange:(value:string)=>void;onResponseLanguageChange:(value:string)=>void;onBeginnerModeChange:(value:boolean)=>void;onVoiceNameChange:(value:string)=>void;onLanguageChange:(value:string)=>void;onRateChange:(value:number)=>void};
 
-type KnowledgeItem={id:string;topic:string;summary:string;review_status?:string;last_verified_at?:string|null;stale:boolean};
+type KnowledgeItem={id:string;topic:string;summary:string;sources?:Array<{title:string;url:string;snippet?:string}>;review_status?:string;last_verified_at?:string|null;stale:boolean};
 \nexport default function SettingsPanel({knowledgeToken,useKnowledgeBrain,onKnowledgeTokenChange,onUseKnowledgeBrainChange,language,rate,voiceName,responseStyle,responseLength,responseLanguage,beginnerMode,onResponseStyleChange,onResponseLengthChange,onResponseLanguageChange,onBeginnerModeChange,onVoiceNameChange,onLanguageChange,onRateChange}:Props){
- const[open,setOpen]=useState(false),[voices,setVoices]=useState<SpeechSynthesisVoice[]>([]),[knowledge,setKnowledge]=useState<KnowledgeItem[]>([]),[knowledgeBusy,setKnowledgeBusy]=useState(false),[knowledgeError,setKnowledgeError]=useState("");
+ const[open,setOpen]=useState(false),[voices,setVoices]=useState<SpeechSynthesisVoice[]>([]),[knowledge,setKnowledge]=useState<KnowledgeItem[]>([]),[knowledgeBusy,setKnowledgeBusy]=useState(false),[knowledgeError,setKnowledgeError]=useState(""),[knowledgeLoaded,setKnowledgeLoaded]=useState(false);
  useEffect(()=>{const synth=window.speechSynthesis;if(!synth)return;const refresh=()=>setVoices(synth.getVoices());refresh();synth.addEventListener("voiceschanged",refresh);return()=>synth.removeEventListener("voiceschanged",refresh)},[]);
  const matching=voices.filter(v=>v.lang.toLowerCase().startsWith(language.toLowerCase().split("-")[0]));
 
@@ -12,7 +12,7 @@ type KnowledgeItem={id:string;topic:string;summary:string;review_status?:string;
   setKnowledgeBusy(true);setKnowledgeError("");
   try{const response=await fetch("/api/knowledge/list",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+knowledgeToken},body:"{}"});
    const data=await response.json();if(!response.ok||!data.ok)throw new Error(data.error||"Could not load knowledge");
-   setKnowledge(Array.isArray(data.knowledge)?data.knowledge:[]);
+   setKnowledge(Array.isArray(data.knowledge)?data.knowledge:[]);setKnowledgeLoaded(true);
   }catch(error){setKnowledgeError(error instanceof Error?error.message:"Knowledge library unavailable")}
   finally{setKnowledgeBusy(false)}
  }
@@ -42,7 +42,7 @@ type KnowledgeItem={id:string;topic:string;summary:string;review_status?:string;
       <p>{item.summary}</p>
       <div><button type="button" disabled={knowledgeBusy||item.review_status==="verified"} onClick={()=>void reviewKnowledge(item,"verified")}>Approve</button><button type="button" disabled={knowledgeBusy||item.review_status!=="verified"} onClick={()=>void reviewKnowledge(item,"needs_review")}>Needs review</button></div>
     </article>)}
-    {knowledge.length===0&&!knowledgeBusy&&<small>No knowledge loaded yet. Tap “Load saved knowledge”.</small>}
+    {knowledgeLoaded&&knowledge.length===0&&!knowledgeBusy&&<small>No saved knowledge found.</small>}{!knowledgeLoaded&&<small>Load the library to see entries awaiting review.</small>}
    </section>
    <label className="setting-field"><span>Response style</span><select value={responseStyle} onChange={e=>onResponseStyleChange(e.target.value)}><option value="normal">Normal</option><option value="friendly">Friendly</option><option value="professional">Professional</option></select></label>
    <label className="setting-field"><span>Response length</span><select value={responseLength} onChange={e=>onResponseLengthChange(e.target.value)}><option value="balanced">Balanced</option><option value="short">Short</option><option value="detailed">Detailed</option></select></label>
