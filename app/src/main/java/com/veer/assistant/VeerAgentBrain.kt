@@ -509,10 +509,16 @@ class VeerAgentBrain(
         cancellationToken: AgentCancellationToken,
         deadlineNanos: Long
     ): Pair<AiProvider, AgentDecision>? {
+        var providerWasAvailable = false
+        var lastFailure: String? = null
         for (provider in providerOrder) {
             if (cancellationToken.isCancelled() || nanoTime() >= deadlineNanos) return null
-            val available = try { gateway.isAvailable(provider) } catch (_: Exception) { false }
+            val available = try { gateway.isAvailable(provider) } catch (failure: Exception) {
+                lastFailure = failure.message?.take(160) ?: "Provider availability check failed."
+                false
+            }
             if (!available) continue
+            providerWasAvailable = true
             // Provider generation is safe to retry before any tool dispatch.
             // Side-effecting tools are never retried.
             for (attempt in 0 until maxProviderAttempts) {
@@ -530,15 +536,23 @@ class VeerAgentBrain(
                     if (cancellationToken.isCancelled() || nanoTime() >= deadlineNanos) return null
                     return provider to decision
                 } catch (failure: AgentProviderException) {
+                    lastFailure = failure.message?.take(160) ?: "Provider request failed."
                     // Only explicitly transient provider failures may be retried.
                     // Authentication, request validation and malformed responses fall back.
                     if (!AgentRecoveryPolicy.shouldRetryProvider(failure, attempt + 1, maxProviderAttempts)) break
-                } catch (_: Exception) {
+                } catch (failure: Exception) {
+                    lastFailure = failure.message?.take(160) ?: failure.javaClass.simpleName
                     // Unknown failures are not assumed transient; try the next provider.
                     break
                 }
             }
         }
+        val reason = when {
+            !providerWasAvailable -> "Koi configured provider key available nahi mili. Settings mein selected provider ki API key check karein."
+            !lastFailure.isNullOrBlank() -> "Last provider error: $lastFailure"
+            else -> "Provider request complete nahi hui."
+        }
+        lastFailure = reason.take(220)
         return null
     }
 }
