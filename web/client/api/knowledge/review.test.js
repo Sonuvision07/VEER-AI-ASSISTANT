@@ -178,3 +178,20 @@ test("review endpoint never writes when authentication fails", async () => {
   assert.equal(res.headers["Cache-Control"], "no-store");
   assert.equal(updateCalled, false);
 });
+
+
+test("review endpoint authenticates before parsing malformed or oversized bodies", async () => {
+  let updateCalled = false;
+  const reviewHandler = createKnowledgeReviewHandler({
+    authenticateRequest: () => { throw new CloudTaskError("Authentication required", 401); },
+    updateReviewRecord: async () => { updateCalled = true; return null; },
+  });
+  for (const body of ["{", "x".repeat(2 * 1024 + 1)]) {
+    const res = mockResponse();
+    await reviewHandler({ method: "POST", headers: {}, body }, res);
+    assert.equal(res.statusCode, 401);
+    assert.equal(JSON.parse(res.body).error, "Authentication required");
+    assert.equal(res.headers["Cache-Control"], "no-store");
+  }
+  assert.equal(updateCalled, false);
+});
