@@ -184,3 +184,7 @@ New version-2 exports include a manifest with the item count, duplicate-link cou
 ## Step 32 — Resumable restore batch checkpoints
 
 Restore now stores a checkpoint after each successfully imported 500-record item batch and each duplicate-link batch. Checkpoints are keyed by the complete backup SHA-256, batch type, and batch index. If the app is interrupted, selecting the same backup again loads those checkpoints and skips completed batches while continuing the remaining work. A batch is only marked complete after its database operation and checkpoint write both succeed; if checkpoint writing fails after import, retrying is safe because record insertion and duplicate linking are idempotent. This is resumability at batch boundaries, not a single all-or-nothing transaction. Checkpoint history is tied to the exact backup checksum; changing the file creates a separate restore run.
+
+## Step 36 — Restore checkpoint validation and idempotency hardening
+
+Protected restore checkpoint writes now validate unknown request bodies as objects, normalize SHA-256 checksums, constrain batch indexes, and require all counters to be non-negative safe integers. Item and link checkpoint counters are checked against their respective allowed fields. Repeating an identical checkpoint is idempotent; attempting to reuse the same checksum/kind/batch identity with different counts now fails explicitly instead of silently returning a conflicting prior record. Automated tests cover malformed identities, invalid counter values, incompatible totals, and checksum normalization.
