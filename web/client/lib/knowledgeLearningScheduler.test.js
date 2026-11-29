@@ -14,7 +14,7 @@ function makeSql({ due = [{ knowledge_id: id1 }, { knowledge_id: id2 }], lease =
     calls.push({ statement, values });
     if (/INSERT INTO veer_knowledge_review_leases/.test(statement)) return lease ? [{ lease_token: values[1] }] : [];
     if (/UPDATE veer_knowledge_review_leases/.test(statement)) return [{ lease_token: values[1] ?? "renewed" }];
-    if (/SELECT lease_token FROM veer_knowledge_review_leases/.test(statement)) return [{ lease_token: values[1] }];
+    if (/SELECT lease_token\\s+FROM veer_knowledge_review_leases/.test(statement)) return [{ lease_token: values[1] }];
     if (/SELECT knowledge_id, topic, review_after/.test(statement)) return due;
     return [];
   };
@@ -292,7 +292,7 @@ test("does not advance a review date after verification loses its lease", async 
     if (/INSERT INTO veer_knowledge_review_leases/.test(statement)) return [{ lease_token: values[1] }];
     if (/UPDATE veer_knowledge_review_leases/.test(statement)) return [{ lease_token: values[1] }];
     if (/SELECT knowledge_id, topic, review_after/.test(statement)) return [{ knowledge_id: id1 }];
-    if (/SELECT lease_token FROM veer_knowledge_review_leases/.test(statement)) {
+    if (/SELECT lease_token\\s+FROM veer_knowledge_review_leases/.test(statement)) {
       return replaced ? [] : [{ lease_token: values[1] }];
     }
     return [];
@@ -307,5 +307,5 @@ test("does not advance a review date after verification loses its lease", async 
   assert.equal(result.failed, 1);
   assert.equal(result.reviewed, 0);
   assert.equal(calls.some(call => /UPDATE veer_knowledge\\s+SET/.test(call.statement)), false);
-  assert.ok(calls.some(call => /SELECT lease_token FROM veer_knowledge_review_leases/.test(call.statement)));
+  assert.ok(calls.some(call => /SELECT lease_token\\s+FROM veer_knowledge_review_leases/.test(call.statement)));
 });
