@@ -17,7 +17,7 @@ class VeerAgentToolCatalogTest {
     }
 
     @Test fun appParameterExactlyMatchesTrustedAllowlist() {
-        val parameter = VeerAgentToolCatalog.definitions().single().parameters.single()
+        val parameter = VeerAgentToolCatalog.definitions().first { it.name == VeerAgentToolPolicy.ANDROID_LAUNCH_APP }.parameters.single()
 
         assertEquals("app", parameter.name)
         assertEquals("string", parameter.type)
