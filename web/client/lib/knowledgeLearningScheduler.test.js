@@ -242,3 +242,41 @@ test("surfaces lease cleanup errors after an otherwise successful cycle", async 
     owner, sql, now, evaluateEvidence: async () => ({ verdict: "supported" }),
   }), /cleanup unavailable/);
 });
+
+
+test("old cycle cleanup cannot delete a replacement owner lease", async () => {
+  let activeToken = null;
+  const calls = [];
+  const sql = async (strings, ...values) => {
+    const statement = strings.join(" ").replace(/\\s+/g, " ").trim();
+    calls.push({ statement, values });
+    if (/INSERT INTO veer_knowledge_review_leases/.test(statement)) {
+      activeToken = values[1];
+      return [{ lease_token: activeToken }];
+    }
+    if (/SELECT knowledge_id, topic, review_after/.test(statement)) {
+      return [{ knowledge_id: id1 }];
+    }
+    if (/UPDATE veer_knowledge_review_leases/.test(statement)) {
+      return [{ lease_token: activeToken }];
+    }
+    if (/DELETE FROM veer_knowledge_review_leases/.test(statement)) {
+      // Simulate expiry + takeover by another cycle before the old finally runs.
+      if (values[1] === activeToken) activeToken = null;
+      return [];
+    }
+    return [];
+  };
+  const result = await runKnowledgeLearningCycle({
+    owner, sql, now, evaluateEvidence: async () => ({ verdict: "supported" }),
+    verify: async () => {
+      activeToken = "replacement-cycle-token";
+      return { verification_id: "saved-audit", verdict: "supported" };
+    },
+  });
+  const release = calls.find(call => /DELETE FROM veer_knowledge_review_leases/.test(call.statement));
+  assert.ok(release);
+  assert.notEqual(release.values[1], activeToken);
+  assert.equal(activeToken, "replacement-cycle-token", "replacement lease must remain active");
+  assert.equal(result.reviewed, 1);
+});
