@@ -104,3 +104,7 @@ New knowledge backup exports include a SHA-256 checksum calculated over the seri
 ## Step 27 — Strict checksum format validation
 
 Restore now rejects checksum metadata unless it declares SHA-256 and provides exactly 64 hexadecimal characters before hashing the backup records. This catches malformed checksum fields early; the checksum is still an integrity check, not an authentication signature. Legacy version-1 files without checksum metadata remain supported.
+
+## Step 28 — Checksum validation regression tests
+
+The browser restore flow now uses a shared checksum-metadata validator, with automated tests for valid SHA-256 digests, uppercase hexadecimal, wrong algorithms, missing or non-object metadata, invalid characters, and digest lengths other than 64 characters. This keeps the format gate independently testable and prevents accidental weakening during future restore changes. The checksum remains an integrity check, not proof of backup authenticity.
