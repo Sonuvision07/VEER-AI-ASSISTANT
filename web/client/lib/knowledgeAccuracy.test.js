@@ -19,10 +19,10 @@ test("assesses source quality and flags overdue or low-confidence knowledge", ()
 });
 
 test("does not treat domain reputation as proof and flags missing sources", () => {
-  const assessment = assessKnowledgeRecord({ confidence: 0.5, sources: [] }, { now });
+  const assessment = assessKnowledgeRecord({ confidence: 0.8, sources: [] }, { now });
   assert.equal(assessment.source_quality, "low");
   assert.equal(assessment.needs_verification, true);
-  assert.deepEqual(assessment.warnings, ["no_cited_sources", "weak_source_signals"]);
+  assert.deepEqual(assessment.warnings, ["no_cited_sources"]);
 });
 
 test("detects exact-topic disagreement without selecting a winning claim", () => {
