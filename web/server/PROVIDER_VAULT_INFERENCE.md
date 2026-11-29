@@ -143,3 +143,12 @@ No conversation is stored when learning is omitted/false, the answer is too shor
 - Retrieval uses the server's configured owner scope (`VEER_CLOUD_OWNER_ID`, default `primary`). For multi-user deployments, derive this value from authenticated server-side identity, never from request input.
 - Existing `/api/knowledge` bearer-token protection and review workflow remain required. Conversation learning remains opt-in and creates only unverified candidates.
 - Build, unit tests and deployment are not verified by this change; apply migrations 013 and verify matching CI before production rollout.
+
+
+### Phase 11 — Step 23: relevance-ranked knowledge retrieval
+- Improved the shared Node knowledge search ordering: exact title matches rank first, then title phrase matches, then PostgreSQL full-text relevance (ts_rank_cd), followed by most recently updated records and a stable ID tie-break.
+- Kept owner scoping and status filtering inside the parameterized SQL query. Verified records remain first; unverified records are included only when the caller explicitly opts in; rejected records remain excluded.
+- Added a finite, bounded search-limit helper (default 8, minimum 1, maximum 20) to prevent invalid numeric limits from reaching SQL.
+- Kept the existing content fingerprint deduplication unchanged; no fuzzy auto-merge was added, avoiding accidental merging of distinct facts.
+- The same ranked retrieval service continues to feed every Node model adapter through the shared chat route.
+- Verification: source and test changes are committed. No build/test or deployment result is claimed until matching CI is observed.
