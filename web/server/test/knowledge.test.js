@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems } from "../dist/knowledge.js";
+import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, validateKnowledgeBackupItem, normalizeKnowledgeContent } from "../dist/knowledge.js";
 
 test("knowledge saving rejects unsafe source protocols before database access", async () => {
   await assert.rejects(
@@ -253,4 +253,18 @@ test("knowledge ranking prioritizes query relevance, verified review and freshne
   assert.equal(ranked[0].id,"fresh");
   assert.ok(ranked.find(item=>item.id==="old")!.relevance_score >= 0);
   assert.ok(ranked[0].relevance_score > ranked.find(item=>item.id==="unrelated")!.relevance_score);
+});
+
+
+test("knowledge backup validator accepts valid records and rejects unsafe or malformed records", () => {
+  const valid = { title:"A useful source", content:"This is a sufficiently long source record for safe backup and restoration.", source_url:"https://example.com/article", source_name:"Example", verification_status:"verified", created_at:"2026-11-01T10:00:00.000Z" };
+  assert.equal(validateKnowledgeBackupItem(valid), true);
+  assert.equal(validateKnowledgeBackupItem({...valid, source_url:"javascript:alert(1)"}), false);
+  assert.equal(validateKnowledgeBackupItem({...valid, verification_status:"approved"}), false);
+  assert.equal(validateKnowledgeBackupItem({...valid, created_at:"not-a-date"}), false);
+  assert.equal(validateKnowledgeBackupItem({...valid, content:"short"}), false);
+});
+
+test("knowledge content normalization removes URLs and collapses whitespace", () => {
+  assert.equal(normalizeKnowledgeContent("A useful SOURCE https://example.com/path\\nwith   spaces!"), "a useful source with spaces");
 });
