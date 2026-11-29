@@ -282,6 +282,36 @@ export function detectPotentialContradiction(first: string, second: string): { f
   return { flagged: reasons.length > 0, reasons };
 }
 
+export function isPotentialKnowledgeUpdate(previous: { title:string; content_hash:string; created_at:string|Date }, candidate: { title:string; content_hash:string; created_at:string|Date }): boolean {
+  if (normalizeKnowledgeTitle(previous.title) !== normalizeKnowledgeTitle(candidate.title)) return false;
+  if (previous.content_hash === candidate.content_hash) return false;
+  const previousTime = new Date(previous.created_at).getTime();
+  const candidateTime = new Date(candidate.created_at).getTime();
+  return Number.isFinite(previousTime) && Number.isFinite(candidateTime) && candidateTime > previousTime;
+}
+
+export async function getKnowledgeUpdateCandidates() {
+  const sql = await ensureKnowledgeTable();
+  const rows = await sql`SELECT newer.id AS candidate_id,newer.title AS candidate_title,newer.content AS candidate_content,
+      newer.source_url AS candidate_source_url,newer.source_name AS candidate_source_name,
+      newer.verification_status AS candidate_status,newer.created_at AS candidate_created_at,
+      older.id AS previous_id,older.title AS previous_title,older.source_url AS previous_source_url,
+      older.source_name AS previous_source_name,older.verification_status AS previous_status,
+      older.created_at AS previous_created_at
+    FROM veer_knowledge_items newer
+    JOIN veer_knowledge_items older
+      ON lower(regexp_replace(newer.title,'[^a-zA-Z0-9]+','','g')) = lower(regexp_replace(older.title,'[^a-zA-Z0-9]+','','g'))
+      AND newer.created_at > older.created_at
+      AND newer.content_hash <> older.content_hash
+    WHERE newer.verification_status = 'unverified'
+      AND length(regexp_replace(newer.title,'[^a-zA-Z0-9]+','','g')) >= 8
+    ORDER BY newer.created_at DESC LIMIT 50`;
+  return rows.filter((row:any) => isPotentialKnowledgeUpdate(
+    {title:row.previous_title,content_hash:"previous",created_at:row.previous_created_at},
+    {title:row.candidate_title,content_hash:"candidate",created_at:row.candidate_created_at}
+  )).slice(0,30);
+}
+
 export async function getKnowledgeContradictions() {
   const sql = await ensureKnowledgeTable();
   const rows = await sql`SELECT a.id AS first_id,a.title AS first_title,a.content AS first_content,
