@@ -169,3 +169,12 @@ No conversation is stored when learning is omitted/false, the answer is too shor
 - A human curator must inspect both entries before deciding what to do. The helper currently provides a tested foundation and is not yet wired to a review UI or persistence route.
 - Added tests for divergent same-title entries, identical-content duplicates, unverified exclusion, and malformed records.
 - Verification remains pending until CI/build/test execution is available.
+
+### Phase 11 — Step 26: knowledge review-candidate API
+
+- Added authenticated `POST /api/knowledge/review-candidates`. It accepts a bounded title/content pair, searches only verified owner-scoped knowledge, and returns conservative same-title/different-content candidates.
+- Candidate responses expose only the matching record ID and title; they do not return stored content or mutate any record.
+- Added `Authorization` to the server CORS allowlist so trusted cross-origin curator clients can call the existing bearer-token-protected knowledge endpoints.
+- Corrected numeric-ID validation in the review helper and added a regression test.
+- API is ready for a trusted curator client, but a user-facing review UI and explicit verify/reject/edit actions are still future work. Keep the bearer token server-side; never embed it in browser code.
+- Verification remains pending until CI/build/test execution is available.
