@@ -82,3 +82,19 @@
 .source-list a:hover{text-decoration:underline}
 .web-search-toggle.active{border-color:var(--accent,#38bdf8);color:var(--accent,#38bdf8);background:rgba(56,189,248,.12)}
 .web-search-toggle:disabled{opacity:.4;cursor:not-allowed}
+
+
+/* Step 15: in-app knowledge review */
+.knowledge-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.knowledge-toolbar button,.knowledge-actions button{border:1px solid #35516c;background:#17324a;color:#c5eaff;border-radius:7px;padding:7px 10px;font:600 10px 'DM Sans';cursor:pointer}
+.knowledge-toolbar button:disabled,.knowledge-actions button:disabled{opacity:.45;cursor:not-allowed}
+.knowledge-toolbar span{color:#7893ad;font-size:10px}
+.knowledge-item{display:grid;gap:8px;padding:12px;border:1px solid #29445e;border-radius:10px;background:#0f2032;min-width:0}
+.knowledge-item-head{display:grid;gap:4px}
+.knowledge-item-head b{color:#d6eaff;font:600 12px Manrope;overflow-wrap:anywhere}
+.knowledge-item-head small{color:#7893ad;font-size:9px}
+.knowledge-item p{margin:0;color:#a9bfd5;font-size:10px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.knowledge-item>a{color:#71ddff;font-size:10px;text-decoration:none;overflow-wrap:anywhere}
+.knowledge-item>a:hover{text-decoration:underline}
+.knowledge-actions{display:flex;gap:7px;flex-wrap:wrap}
+.knowledge-actions .knowledge-reject{border-color:#754052;background:#321d2a;color:#ffc1cb}
