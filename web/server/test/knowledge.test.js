@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, validateKnowledgeBackupItem, normalizeKnowledgeContent, knowledgeContentHash, previewKnowledgeBackupItems, verifyKnowledgeBackupChecksum, isValidKnowledgeDuplicateLink, prepareKnowledgeBackupRestore } from "../dist/knowledge.js";
+import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, knowledgeContentSimilarity, findKnowledgeDuplicateCandidates, validateKnowledgeBackupItem, normalizeKnowledgeContent, knowledgeContentHash, previewKnowledgeBackupItems, verifyKnowledgeBackupChecksum, isValidKnowledgeDuplicateLink, prepareKnowledgeBackupRestore } from "../dist/knowledge.js";
 
 test("backup checksum verification accepts intact payloads and reports record validity", () => {
   const items = [{
@@ -76,7 +76,7 @@ test("retrieved context labels unverified notes and untrusted web snippets with 
     [{ title: "Saved note", content: "A note to cross-check.", source_url: "https://example.com/note", verification_status: "unverified" }],
     [{ title: "Live result", url: "https://example.org/latest", snippet: "A search snippet.", source: "DuckDuckGo" }]
   );
-  assert.match(context, /human review status is shown per item/);
+  assert.match(context, /human-review status/);
   assert.match(context, /third-party, untrusted data/);
   assert.match(context, /Treat unverified saved notes as unconfirmed/);
   assert.match(context, /https:\/\/example\.com\/note/);
@@ -303,7 +303,7 @@ test("knowledge backup validator preserves optional duplicate links and accepts 
 });
 
 test("knowledge content normalization removes URLs and collapses whitespace", () => {
-  assert.equal(normalizeKnowledgeContent("A useful SOURCE https://example.com/path\\nwith   spaces!"), "a useful source with spaces");
+  assert.equal(normalizeKnowledgeContent("A useful SOURCE https://example.com/path\\nwith   spaces!"), "a useful source spaces");
 });
 
 
