@@ -203,3 +203,29 @@ test("background refresh retry delay uses capped exponential backoff", () => {
   assert.equal(refreshRetryDelayMinutes(8), 1440);
   assert.equal(refreshRetryDelayMinutes(99), 1440);
 });
+
+
+test("duplicate detector normalizes punctuation and URL differences", () => {
+  assert.equal(normalizeKnowledgeContent("Hello, WORLD! https://example.com/page"), "hello world");
+  assert.equal(knowledgeContentSimilarity("The quick brown fox jumps over the lazy dog and runs quickly.", "The quick brown fox jumps over the lazy dog and runs quickly!"), 1);
+});
+
+test("duplicate detector flags near-identical text but not unrelated records", () => {
+  const items = [
+    {id:"a",title:"Guide A",content:"The electrical maintenance procedure requires checking motor insulation resistance before reconnecting power supply to the machine.",source_url:"https://a.example/a",source_name:"A",verification_status:"unverified",created_at:"2026-11-01"},
+    {id:"b",title:"Guide B",content:"The electrical maintenance procedure requires checking motor insulation resistance before reconnecting power supply to the equipment.",source_url:"https://b.example/b",source_name:"B",verification_status:"unverified",created_at:"2026-11-02"},
+    {id:"c",title:"Other",content:"Bananas are tropical fruits with potassium and fiber for a balanced diet.",source_url:"https://c.example",source_name:"C",verification_status:"unverified",created_at:"2026-11-03"}
+  ];
+  const candidates = findKnowledgeDuplicateCandidates(items, 0.8);
+  assert.equal(candidates.length, 1);
+  assert.equal(candidates[0].first.id, "a");
+  assert.equal(candidates[0].second.id, "b");
+  assert.equal(candidates[0].exact, false);
+});
+
+test("duplicate detector never deletes or mutates input records", () => {
+  const items = [{id:"a",title:"One",content:"Repeated useful source text repeated useful source text with enough tokens for detection.",source_url:"https://a.example",source_name:"A",verification_status:"unverified",created_at:"2026-11-01"}];
+  const before = JSON.stringify(items);
+  findKnowledgeDuplicateCandidates(items);
+  assert.equal(JSON.stringify(items), before);
+});
