@@ -9,6 +9,7 @@ package com.veer.assistant
  */
 internal object VeerAgentToolPolicy {
     const val ANDROID_LAUNCH_APP = "android.launch_app"
+    const val WEB_SEARCH = "web.search"
     private const val APP_ARGUMENT = "app"
 
     private val allowedApps = setOf(
@@ -17,19 +18,27 @@ internal object VeerAgentToolPolicy {
         "telegram", "youtube_studio", "gmail"
     )
 
-    fun supports(name: String): Boolean = name == ANDROID_LAUNCH_APP
+    fun supports(name: String): Boolean = name == ANDROID_LAUNCH_APP || name == WEB_SEARCH
 
     /** Stable allowlist exposed to model-schema builders; callers cannot mutate it. */
     fun allowedAppIds(): List<String> = allowedApps.sorted()
 
-    fun riskFor(name: String): AgentRisk? =
-        if (supports(name)) AgentRisk.DEVICE_CHANGE else null
+    fun riskFor(name: String): AgentRisk? = when (name) {
+        ANDROID_LAUNCH_APP -> AgentRisk.DEVICE_CHANGE
+        WEB_SEARCH -> AgentRisk.READ_ONLY
+        else -> null
+    }
 
     /**
      * Validates the full model request against a closed schema.
      * A matching risk label alone is never sufficient.
      */
     fun isValid(call: AgentToolCall): Boolean {
+        if (call.name == WEB_SEARCH) {
+            if (call.risk != AgentRisk.READ_ONLY || call.arguments.keys != setOf("query")) return false
+            val query = call.arguments["query"] ?: return false
+            return query.isNotBlank() && query.length <= 500 && query.none { it.isISOControl() }
+        }
         if (call.name != ANDROID_LAUNCH_APP) return false
         if (call.risk != AgentRisk.DEVICE_CHANGE) return false
         if (call.arguments.keys != setOf(APP_ARGUMENT)) return false
@@ -42,5 +51,9 @@ internal object VeerAgentToolPolicy {
      * Null means reject; callers must not execute or show approval for it.
      */
     fun toPendingAppAction(call: AgentToolCall): String? =
-        if (isValid(call)) call.arguments[APP_ARGUMENT] else null
+        if (call.name == ANDROID_LAUNCH_APP && isValid(call)) call.arguments[APP_ARGUMENT] else null
+
+    /** Returns a bounded read-only query, or null when the model request is invalid. */
+    fun toWebSearchQuery(call: AgentToolCall): String? =
+        if (call.name == WEB_SEARCH && isValid(call)) call.arguments["query"] else null
 }
