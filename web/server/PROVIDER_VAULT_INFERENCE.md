@@ -248,3 +248,11 @@ No conversation is stored when learning is omitted/false, the answer is too shor
 - Extracted the PATCH edit/status decision into a shared pure helper used by the authenticated knowledge endpoint.
 - Added regression tests proving edits from verified, unverified, and rejected states always produce `unverified`; attempts to combine edits with a status change are rejected; status-only transitions remain allow-listed.
 - Tests are authored but not executed in this environment. Build/CI/deployment remain unverified.
+
+
+### Step 32 — knowledge audit history hardening
+- Added migration `015_veer_knowledge_audit_immutable.sql` with database triggers rejecting UPDATE, DELETE and TRUNCATE against `veer_knowledge_audit`; audit corrections must be represented as new events.
+- Hardened the audit-history API with private no-store cache headers, content-type sniffing protection, and scalar ID/limit validation before querying.
+- Audit reads remain bearer-token authenticated and filtered by the server-configured owner ID. No owner ID is accepted from the client.
+- **Deployment action:** apply migration 015 after migration 014. This is append-only protection against ordinary SQL mutations; privileged database owners can still alter triggers/schema, so it is not tamper-proof against database administrators.
+- Build, tests, CI and deployment remain unverified.
