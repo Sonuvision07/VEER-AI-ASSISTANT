@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { neon } from "@neondatabase/serverless";
 
 export type WebSearchResult = { title: string; url: string; snippet: string; source: "DuckDuckGo" };
@@ -65,6 +65,12 @@ async function ensureKnowledgeTable() {
   await sql`ALTER TABLE veer_knowledge_items ADD COLUMN IF NOT EXISTS next_check_at TIMESTAMPTZ`;
   await sql`ALTER TABLE veer_knowledge_items ADD COLUMN IF NOT EXISTS refresh_attempts INTEGER NOT NULL DEFAULT 0`;
   await sql`ALTER TABLE veer_knowledge_items ADD COLUMN IF NOT EXISTS duplicate_of TEXT`;
+  await sql`CREATE TABLE IF NOT EXISTS veer_knowledge_restore_audits (
+    id TEXT PRIMARY KEY, checksum TEXT NOT NULL, item_count INTEGER NOT NULL,
+    inserted INTEGER NOT NULL, skipped INTEGER NOT NULL, invalid INTEGER NOT NULL,
+    links_restored INTEGER NOT NULL DEFAULT 0, links_skipped INTEGER NOT NULL DEFAULT 0,
+    links_invalid INTEGER NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`;
   return sql;
 }
 
@@ -703,4 +709,31 @@ export function verifyKnowledgeBackupChecksum(items: unknown[], checksum: unknow
   for (const item of items) if (validateKnowledgeBackupItem(item)) valid++;
   return { verified: true, algorithm: "SHA-256", itemCount: items.length, valid, invalid: items.length - valid,
     note: "Checksum verifies file integrity only; it does not prove who created the backup or whether its claims are true." };
+}
+
+
+export async function recordKnowledgeRestoreAudit(input: {
+  checksum: string; itemCount: number; inserted: number; skipped: number; invalid: number;
+  linksRestored?: number; linksSkipped?: number; linksInvalid?: number;
+}) {
+  if (!/^[a-f0-9]{64}$/i.test(input.checksum)) throw new Error("A valid SHA-256 checksum is required for restore audit.");
+  const counts = [input.itemCount,input.inserted,input.skipped,input.invalid,input.linksRestored ?? 0,input.linksSkipped ?? 0,input.linksInvalid ?? 0];
+  if (counts.some(value => !Number.isSafeInteger(value) || value < 0) || input.itemCount > 10000) throw new Error("Restore audit counts are invalid.");
+  if (input.inserted + input.skipped + input.invalid !== input.itemCount) throw new Error("Restore audit item totals do not match the imported backup.");
+  const sql = await ensureKnowledgeTable();
+  const id = randomUUID();
+  const rows = await sql`INSERT INTO veer_knowledge_restore_audits
+    (id,checksum,item_count,inserted,skipped,invalid,links_restored,links_skipped,links_invalid)
+    VALUES (${id},${input.checksum.toLowerCase()},${input.itemCount},${input.inserted},${input.skipped},${input.invalid},
+      ${input.linksRestored ?? 0},${input.linksSkipped ?? 0},${input.linksInvalid ?? 0})
+    RETURNING id,checksum,item_count,inserted,skipped,invalid,links_restored,links_skipped,links_invalid,created_at`;
+  return rows[0];
+}
+
+export async function listKnowledgeRestoreAudits(limit = 20) {
+  const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
+  const sql = await ensureKnowledgeTable();
+  const audits = await sql`SELECT id,checksum,item_count,inserted,skipped,invalid,links_restored,links_skipped,links_invalid,created_at
+    FROM veer_knowledge_restore_audits ORDER BY created_at DESC,id DESC LIMIT ${safeLimit}`;
+  return audits;
 }
