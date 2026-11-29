@@ -55,3 +55,21 @@ test("retrieval rejects empty, oversized queries and invalid limits", async () =
   await assert.rejects(retrieveKnowledge("owner-1", "x".repeat(501), { sql }), /1 to 500/);
   await assert.rejects(retrieveKnowledge("owner-1", "valid", { sql, limit: 6 }), /1 to 5/);
 });
+
+
+test("list and delete operations always scope SQL by authenticated owner", async () => {
+  const calls = [];
+  const sql = async (strings, ...params) => {
+    const statement = strings.join("?");
+    if (/SELECT|DELETE/i.test(statement)) calls.push({ statement, params });
+    return [{ knowledge_id: "123e4567-e89b-12d3-a456-426614174000" }];
+  };
+  const { listKnowledge, deleteKnowledge } = await import("./knowledgeStore.js");
+  await listKnowledge("owner-alpha", { sql, limit: 7 });
+  await deleteKnowledge("owner-beta", "123e4567-e89b-12d3-a456-426614174000", { sql });
+  assert.match(calls[0].statement, /FROM veer_knowledge WHERE owner=\?/);
+  assert.equal(calls[0].params[0], "owner-alpha");
+  assert.equal(calls[0].params[1], 7);
+  assert.match(calls[1].statement, /WHERE owner = \? AND knowledge_id = \?/);
+  assert.deepEqual(calls[1].params, ["owner-beta", "123e4567-e89b-12d3-a456-426614174000"]);
+});
