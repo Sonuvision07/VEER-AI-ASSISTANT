@@ -1,5 +1,5 @@
 import {useEffect,useState} from "react";
-import {isValidKnowledgeBackupChecksum} from "../lib/backupChecksum.js";
+import {isValidKnowledgeBackupChecksum, matchesKnowledgeBackupChecksum} from "../lib/backupChecksum.js";
 
 type Props = {
   puterSignedIn: boolean;
@@ -209,7 +209,7 @@ export default function ConnectionsPanel({puterSignedIn,onConnectPuter,onDisconn
       if (backup.checksum) {
         const checksumBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(backup.items)));
         const actual = Array.from(new Uint8Array(checksumBytes)).map(byte=>byte.toString(16).padStart(2,"0")).join("");
-        if (actual !== backup.checksum.value) throw new Error("Backup checksum mismatch. File may be corrupted or altered; restore cancelled.");
+        if (!matchesKnowledgeBackupChecksum(actual, backup.checksum)) throw new Error("Backup checksum mismatch. File may be corrupted or altered; restore cancelled.");
       }
       let valid=0, invalid=0;
       const statuses={unverified:0,verified:0,rejected:0};
