@@ -110,13 +110,22 @@ export function parseCookies(header = "") {
 
 /** Require exact same-origin and a matching CSRF cookie/header backed by the DB hash. */
 export async function verifySessionCsrf({ sql, sessionToken, csrfCookie, csrfHeader, origin, expectedOrigin }) {
-  if (typeof expectedOrigin !== "string" || !/^https:\/\//.test(expectedOrigin) ||
-      origin !== expectedOrigin || typeof csrfCookie !== "string" ||
-      typeof csrfHeader !== "string" || csrfCookie !== csrfHeader || !TOKEN.test(csrfHeader)) return false;
+  let canonicalOrigin;
+  try {
+    const parsed = new URL(expectedOrigin);
+    if (parsed.protocol !== "https:" || parsed.origin !== expectedOrigin ||
+        parsed.username || parsed.password) return false;
+    canonicalOrigin = parsed.origin;
+  } catch {
+    return false;
+  }
+  if (origin !== canonicalOrigin || typeof sessionToken !== "string" || !TOKEN.test(sessionToken) ||
+      typeof csrfCookie !== "string" || typeof csrfHeader !== "string" ||
+      csrfCookie !== csrfHeader || !TOKEN.test(csrfHeader)) return false;
   requireSql(sql);
   await ensureSessionSchema(sql);
   const rows = await sql`SELECT session_hash FROM veer_user_sessions
-    WHERE session_hash = ${hash(sessionToken || "")} AND csrf_hash = ${hash(csrfHeader)}
+    WHERE session_hash = ${hash(sessionToken)} AND csrf_hash = ${hash(csrfHeader)}
       AND revoked_at IS NULL AND expires_at > NOW() LIMIT 1`;
   return Boolean(rows?.length);
 }
