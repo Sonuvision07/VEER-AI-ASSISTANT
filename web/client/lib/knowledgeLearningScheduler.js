@@ -120,6 +120,7 @@ export async function runKnowledgeLearningCycle({
 
   const results = [];
   let cycleError;
+  let leaseLost = false;
   try {
     const due = await sql`
       SELECT knowledge_id, topic, review_after
@@ -137,6 +138,7 @@ export async function runKnowledgeLearningCycle({
           WHERE owner = ${owner} AND lease_token = ${token} AND lease_until > NOW()
           RETURNING lease_token`;
         if (!renewedLease.length) {
+          leaseLost = true;
           throw new KnowledgeLearningSchedulerError("Knowledge review lease was lost", 409);
         }
         if (!record?.knowledge_id) throw new Error("Due knowledge record has no ID");
@@ -160,6 +162,8 @@ export async function runKnowledgeLearningCycle({
         results.push({ knowledge_id: record.knowledge_id, status: "reviewed", verdict: verification.verdict });
       } catch {
         results.push({ knowledge_id: record?.knowledge_id ?? null, status: "failed" });
+        // Once ownership is lost, do not attempt later records in this batch.
+        if (leaseLost) break;
       }
     }
     const reviewed = results.filter(item => item.status === "reviewed").length;
