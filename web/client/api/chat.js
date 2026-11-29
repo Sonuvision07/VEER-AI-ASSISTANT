@@ -1,3 +1,5 @@
+import { getDatabase } from "../lib/cloudTaskStore.js";
+import { buildConversationKnowledgeCandidate, persistConversationKnowledge } from "../lib/conversationLearning.js";
 const corsOrigin = process.env.CLIENT_ORIGIN || "*";
 const MAX_BODY_BYTES = 12 * 1024 * 1024;
 const MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
@@ -12,6 +14,8 @@ function json(res, status, payload) {
 function validInput(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return false;
   if (typeof input.prompt !== "string" || input.prompt.length > 100000) return false;
+  if (input.learn !== undefined && typeof input.learn !== "boolean") return false;
+  if (input.conversationId !== undefined && (typeof input.conversationId !== "string" || input.conversationId.length > 500)) return false;
   if (!Array.isArray(input.messages) || input.messages.length > 30) return false;
   if (input.messages.some((m) => !m || typeof m.content !== "string" ||
       !(m.role === "user" || m.role === "assistant"))) return false;
@@ -140,6 +144,7 @@ export default async function handler(req, res) {
     const decoder = new TextDecoder();
     let pending = "";
     let emittedText = false;
+    let answerText = "";
     const forwardEvent = (event) => {
       for (const line of event.split("\n")) {
         if (!line.startsWith("data:")) continue;
@@ -150,6 +155,7 @@ export default async function handler(req, res) {
           const text = packet.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("") || "";
           if (text && !res.destroyed) {
             emittedText = true;
+            answerText += text;
             res.write("data: " + JSON.stringify({ text }) + "\n\n");
           }
         } catch { /* Ignore malformed upstream SSE frames. */ }
@@ -167,6 +173,17 @@ export default async function handler(req, res) {
       }
       pending += decoder.decode().replace(/\r\n/g, "\n");
       if (pending.trim()) forwardEvent(pending);
+      if (!disconnected && !res.destroyed && emittedText && parsed.learn === true) {
+        const candidate = buildConversationKnowledgeCandidate(true, parsed.prompt, answerText, parsed.conversationId);
+        if (candidate) {
+          try {
+            const sql = getDatabase();
+            await persistConversationKnowledge(sql, process.env.VEER_CLOUD_OWNER_ID || "primary", candidate);
+          } catch {
+            // Learning is best-effort; missing database/schema must not break chat.
+          }
+        }
+      }
       if (!disconnected && !res.destroyed) {
         if (!emittedText) res.write("data: " + JSON.stringify({ error: "Gemini returned an empty response. Please retry." }) + "\n\n");
         res.write("data: [DONE]\n\n");
