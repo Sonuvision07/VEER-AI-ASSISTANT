@@ -125,6 +125,8 @@ test("manual review updates are owner-scoped and only mark verified on explicit 
   const approved = await updateKnowledgeReview("owner-alpha", id, "verified", { sql });
   assert.equal(approved.review_status, "verified");
   assert.match(calls[0].statement, /review_status = 'verified', last_verified_at = NOW\(\)/);
+  assert.match(calls[0].statement, /review_after = NOW\(\) \+ INTERVAL '30 days'/);
+  assert.match(calls[0].statement, /RETURNING knowledge_id, topic, review_status, last_verified_at, review_after/);
   assert.match(calls[0].statement, /WHERE owner = \? AND knowledge_id = \?/);
   assert.deepEqual(calls[0].params, ["owner-alpha", id]);
   const reverted = await updateKnowledgeReview("owner-beta", id, "needs_review", { sql });
