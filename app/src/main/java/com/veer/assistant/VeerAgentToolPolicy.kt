@@ -10,6 +10,7 @@ package com.veer.assistant
 internal object VeerAgentToolPolicy {
     const val ANDROID_LAUNCH_APP = "android.launch_app"
     const val WEB_SEARCH = "web.search"
+    const val WEB_SEARCH = "web.search"
     private const val APP_ARGUMENT = "app"
 
     private val allowedApps = setOf(
