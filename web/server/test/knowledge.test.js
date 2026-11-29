@@ -1,7 +1,7 @@
 import test from "node:test";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, knowledgeContentSimilarity, findKnowledgeDuplicateCandidates, validateKnowledgeBackupItem, normalizeKnowledgeContent, knowledgeContentHash, previewKnowledgeBackupItems, verifyKnowledgeBackupChecksum, isValidKnowledgeDuplicateLink, isValidKnowledgeUnlink, isSafeKnowledgeDuplicateTransition, validateKnowledgeRestoreAuditInput, validateKnowledgeRestoreBatchInput, prepareKnowledgeBackupRestore } from "../dist/knowledge.js";
+import { saveKnowledgeItem, searchKnowledge, validKnowledgeToken, shouldSearchWeb, buildRetrievedContext, updateKnowledgeVerification, manageKnowledge, autoLearnCandidates, normalizeKnowledgeTitle, normalizeSourceDomain, countDistinctSourceDomains, isKnowledgeStale, calculateReviewPriority, calculateKnowledgeReliability, nextKnowledgeCheckDate, detectPotentialContradiction, refreshRetryDelayMinutes, isPotentialKnowledgeUpdate, rankKnowledgeItems, knowledgeContentSimilarity, findKnowledgeDuplicateCandidates, validateKnowledgeBackupItem, normalizeKnowledgeContent, knowledgeContentHash, previewKnowledgeBackupItems, verifyKnowledgeBackupChecksum, isValidKnowledgeDuplicateLink, isValidKnowledgeUnlink, isSafeKnowledgeDuplicateTransition, validateKnowledgeRestoreAuditInput, validateKnowledgeRestoreBatchInput, summarizeKnowledgeRestoreProgress, prepareKnowledgeBackupRestore } from "../dist/knowledge.js";
 
 test("backup checksum verification accepts intact payloads and reports record validity", () => {
   const items = [{
@@ -493,4 +493,24 @@ test("restore batch checksums protect both record batches and duplicate-link bat
   assert.equal(verifyKnowledgeBackupChecksum(linkBatch,{algorithm:"SHA-256",value:digest(linkBatch)}).verified,true);
   assert.throws(()=>verifyKnowledgeBackupChecksum(recordBatch,{algorithm:"SHA-256",value:digest(linkBatch)}),/checksum mismatch/i);
   assert.throws(()=>verifyKnowledgeBackupChecksum(linkBatch,{algorithm:"SHA-256",value:digest(recordBatch)}),/checksum mismatch/i);
+});
+
+
+test("restore progress summary counts only unique in-range valid checkpoints", () => {
+  const rows = [
+    {batch_kind:"items",batch_index:0,inserted:4,skipped:1,invalid:0},
+    {batch_kind:"items",batch_index:0,inserted:99,skipped:0,invalid:0},
+    {batch_kind:"items",batch_index:9,inserted:1,skipped:0,invalid:0},
+    {batch_kind:"links",batch_index:0,linked:2,skipped:1}
+  ];
+  assert.deepEqual(summarizeKnowledgeRestoreProgress(rows,2,1), {
+    completedItemBatches:1,totalItemBatches:2,remainingItemBatches:1,
+    completedLinkBatches:1,totalLinkBatches:1,remainingLinkBatches:0,
+    totals:{inserted:4,skipped:2,invalid:0,linked:2}
+  });
+});
+
+test("restore progress summary rejects unsafe batch totals", () => {
+  assert.throws(()=>summarizeKnowledgeRestoreProgress([], -1, 0), /inputs are invalid/);
+  assert.throws(()=>summarizeKnowledgeRestoreProgress([], 1.5, 0), /inputs are invalid/);
 });
