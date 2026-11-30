@@ -30,10 +30,8 @@ internal class VeerGeminiHttpTransport(
             try {
                 return generateOnce(endpoint, apiKey, body, turn)
             } catch (failure: AgentProviderException) {
-                if (!failure.retryable || attempt >= maxRetries ) {
-                    throw failure
-                }
-                waitBeforeRetry(attempt++, turn)
+                if (!failure.retryable || attempt >= maxRetries) throw failure
+                waitBeforeRetry(attempt++)
             }
         }
     }
@@ -59,15 +57,13 @@ internal class VeerGeminiHttpTransport(
             if (code !in 200..299) {
                 connection.errorStream?.use { VeerBoundedHttpBody.readUtf8(it) }
                 throw AgentProviderException(
-                    "Gemini request failed (HTTP $code).",
+                    "Gemini request failed (HTTP $code). " + httpFailureHint(code),
                     retryable = code == 408 || code == 429 || code == 500 ||
                         code == 502 || code == 503 || code == 504
                 )
             }
             val response = connection.inputStream.use { VeerBoundedHttpBody.readUtf8(it) }
-            if (response.isBlank()) {
-                throw IllegalStateException("Gemini returned an empty response.")
-            }
+            if (response.isBlank()) throw IllegalStateException("Gemini returned an empty response.")
             return response
         } catch (failure: AgentProviderException) {
             throw failure
@@ -83,10 +79,9 @@ internal class VeerGeminiHttpTransport(
         }
     }
 
-    private fun waitBeforeRetry(retryIndex: Int, turn: AgentTurn) {
+    private fun waitBeforeRetry(retryIndex: Int) {
         val baseDelay = 500L * (1L shl retryIndex)
-        val factor = jitter().coerceIn(0.8, 1.2)
-        val delay = (baseDelay * factor).toLong().coerceIn(1L, 5_000L)
+        val delay = (baseDelay * jitter().coerceIn(0.8, 1.2)).toLong().coerceIn(1L, 5_000L)
         try {
             sleep(delay)
         } catch (interrupted: InterruptedException) {
@@ -95,7 +90,18 @@ internal class VeerGeminiHttpTransport(
         }
     }
 
-    /** Names the failure type without exposing the request, response or API key. */
+    /** Safe status-specific guidance; never includes raw provider response bodies or secrets. */
+    private fun httpFailureHint(code: Int): String = when (code) {
+        400 -> "Request format ya model settings check karein."
+        401 -> "API key invalid/expired ho sakti hai; Google AI Studio se key verify karein."
+        403 -> "API key permission, API restriction ya project access check karein."
+        404 -> "Gemini model/API endpoint is key ke liye available nahi hai; model ID aur API access verify karein."
+        429 -> "Quota/rate limit hit hui hai; retry ke baad bhi issue rahe to AI Studio me project quota check karein."
+        in 500..599 -> "Google Gemini server temporary issue de raha hai; thodi der baad retry karein."
+        else -> "Provider response reject hua; API key aur request settings check karein."
+    }
+
+    /** Names the network failure without exposing request, response or API key. */
     private fun describe(failure: java.io.IOException): String {
         val hint = when (failure) {
             is java.net.UnknownHostException ->
