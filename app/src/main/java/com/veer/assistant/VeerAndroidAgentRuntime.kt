@@ -70,7 +70,8 @@ internal class VeerAndroidAgentRuntime(
             "CLAUDE" -> listOf(AiProvider.ANTHROPIC, AiProvider.OPENAI, AiProvider.GEMINI, AiProvider.MUSE, AiProvider.LLAMA, AiProvider.GROK)
             "MUSE" -> listOf(AiProvider.MUSE, AiProvider.GEMINI, AiProvider.OPENAI, AiProvider.ANTHROPIC, AiProvider.LLAMA, AiProvider.GROK)
             "LLAMA" -> listOf(AiProvider.LLAMA, AiProvider.GROK, AiProvider.MUSE, AiProvider.GEMINI, AiProvider.OPENAI, AiProvider.ANTHROPIC)
-            "GROK" -> listOf(AiProvider.GROK, AiProvider.LLAMA, AiProvider.MUSE, AiProvider.GEMINI, AiProvider.OPENAI, AiProvider.ANTHROPIC)
+            "GROK" -> listOf(AiProvider.GROK, AiProvider.LLAMA, AiProvider.MUSE, AiProvider.GEMINI, AiProvider.OPENAI, AiProvider.ANTHROPIC, AiProvider.OPENJARVIS)
+            "OPENJARVIS" -> listOf(AiProvider.OPENJARVIS, AiProvider.GEMINI, AiProvider.OPENAI, AiProvider.ANTHROPIC, AiProvider.MUSE, AiProvider.LLAMA, AiProvider.GROK)
             else -> defaultProviderOrder
         }
     }
