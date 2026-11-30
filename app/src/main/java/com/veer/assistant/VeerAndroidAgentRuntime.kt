@@ -16,6 +16,8 @@ internal class VeerAndroidAgentRuntime(
     llamaApiKeyProvider: () -> String? = { null },
     grokApiKeyProvider: () -> String? = { null },
     museApiKeyProvider: () -> String? = { null },
+    openJarvisEndpointProvider: () -> String? = { null },
+    openJarvisTokenProvider: () -> String? = { null },
     internal val approvalSession: VeerAgentApprovalSession = VeerAgentApprovalSession(),
     internal val taskLifecycle: AgentTaskLifecycle = AgentTaskLifecycle(),
     transport: VeerGeminiAgentTransport = VeerGeminiHttpTransport(),
@@ -41,6 +43,9 @@ internal class VeerAndroidAgentRuntime(
                 AiProvider.GROK to VeerCompatibleChatAgent(
                     AiProvider.GROK, "https://api.x.ai/v1/chat/completions",
                     "grok-3-mini", grokApiKeyProvider, grokTransport
+                ),
+                AiProvider.OPENJARVIS to VeerOpenJarvisModelGateway(
+                    VeerOpenJarvisClient(openJarvisEndpointProvider, openJarvisTokenProvider)
                 )
             )
         ),
@@ -57,7 +62,7 @@ internal class VeerAndroidAgentRuntime(
     fun setProviderOrder(order: List<AiProvider>) = brain.setProviderOrder(order)
 
     companion object {
-        val defaultProviderOrder = listOf(AiProvider.GEMINI, AiProvider.OPENAI, AiProvider.ANTHROPIC, AiProvider.MUSE, AiProvider.LLAMA, AiProvider.GROK)
+        val defaultProviderOrder = listOf(AiProvider.GEMINI, AiProvider.OPENAI, AiProvider.ANTHROPIC, AiProvider.MUSE, AiProvider.LLAMA, AiProvider.GROK, AiProvider.OPENJARVIS)
 
         fun providerOrderForSelection(selection: String): List<AiProvider> = when (selection) {
             "GEMINI" -> listOf(AiProvider.GEMINI, AiProvider.OPENAI, AiProvider.ANTHROPIC, AiProvider.MUSE, AiProvider.LLAMA, AiProvider.GROK)
