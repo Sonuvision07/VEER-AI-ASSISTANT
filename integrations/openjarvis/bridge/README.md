@@ -1,20 +1,15 @@
-# VEER OpenJarvis Bridge (backend-side prototype)
+# VEER OpenJarvis Bridge
 
-This prototype isolates the OpenJarvis Python runtime behind an HTTP bridge so the Android app does not bundle Python or framework dependencies.
+Python 3.11+ bridge adapter to the OpenJarvis SDK. It exposes a plain-text model query only; no tool execution is enabled by this adapter.
 
-## Status
-- Bridge skeleton and request contract: added.
-- Runtime execution: deliberately not wired yet. Configure a vetted adapter implementing the interface in `runner.py` before enabling requests.
-- Android client: not yet connected.
-
-## Run
-Python 3.11+:
+## Setup
 
 ```bash
 python -m venv .venv
 . .venv/bin/activate
 pip install -r requirements.txt
-uvicorn app:app --host 127.0.0.1 --port 8788
 ```
 
-Keep this service private, behind HTTPS and authentication when deployed. Never expose it publicly without auth, rate limiting, request limits and an allowlisted tool policy. Do not place API credentials in the Android APK.
+Set `VEER_OPENJARVIS_ENABLED=1` only after configuring a supported OpenJarvis inference engine and its credentials/configuration. Optional variables: `OPENJARVIS_CONFIG`, `OPENJARVIS_ENGINE`, `OPENJARVIS_MODEL`. Start with `uvicorn app:app --host 127.0.0.1 --port 8788`.
+
+The bridge binds localhost by default in these instructions. Before network exposure, implement authentication, HTTPS, authorization, rate limiting, audit logging, and response/request limits. The adapter currently runs simple SDK `ask()` queries without tools; it does not yet integrate Android actions or connect the Android app.
