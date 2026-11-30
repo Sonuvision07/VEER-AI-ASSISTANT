@@ -80,6 +80,29 @@ class VeerGeminiHttpTransportTest {
         assertTrue(connection.disconnected)
     }
 
+    @Test fun reportsSafeActionableHintsForCommonGeminiHttpFailures() {
+        val cases = listOf(
+            401 to "API key invalid/expired",
+            403 to "permission",
+            404 to "model/API endpoint",
+            429 to "Quota/rate limit"
+        )
+        cases.forEach { (status, expectedHint) ->
+            val connection = FakeConnection(
+                URL("https://generativelanguage.googleapis.com/test"), status,
+                "{\\"error\\":{\\"message\\":\\"private provider detail\\"}}"
+            )
+            try {
+                VeerGeminiHttpTransport { connection }.generate("key", AgentTurn("Hello", emptyList(), emptyList()))
+                throw AssertionError("Expected HTTP error $status")
+            } catch (error: AgentProviderException) {
+                assertTrue(error.message.orEmpty().contains(expectedHint, ignoreCase = true))
+                assertFalse(error.message.orEmpty().contains("private provider detail"))
+                assertTrue(error.message.orEmpty().contains("HTTP $status"))
+            }
+        }
+    }
+
     @Test fun marksRateLimitAndServerErrorsAsRetryableButAuthAsPermanent() {
         val rateLimited = FakeConnection(
             URL("https://generativelanguage.googleapis.com/test"), 429, "{}"
