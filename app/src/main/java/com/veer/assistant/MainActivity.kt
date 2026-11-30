@@ -92,6 +92,7 @@ private const val VEER_PC_TOKEN_ALIAS = "veer_pc_agent_token"
 private const val VEER_CLOUD_TOKEN_ALIAS = "veer_cloud_api_token"
 private const val VEER_CHAT_ALIAS = "veer_chat_history"
 private const val VEER_MEMORY_ALIAS = "veer_saved_memories"
+private const val VEER_IDEAS_ALIAS = "veer_saved_ideas"
 private const val VEER_ENCRYPTED_PREFIX = "enc:v1:"
 
 private fun readPrivateStore(prefs: android.content.SharedPreferences, key: String, alias: String): String? {
@@ -1577,6 +1578,22 @@ fun VeerApp() {
         }
     }
 
+    fun handleIdeaCommand(command: VeerIdeaCommand): String {
+        val saved = try {
+            readPrivateStore(prefs, "veer_ideas", VEER_IDEAS_ALIAS)?.let { stored ->
+                val array = org.json.JSONArray(stored)
+                List(array.length()) { array.getString(it) }
+            }
+        } catch (_: Exception) { null }
+        // Never overwrite ideas that exist but cannot be read.
+        if (saved == null) return "Boss, saved ideas abhi padhe nahi ja sake, isliye kuch badla nahi."
+        val result = VeerIdeaBox.apply(saved, command)
+        if (result.ideas != saved &&
+            !writePrivateStore(prefs, "veer_ideas", VEER_IDEAS_ALIAS, org.json.JSONArray(result.ideas).toString())
+        ) return "Boss, idea box update save nahi ho paaya. Dobara try karein."
+        return result.reply
+    }
+
     fun processCommand(command: String) {
         val clean = command.trim()
         if (clean.isEmpty()) return
@@ -1589,6 +1606,15 @@ fun VeerApp() {
         val messageWithAttachment = if (!fileNameForRequest.isNullOrBlank()) "$clean\nAttachment: $fileNameForRequest" else clean
         messages.add("BOSS" to messageWithAttachment)
         fallbackAttempted.clear()
+
+        // The idea box is stored encrypted on the phone and needs no network.
+        if (imageForRequest == null && textForRequest.isNullOrBlank()) {
+            val ideaCommand = VeerIdeaBox.parse(clean)
+            if (ideaCommand != null) {
+                addReply(handleIdeaCommand(ideaCommand))
+                return
+            }
+        }
 
         // Time, date and arithmetic are answered on the phone, even with no network or API key.
         if (imageForRequest == null && textForRequest.isNullOrBlank()) {
