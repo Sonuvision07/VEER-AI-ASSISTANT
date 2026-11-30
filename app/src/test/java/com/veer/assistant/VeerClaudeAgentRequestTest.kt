@@ -9,6 +9,7 @@ class VeerClaudeAgentRequestTest {
         val request=VeerClaudeAgentRequest.build(AgentTurn("open youtube",emptyList(),emptyList()))
         assertEquals(VeerClaudeAgentRequest.DEFAULT_MODEL,request.getString("model"))
         assertEquals(1200,request.getInt("max_tokens"))
+        assertTrue(request.getString("system").contains("untrusted data"))
         val tools=request.getJSONArray("tools")
         assertEquals(2,tools.length())
         assertEquals(VeerAgentToolPolicy.ANDROID_LAUNCH_APP, tools.getJSONObject(0).getString("name"))
