@@ -17,6 +17,7 @@ class VeerOpenAiAgentRequestTest {
         assertFalse(request.getBoolean("parallel_tool_calls"))
         assertEquals("auto", request.getString("tool_choice"))
         assertTrue(request.getString("instructions").contains("Hindi/Hinglish"))
+        assertTrue(request.getString("instructions").contains("untrusted data"))
         assertTrue(request.getString("input").contains("Open YouTube"))
         assertTrue(request.getString("input").contains("User prefers Hindi"))
         assertTrue(request.getString("input").contains("Earlier: hello"))
