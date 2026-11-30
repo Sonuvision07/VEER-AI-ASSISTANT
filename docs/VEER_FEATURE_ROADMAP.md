@@ -5,7 +5,7 @@ Har baar sirf ek feature. Rule: code → test → pull request → phone par che
 | # | Feature | Kya karega | Status |
 |---|---------|------------|--------|
 | 1 | Offline instant answers | Time, date, din aur hisaab bina internet / API key | In review |
-| 2 | Idea box | "idea: ..." bol kar save, list aur delete | Planned |
+| 2 | Idea box | "idea: ..." bol kar save, list aur delete | In review |
 | 3 | Alarm aur timer | "7 baje alarm lagao", "10 minute ka timer" (approval ke saath) | Planned |
 | 4 | Torch aur phone status | Torch on/off, battery kitni hai | Planned |
 | 5 | To-do list | Kaam add karna, poora mark karna | Planned |
@@ -29,3 +29,11 @@ Har baar sirf ek feature. Rule: code → test → pull request → phone par che
 - "(1200 + 300) / 5"
 
 Airplane mode mein type karke bhi jawab aana chahiye. Voice input ke liye phone ki speech service ko internet chahiye ho sakta hai.
+
+## Feature 2: phone par check
+
+- "idea: cooking channel shuru karna"
+- "idea save karo subah ki routine par video"
+- "mere ideas dikhao"
+- "idea 1 delete karo"
+- App band karke dobara kholein; ideas wahi rehne chahiye.
