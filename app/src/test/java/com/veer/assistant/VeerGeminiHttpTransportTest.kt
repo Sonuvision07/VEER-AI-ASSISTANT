@@ -80,6 +80,29 @@ class VeerGeminiHttpTransportTest {
         assertTrue(connection.disconnected)
     }
 
+    @Test fun reportsSafeActionableHintsForCommonGeminiHttpFailures() {
+        val cases = listOf(
+            401 to "API key invalid/expired",
+            403 to "permission",
+            404 to "model/API endpoint",
+            429 to "Quota/rate limit"
+        )
+        cases.forEach { (status, expectedHint) ->
+            val connection = FakeConnection(
+                URL("https://generativelanguage.googleapis.com/test"), status,
+                "{\\"error\\":{\\"message\\":\\"private provider detail\\"}}"
+            )
+            try {
+                VeerGeminiHttpTransport { connection }.generate("key", AgentTurn("Hello", emptyList(), emptyList()))
+                throw AssertionError("Expected HTTP error $status")
+            } catch (error: AgentProviderException) {
+                assertTrue(error.message.orEmpty().contains(expectedHint, ignoreCase = true))
+                assertFalse(error.message.orEmpty().contains("private provider detail"))
+                assertTrue(error.message.orEmpty().contains("HTTP $status"))
+            }
+        }
+    }
+
     @Test fun marksRateLimitAndServerErrorsAsRetryableButAuthAsPermanent() {
         val rateLimited = FakeConnection(
             URL("https://generativelanguage.googleapis.com/test"), 429, "{}"
@@ -110,6 +133,53 @@ class VeerGeminiHttpTransportTest {
         } catch (error: AgentProviderException) {
             assertFalse(error.retryable)
         }
+    }
+
+    @Test fun retries503WithBoundedExponentialBackoffAndSucceeds() {
+        var calls = 0
+        val delays = mutableListOf<Long>()
+        val transport = VeerGeminiHttpTransport(
+            connectionFactory = { url ->
+                calls++
+                if (calls < 3) FakeConnection(url, 503, "{}")
+                else FakeConnection(
+                    url, 200,
+                    """{"candidates":[{"content":{"parts":[{"text":"Recovered"}]}}]}"""
+                )
+            },
+            sleep = { delays.add(it) },
+            jitter = { 0.8 }
+        )
+
+        val response = transport.generate("key", AgentTurn("Hello", emptyList(), emptyList()))
+
+        assertTrue(response.contains("Recovered"))
+        assertEquals(3, calls)
+        assertEquals(listOf(400L, 800L), delays)
+    }
+
+    @Test fun stopsAfterThreeRetriesWhen503Persists() {
+        var calls = 0
+        val delays = mutableListOf<Long>()
+        val transport = VeerGeminiHttpTransport(
+            connectionFactory = { url ->
+                calls++
+                FakeConnection(url, 503, "{}")
+            },
+            sleep = { delays.add(it) },
+            jitter = { 1.0 }
+        )
+
+        try {
+            transport.generate("key", AgentTurn("Hello", emptyList(), emptyList()))
+            throw AssertionError("Expected exhausted retries")
+        } catch (error: AgentProviderException) {
+            assertTrue(error.message.orEmpty().contains("503"))
+            assertTrue(error.retryable)
+        }
+
+        assertEquals(4, calls)
+        assertEquals(listOf(500L, 1_000L, 2_000L), delays)
     }
 
     @Test fun networkFailureNamesCauseWithoutExposingExceptionDetail() {
