@@ -23,6 +23,8 @@ class VeerGeminiAgentRequestTest {
         assertTrue(prompt.contains("Hindi preference"))
         assertTrue(prompt.contains("BOSS: hello"))
         assertTrue(prompt.contains("App launched"))
+        val system = request.getJSONObject("systemInstruction").getJSONArray("parts").getJSONObject(0).getString("text")
+        assertTrue(system.contains("untrusted data"))
         assertNotNull(request.getJSONObject("systemInstruction"))
         assertTrue(request.getJSONArray("tools").length() > 0)
     }
