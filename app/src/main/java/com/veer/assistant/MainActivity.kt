@@ -622,7 +622,9 @@ fun VeerApp() {
     var museApiKey by remember { mutableStateOf(decryptApiKey(prefs.getString("muse_api_key", "") ?: "")) }
     var museKeyDraft by remember { mutableStateOf(museApiKey) }
     var openJarvisEndpoint by remember { mutableStateOf(prefs.getString("openjarvis_endpoint", "") ?: "") }
+    var openJarvisEndpointDraft by remember { mutableStateOf(openJarvisEndpoint) }
     var openJarvisToken by remember { mutableStateOf(decryptSecret(prefs.getString("openjarvis_token", "") ?: "", VEER_OPENJARVIS_TOKEN_ALIAS)) }
+    var openJarvisTokenDraft by remember { mutableStateOf(openJarvisToken) }
     var selectedProvider by remember { mutableStateOf(prefs.getString("ai_provider", "AUTO") ?: "AUTO") }
     var pcAgentUrl by remember { mutableStateOf(prefs.getString("pc_agent_url", "") ?: "") }
     var pcAgentUrlDraft by remember { mutableStateOf(pcAgentUrl) }
@@ -3815,10 +3817,10 @@ fun VeerApp() {
                     Text("Neeche API keys add karke AI providers connect karein. Keys Android Keystore encryption ke saath isi phone par save hoti hain. ChatGPT subscription aur OpenAI API billing alag hain.", fontSize = 11.sp, color = Color.Gray)
                     Text("AI provider", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Box {
-                        TextButton(onClick = { showProviderMenu = true }) { Text("Selected: " + when (selectedProvider) { "GEMINI" -> "Gemini"; "OPENAI" -> "OpenAI"; "CLAUDE" -> "Claude"; "LLAMA" -> "Meta Llama"; "GROK" -> "Grok"; "MUSE" -> "Meta Muse Spark"; else -> "AUTO (fallback order)" }) }
+                        TextButton(onClick = { showProviderMenu = true }) { Text("Selected: " + when (selectedProvider) { "GEMINI" -> "Gemini"; "OPENAI" -> "OpenAI"; "CLAUDE" -> "Claude"; "LLAMA" -> "Meta Llama"; "GROK" -> "Grok"; "MUSE" -> "Meta Muse Spark"; "OPENJARVIS" -> "OpenJarvis"; else -> "AUTO (fallback order)" }) }
                         DropdownMenu(expanded = showProviderMenu, onDismissRequest = { showProviderMenu = false }) {
-                            listOf("AUTO", "GEMINI", "OPENAI", "CLAUDE", "MUSE", "LLAMA", "GROK").forEach { provider ->
-                                DropdownMenuItem(text = { Text(when (provider) { "AUTO" -> "AUTO (available keys)"; "MUSE" -> "Meta Muse Spark"; "LLAMA" -> "Meta Llama (Groq)"; "GROK" -> "Grok (xAI)"; else -> provider }) }, onClick = { selectedProvider = provider; showProviderMenu = false })
+                            listOf("AUTO", "GEMINI", "OPENAI", "CLAUDE", "MUSE", "LLAMA", "GROK", "OPENJARVIS").forEach { provider ->
+                                DropdownMenuItem(text = { Text(when (provider) { "AUTO" -> "AUTO (available keys)"; "MUSE" -> "Meta Muse Spark"; "LLAMA" -> "Meta Llama (Groq)"; "GROK" -> "Grok (xAI)"; "OPENJARVIS" -> "OpenJarvis (VEER bridge)"; else -> provider }) }, onClick = { selectedProvider = provider; showProviderMenu = false })
                             }
                         }
                     }
@@ -3828,6 +3830,11 @@ fun VeerApp() {
                     OutlinedTextField(value = llamaKeyDraft, onValueChange = { llamaKeyDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Meta Llama (via Groq) API key (optional)") }, visualTransformation = PasswordVisualTransformation())
                     OutlinedTextField(value = grokKeyDraft, onValueChange = { grokKeyDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Grok / xAI API key (optional)") }, visualTransformation = PasswordVisualTransformation())
                     OutlinedTextField(value = museKeyDraft, onValueChange = { museKeyDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Meta Muse Spark API key (optional)") }, visualTransformation = PasswordVisualTransformation())
+                    Divider()
+                    Text("OPENJARVIS BRIDGE", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF00B8D4))
+                    Text("Private bridge ka HTTPS /run URL aur 32+ character Bearer token. Token phone par Android Keystore encryption ke saath save hoga; APK ya GitHub mein nahi.", color = Color.Gray, fontSize = 11.sp)
+                    OutlinedTextField(value = openJarvisEndpointDraft, onValueChange = { openJarvisEndpointDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("OpenJarvis bridge HTTPS /run URL") })
+                    OutlinedTextField(value = openJarvisTokenDraft, onValueChange = { openJarvisTokenDraft = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("OpenJarvis bridge Bearer token (32+ chars)") }, visualTransformation = PasswordVisualTransformation())
                     Text("Meta Model API pay-as-you-go hai; usage charge ho sakta hai. Key phone par encrypted save hoti hai.", color = Color.Gray, fontSize = 11.sp)
                     Text("Claude API billing alag hoti hai. API usage paid ho sakti hai; key encrypted local storage mein rahegi.", color = Color.Gray, fontSize = 11.sp)
                     OutlinedTextField(
@@ -3858,6 +3865,26 @@ fun VeerApp() {
                         if (encryptedClaude != null) { claudeApiKey = claudeCandidate; prefs.edit().putString("claude_api_key", encryptedClaude).apply() }
                         else { messages.add("VEER" to "Claude key encrypt nahi ho paayi."); return@TextButton }
                     } else { claudeApiKey = ""; prefs.edit().remove("claude_api_key").apply() }
+                    val bridgeUrl = openJarvisEndpointDraft.trim().removeSuffix("/")
+                    val bridgeToken = openJarvisTokenDraft.trim()
+                    if (bridgeUrl.isNotEmpty() || bridgeToken.isNotEmpty()) {
+                        if (!bridgeUrl.startsWith("https://") || !bridgeUrl.endsWith("/run") || bridgeToken.length < 32) {
+                            messages.add("VEER" to "OpenJarvis ke liye HTTPS /run URL aur 32+ character token dono required hain.")
+                            return@TextButton
+                        }
+                        val encryptedBridgeToken = encryptSecret(bridgeToken, VEER_OPENJARVIS_TOKEN_ALIAS)
+                        if (encryptedBridgeToken == null) {
+                            messages.add("VEER" to "OpenJarvis token securely encrypt nahi ho paaya.")
+                            return@TextButton
+                        }
+                        openJarvisEndpoint = bridgeUrl
+                        openJarvisToken = bridgeToken
+                        prefs.edit().putString("openjarvis_endpoint", bridgeUrl).putString("openjarvis_token", encryptedBridgeToken).apply()
+                    } else {
+                        openJarvisEndpoint = ""
+                        openJarvisToken = ""
+                        prefs.edit().remove("openjarvis_endpoint").remove("openjarvis_token").apply()
+                    }
                     prefs.edit().putString("ai_provider", selectedProvider).apply()
                     val candidate = keyDraft.trim()
                     if (candidate.isEmpty()) {
@@ -3879,7 +3906,7 @@ fun VeerApp() {
                 }) { Text("SAVE") }
             },
             dismissButton = {
-                TextButton(onClick = { keyDraft = ""; apiKey = ""; openAiKeyDraft = ""; openAiApiKey = ""; claudeKeyDraft = ""; claudeApiKey = ""; llamaKeyDraft = ""; llamaApiKey = ""; grokKeyDraft = ""; grokApiKey = ""; museKeyDraft = ""; museApiKey = ""; prefs.edit().remove("gemini_api_key").remove("openai_api_key").remove("claude_api_key").remove("llama_api_key").remove("grok_api_key").remove("muse_api_key").apply(); showSettings = false }) { Text("REMOVE KEYS") }
+                TextButton(onClick = { keyDraft = ""; apiKey = ""; openAiKeyDraft = ""; openAiApiKey = ""; claudeKeyDraft = ""; claudeApiKey = ""; llamaKeyDraft = ""; llamaApiKey = ""; grokKeyDraft = ""; grokApiKey = ""; museKeyDraft = ""; museApiKey = ""; openJarvisEndpointDraft = ""; openJarvisTokenDraft = ""; openJarvisEndpoint = ""; openJarvisToken = ""; prefs.edit().remove("openjarvis_endpoint").remove("openjarvis_token").remove("gemini_api_key").remove("openai_api_key").remove("claude_api_key").remove("llama_api_key").remove("grok_api_key").remove("muse_api_key").apply(); showSettings = false }) { Text("REMOVE KEYS") }
             }
         )
     }
