@@ -90,6 +90,7 @@ private fun safelyReleaseSpeechRecognizer(speech: SpeechRecognizer?) {
 private const val VEER_KEY_ALIAS = "veer_gemini_api_key"
 private const val VEER_PC_TOKEN_ALIAS = "veer_pc_agent_token"
 private const val VEER_CLOUD_TOKEN_ALIAS = "veer_cloud_api_token"
+private const val VEER_OPENJARVIS_TOKEN_ALIAS = "veer_openjarvis_token"
 private const val VEER_CHAT_ALIAS = "veer_chat_history"
 private const val VEER_MEMORY_ALIAS = "veer_saved_memories"
 private const val VEER_ENCRYPTED_PREFIX = "enc:v1:"
@@ -620,6 +621,8 @@ fun VeerApp() {
     var grokKeyDraft by remember { mutableStateOf(grokApiKey) }
     var museApiKey by remember { mutableStateOf(decryptApiKey(prefs.getString("muse_api_key", "") ?: "")) }
     var museKeyDraft by remember { mutableStateOf(museApiKey) }
+    var openJarvisEndpoint by remember { mutableStateOf(prefs.getString("openjarvis_endpoint", "") ?: "") }
+    var openJarvisToken by remember { mutableStateOf(decryptSecret(prefs.getString("openjarvis_token", "") ?: "", VEER_OPENJARVIS_TOKEN_ALIAS)) }
     var selectedProvider by remember { mutableStateOf(prefs.getString("ai_provider", "AUTO") ?: "AUTO") }
     var pcAgentUrl by remember { mutableStateOf(prefs.getString("pc_agent_url", "") ?: "") }
     var pcAgentUrlDraft by remember { mutableStateOf(pcAgentUrl) }
@@ -1025,6 +1028,8 @@ fun VeerApp() {
             llamaApiKeyProvider = { llamaApiKey },
             grokApiKeyProvider = { grokApiKey },
             museApiKeyProvider = { museApiKey },
+            openJarvisEndpointProvider = { openJarvisEndpoint },
+            openJarvisTokenProvider = { openJarvisToken },
             dispatchApprovedAction = { action ->
                 val completed = java.util.concurrent.CountDownLatch(1)
                 val outcome = java.util.concurrent.atomic.AtomicReference<String>()
