@@ -84,7 +84,7 @@ internal class VeerCompatibleChatAgent(
                 "content",
                 "You are VEER, a personal assistant. Reply naturally in Hindi/Hinglish. " +
                     "Only use declared tools. Never claim an action succeeded without its result. " +
-                    "Device-changing actions require user approval."
+                    "Device-changing actions require user approval. " + VeerAgentSecurityInstructions.TEXT
             ))
             .put(JSONObject().put("role", "user").put("content", buildString {
                 append("User request:\n").append(turn.userRequest.take(3_500))
