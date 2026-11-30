@@ -1,6 +1,6 @@
 # VEER OpenJarvis Bridge
 
-Python 3.11+ bridge adapter to the OpenJarvis SDK. It exposes a plain-text model query only; no tool execution is enabled by this adapter.
+Python 3.11+ authenticated bridge adapter to OpenJarvis SDK. It exposes a plain-text query only; no tool execution is enabled.
 
 ## Setup
 
@@ -10,6 +10,10 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-Set `VEER_OPENJARVIS_ENABLED=1` only after configuring a supported OpenJarvis inference engine and its credentials/configuration. Optional variables: `OPENJARVIS_CONFIG`, `OPENJARVIS_ENGINE`, `OPENJARVIS_MODEL`. Start with `uvicorn app:app --host 127.0.0.1 --port 8788`.
+Configure a supported OpenJarvis inference engine. Set `VEER_OPENJARVIS_ENABLED=1`, `VEER_BRIDGE_TOKEN` to a random secret of at least 32 characters, and optionally `OPENJARVIS_CONFIG`, `OPENJARVIS_ENGINE`, `OPENJARVIS_MODEL`.
 
-The bridge binds localhost by default in these instructions. Before network exposure, implement authentication, HTTPS, authorization, rate limiting, audit logging, and response/request limits. The adapter currently runs simple SDK `ask()` queries without tools; it does not yet integrate Android actions or connect the Android app.
+Run locally: `uvicorn app:app --host 127.0.0.1 --port 8788`.
+
+For requests to `POST /run`, send JSON `{"prompt":"..."}` and header `Authorization: Bearer <VEER_BRIDGE_TOKEN>`. The token must be kept secret. Do not expose this bridge publicly without TLS, rate limiting, monitoring, and a reviewed deployment.
+
+`GET /health` is a non-authenticated, minimal health check. The adapter uses SDK ask() with tools disabled; Android integration is still pending.
