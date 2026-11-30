@@ -1590,6 +1590,15 @@ fun VeerApp() {
         messages.add("BOSS" to messageWithAttachment)
         fallbackAttempted.clear()
 
+        // Time, date and arithmetic are answered on the phone, even with no network or API key.
+        if (imageForRequest == null && textForRequest.isNullOrBlank()) {
+            val instantAnswer = VeerInstantAnswers.answer(clean)
+            if (instantAnswer != null) {
+                addReply(instantAnswer)
+                return
+            }
+        }
+
         // Explicit opt-in research commands keep ordinary chat and the established UI unchanged.
         val researchMode = when {
             clean.startsWith("research:", ignoreCase = true) -> "research"
