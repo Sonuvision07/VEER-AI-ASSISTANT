@@ -129,7 +129,7 @@ class VeerVoiceService : Service() {
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("VEER voice mode active")
-            .setContentText("Say Hey Veer, then give your command. Use Stop to end listening.")
+            .setContentText(getSharedPreferences("veer_settings", MODE_PRIVATE).getString("veer_wake_alias", "").orEmpty().trim().takeIf { it.isNotBlank() }?.let { "Say $it, then give your command. Use Stop to end listening." } ?: "Say Hey Veer, then give your command. Use Stop to end listening.")
             .setOngoing(true)
             .addAction(android.R.drawable.ic_media_pause, "Stop", stopPendingIntent)
             .build()
@@ -232,7 +232,8 @@ class VeerVoiceService : Service() {
                 val phrases = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.map { it.trim() }.orEmpty()
                 // Recognition alternatives can differ; prefer any candidate that actually contains the wake phrase.
-                val wakeMatch = VeerWakeWord.selectCandidate(phrases)
+                val wakeAlias = getSharedPreferences("veer_settings", MODE_PRIVATE).getString("veer_wake_alias", "").orEmpty().trim()
+                val wakeMatch = VeerWakeWord.selectCandidate(phrases, listOfNotNull(wakeAlias.takeIf { it.isNotBlank() }))
                 val phrase = wakeMatch?.first ?: phrases.firstOrNull().orEmpty()
                 val command = wakeMatch?.second
                 when {
