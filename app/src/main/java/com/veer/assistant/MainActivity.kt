@@ -718,6 +718,10 @@ fun VeerApp() {
         if (memoriesStorageReadable) writePrivateStore(prefs, "veer_memories", VEER_MEMORY_ALIAS, saved.toString())
     }
 
+    var assistantWakeNameDraft by remember {
+        mutableStateOf(VeerPersonality.assistantName(memories) ?: prefs.getString("veer_wake_alias", "").orEmpty())
+    }
+
     val messagesStorageReadable = remember {
         val stored = prefs.getString("chat_history", null)
         stored == null || !stored.startsWith(VEER_ENCRYPTED_PREFIX) ||
@@ -2477,6 +2481,37 @@ fun VeerApp() {
                     Divider()
                     Text("AI provider keys phone par Android Keystore encryption ke saath save hoti hain; GitHub par upload nahi hoti.", fontSize = 13.sp)
                     Text("Privacy: chat history aur saved memories app ke private phone storage mein Android Keystore AES-GCM se encrypted save hoti hain. Phone ka app data clear ya uninstall hone par ye data recover nahi ho sakta. Passwords ya highly sensitive details memory mein save na karein.", fontSize = 11.sp, color = Color.Gray)
+                    Divider()
+                    Text("PERSONAL WAKE NAME", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF00B8D4))
+                    Text("VEER ko jis naam se bulaana chahte hain, woh likhein. Background voice mode mein bhi ye naam wake phrase ki tarah kaam karega.", fontSize = 11.sp, color = Color.Gray)
+                    OutlinedTextField(
+                        value = assistantWakeNameDraft,
+                        onValueChange = { assistantWakeNameDraft = it.take(32) },
+                        label = { Text("VEER ka naam (e.g. Friday)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = {
+                            val chosen = assistantWakeNameDraft.trim()
+                            if (chosen.isNotEmpty() && !VeerPersonality.isValidAssistantName(chosen)) {
+                                messages.add("VEER" to "Naam 1–32 characters ka rakhein; letters, numbers, spaces, apostrophe, dash aur underscore allowed hain.")
+                            } else {
+                                memories.removeAll { it.trim().startsWith("VEER_ASSISTANT_NAME:") }
+                                if (chosen.isNotEmpty()) memories.add("VEER_ASSISTANT_NAME: $chosen")
+                                val saved = org.json.JSONArray()
+                                memories.takeLast(100).forEach { saved.put(it) }
+                                val encrypted = writePrivateStore(prefs, "veer_memories", VEER_MEMORY_ALIAS, saved.toString())
+                                if (!encrypted) {
+                                    messages.add("VEER" to "Wake name secure storage mein save nahi hua. Dobara try karein.")
+                                } else {
+                                    prefs.edit().putString("veer_wake_alias", chosen).apply()
+                                    messages.add("VEER" to if (chosen.isBlank()) "Wake name reset ho gaya. Ab Hey Veer bolkar bula sakte hain." else "Theek hai Boss. Ab mujhe \"$chosen\" kehkar bula sakte hain.")
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("SAVE WAKE NAME") }
                     Divider()
                     Text("Optional Accessibility Bridge", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Text("VEER screen ka text nahi padhta, taps ya typing automate nahi karta. Android Settings mein ise manually enable karne ke baad bhi Back action sirf aapke alag APPROVE confirmation par chalega.", fontSize = 11.sp, color = Color.Gray)
