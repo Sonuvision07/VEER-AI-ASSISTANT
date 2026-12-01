@@ -654,6 +654,9 @@ fun VeerApp() {
     val fallbackAttempted = remember { mutableStateListOf<String>() }
     var keyDraft by remember { mutableStateOf(apiKey) }
     var showSettings by remember { mutableStateOf(false) }
+    var availableVeerUpdate by remember { mutableStateOf<VeerUpdateInfo?>(null) }
+    var veerUpdateBusy by remember { mutableStateOf(false) }
+    var veerUpdateStatus by remember { mutableStateOf("Update not checked yet") }
     val modelInstalledAtLaunch = remember(localAiEngine) { localAiEngine.isModelInstalled }
     var localModelInstalled by remember { mutableStateOf(modelInstalledAtLaunch) }
     var localAiReady by remember { mutableStateOf(false) }
@@ -2441,6 +2444,58 @@ fun VeerApp() {
             title = { Text("VEER AI Settings") },
             text = {
                 Column(modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("VEER APP UPDATE", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF3DD6C4))
+                    Text("Installed version: ${BuildConfig.VERSION_NAME}", fontSize = 12.sp, color = Color.Gray)
+                    Text(veerUpdateStatus, fontSize = 11.sp, color = if (availableVeerUpdate != null) Color(0xFF58D68D) else Color.Gray)
+                    Button(
+                        onClick = {
+                            if (!veerUpdateBusy) {
+                                veerUpdateBusy = true
+                                veerUpdateStatus = "Checking GitHub Releases..."
+                                localAiScope.launch {
+                                    try {
+                                        val latest = withContext(Dispatchers.IO) { VeerUpdateManager.checkLatest() }
+                                        availableVeerUpdate = latest
+                                        veerUpdateStatus = if (latest == null) {
+                                            "VEER is up to date."
+                                        } else {
+                                            "Version ${latest.versionName} is available."
+                                        }
+                                    } catch (error: Exception) {
+                                        availableVeerUpdate = null
+                                        veerUpdateStatus = "Update check failed: " + (error.message ?: "Try again")
+                                    } finally {
+                                        veerUpdateBusy = false
+                                    }
+                                }
+                            }
+                        },
+                        enabled = !veerUpdateBusy,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (veerUpdateBusy) "CHECKING..." else "CHECK FOR UPDATES") }
+                    availableVeerUpdate?.let { update ->
+                        Button(
+                            onClick = {
+                                if (!veerUpdateBusy) {
+                                    veerUpdateBusy = true
+                                    veerUpdateStatus = "Downloading version ${update.versionName}..."
+                                    localAiScope.launch {
+                                        try {
+                                            veerUpdateStatus = VeerUpdateManager.downloadAndPromptInstall(context, update)
+                                        } catch (error: Exception) {
+                                            veerUpdateStatus = "Update download failed: " + (error.message ?: "Try again")
+                                        } finally {
+                                            veerUpdateBusy = false
+                                        }
+                                    }
+                                }
+                            },
+                            enabled = !veerUpdateBusy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (veerUpdateBusy) "PLEASE WAIT..." else "DOWNLOAD & INSTALL UPDATE") }
+                    }
+                    Text("Android update install se pehle confirmation maangega. Same signing key wale release se chats aur settings app data mein safe rahenge.", fontSize = 11.sp, color = Color.Gray)
+                    Divider()
                     Text("VEER OFFLINE AI", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF00B8D4))
                     Text("Model status: " + when { modelDownloading -> "Downloading... " + modelDownloadPercent + "%"; localAiReady -> "Ready — answers run on this phone"; localModelInstalled -> "Downloaded — activate to start"; else -> "Not installed — approx. 347 MB download" }, fontSize = 12.sp)
                     if (modelDownloading) LinearProgressIndicator(progress = { modelDownloadPercent / 100f }, modifier = Modifier.fillMaxWidth())
