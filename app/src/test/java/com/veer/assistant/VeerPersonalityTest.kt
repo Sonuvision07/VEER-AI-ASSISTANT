@@ -7,7 +7,7 @@ import org.junit.Test
 class VeerPersonalityTest {
     @Test fun usesOnlyExplicitSavedName() {
         assertEquals("Sonu", VeerPersonality.assistantName(listOf("VEER_ASSISTANT_NAME: Sonu")))
-        assertNull(VeerPersonality.preferredName(listOf("My name is Sonu")))
+        assertNull(VeerPersonality.assistantName(listOf("My name is Sonu")))
     }
 
     @Test fun rejectsUnsafeOrOverlongName() {
