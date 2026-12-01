@@ -88,12 +88,7 @@ internal class VeerCompatibleChatAgent(
             ))
             .put(JSONObject().put("role", "user").put("content", buildString {
                 append("User request:\n").append(turn.userRequest.take(3_500))
-                if (turn.memory.isNotEmpty()) append("\n\nContext:\n").append(turn.memory.takeLast(8).joinToString("\n").take(2_500))
-                if (turn.recentConversation.isNotEmpty()) append("\n\nRecent conversation:\n").append(turn.recentConversation.takeLast(8).joinToString("\n").take(2_500))
-                if (turn.providerContext == null && !turn.previousToolResult.isNullOrBlank()) {
-                    append("\n\nPrevious tool result from another provider:\n")
-                    append(turn.previousToolResult.take(4_000))
-                }
+                VeerAgentContextSerializer.appendTo(this, turn, previousToolResultLimit = 4_000)
             }))
         if (turn.providerContext != null || turn.previousToolCallId != null) {
             require(!turn.providerContext.isNullOrBlank() && !turn.previousToolCallId.isNullOrBlank() &&
@@ -105,7 +100,7 @@ internal class VeerCompatibleChatAgent(
             messages.put(JSONObject()
                 .put("role", "tool")
                 .put("tool_call_id", turn.previousToolCallId)
-                .put("content", turn.previousToolResult.take(4_000)))
+                .put("content", VeerAgentContextSerializer.encodeToolResult(turn.previousToolResult, 4_000)))
         }
         require(messages.toString().length <= 55_000) { "Provider request context exceeded VEER's limit." }
         return messages
