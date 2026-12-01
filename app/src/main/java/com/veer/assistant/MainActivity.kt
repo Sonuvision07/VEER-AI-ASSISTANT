@@ -93,6 +93,7 @@ private const val VEER_CLOUD_TOKEN_ALIAS = "veer_cloud_api_token"
 private const val VEER_OPENJARVIS_TOKEN_ALIAS = "veer_openjarvis_token"
 private const val VEER_CHAT_ALIAS = "veer_chat_history"
 private const val VEER_MEMORY_ALIAS = "veer_saved_memories"
+private const val VEER_IDEAS_ALIAS = "veer_saved_ideas"
 private const val VEER_ENCRYPTED_PREFIX = "enc:v1:"
 
 private fun readPrivateStore(prefs: android.content.SharedPreferences, key: String, alias: String): String? {
@@ -662,6 +663,7 @@ fun VeerApp() {
     var showBackConfirm by remember { mutableStateOf(false) }
     var showClearChatConfirm by remember { mutableStateOf(false) }
     var showApproval by remember { mutableStateOf(false) }
+    var pendingClockCommand by remember { mutableStateOf<VeerClockCommand?>(null) }
     var approvalGeneration by remember { mutableLongStateOf(0L) }
     var pendingAction by remember { mutableStateOf("") }
     val agentApprovalSession = remember { VeerAgentApprovalSession() }
@@ -1584,6 +1586,45 @@ fun VeerApp() {
         }
     }
 
+    fun handleIdeaCommand(command: VeerIdeaCommand): String {
+        val saved = try {
+            readPrivateStore(prefs, "veer_ideas", VEER_IDEAS_ALIAS)?.let { stored ->
+                val array = org.json.JSONArray(stored)
+                List(array.length()) { array.getString(it) }
+            }
+        } catch (_: Exception) { null }
+        // Never overwrite ideas that exist but cannot be read.
+        if (saved == null) return "Boss, saved ideas abhi padhe nahi ja sake, isliye kuch badla nahi."
+        val result = VeerIdeaBox.apply(saved, command)
+        if (result.ideas != saved &&
+            !writePrivateStore(prefs, "veer_ideas", VEER_IDEAS_ALIAS, org.json.JSONArray(result.ideas).toString())
+        ) return "Boss, idea box update save nahi ho paaya. Dobara try karein."
+        return result.reply
+    }
+
+    fun sendClockRequest(command: VeerClockCommand) {
+        val intent = when (command) {
+            is VeerClockCommand.Timer -> Intent(android.provider.AlarmClock.ACTION_SET_TIMER)
+                .putExtra(android.provider.AlarmClock.EXTRA_LENGTH, command.seconds)
+            is VeerClockCommand.Alarm -> Intent(android.provider.AlarmClock.ACTION_SET_ALARM)
+                .putExtra(android.provider.AlarmClock.EXTRA_HOUR, command.hour)
+                .putExtra(android.provider.AlarmClock.EXTRA_MINUTES, command.minute)
+            is VeerClockCommand.NeedsDetail -> return
+        }
+        intent.putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, "Veer")
+            .putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true)
+        val sent = try {
+            context.startActivity(intent)
+            true
+        } catch (_: Exception) { false }
+        val description = VeerAlarmTimer.describe(command)
+        // Android gives no confirmation, so report only that the request was sent.
+        addReply(
+            if (sent) "Boss, $description ki request Clock app ko bhej di hai. Clock app mein ek baar check kar lein."
+            else "Boss, $description set nahi ho paaya. Phone mein supported Clock app check karein."
+        )
+    }
+
     fun processCommand(command: String) {
         val clean = command.trim()
         if (clean.isEmpty()) return
@@ -1596,6 +1637,40 @@ fun VeerApp() {
         val messageWithAttachment = if (!fileNameForRequest.isNullOrBlank()) "$clean\nAttachment: $fileNameForRequest" else clean
         messages.add("BOSS" to messageWithAttachment)
         fallbackAttempted.clear()
+
+        // The idea box is stored encrypted on the phone and needs no network.
+        if (imageForRequest == null && textForRequest.isNullOrBlank()) {
+            val ideaCommand = VeerIdeaBox.parse(clean)
+            if (ideaCommand != null) {
+                addReply(handleIdeaCommand(ideaCommand))
+                return
+            }
+        }
+
+        // Timers and alarms go to the phone's Clock app only after the user approves.
+        if (imageForRequest == null && textForRequest.isNullOrBlank()) {
+            val clockCommand = VeerAlarmTimer.parse(clean)
+            if (clockCommand != null) {
+                when {
+                    clockCommand is VeerClockCommand.NeedsDetail -> addReply(clockCommand.reply)
+                    showApproval -> addReply("Boss, pehle pending permission request ka jawab dein.")
+                    else -> {
+                        pendingClockCommand = clockCommand
+                        addReply("Boss, ${VeerAlarmTimer.describe(clockCommand)} lagane ke liye screen par ALLOW dabaiye.")
+                    }
+                }
+                return
+            }
+        }
+
+        // Time, date and arithmetic are answered on the phone, even with no network or API key.
+        if (imageForRequest == null && textForRequest.isNullOrBlank()) {
+            val instantAnswer = VeerInstantAnswers.answer(clean)
+            if (instantAnswer != null) {
+                addReply(instantAnswer)
+                return
+            }
+        }
 
         // Explicit opt-in research commands keep ordinary chat and the established UI unchanged.
         val researchMode = when {
@@ -2039,6 +2114,7 @@ fun VeerApp() {
                         pendingAgentApproval = null
                         pendingAction = ""
                         showApproval = false
+                        pendingClockCommand = null
                         loading = false
                         typedCommand = ""
                         attachedImageBase64 = null
@@ -2312,6 +2388,36 @@ fun VeerApp() {
                 addReply("Boss, permission request 60 seconds mein expire ho gayi. Zarurat ho to command dobara dein.")
             }
         }
+    }
+
+    pendingClockCommand?.let { request ->
+        LaunchedEffect(request) {
+            kotlinx.coroutines.delay(60_000)
+            if (pendingClockCommand === request) {
+                pendingClockCommand = null
+                addReply("Boss, timer/alarm ki permission 60 seconds mein expire ho gayi.")
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { pendingClockCommand = null },
+            title = { Text("Permission chahiye") },
+            text = { Text("${VeerAlarmTimer.describe(request)} lagana hai?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    // One approval sends one request.
+                    if (pendingClockCommand === request) {
+                        pendingClockCommand = null
+                        sendClockRequest(request)
+                    }
+                }) { Text("ALLOW") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    pendingClockCommand = null
+                    addReply("Boss, theek hai, kuch set nahi kiya.")
+                }) { Text("CANCEL") }
+            }
+        )
     }
 
     if (showClearChatConfirm) {
