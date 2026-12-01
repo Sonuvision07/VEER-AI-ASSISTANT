@@ -26,6 +26,8 @@ class VeerGeminiAgentRequestTest {
         assertTrue(prompt.contains(VeerAgentContextSerializer.LABEL))
         val system = request.getJSONObject("systemInstruction").getJSONArray("parts").getJSONObject(0).getString("text")
         assertTrue(system.contains("untrusted data"))
+        assertTrue(system.contains("short ordered plan"))
+        assertTrue(system.contains("Do not reveal hidden chain-of-thought"))
         assertNotNull(request.getJSONObject("systemInstruction"))
         assertTrue(request.getJSONArray("tools").length() > 0)
     }

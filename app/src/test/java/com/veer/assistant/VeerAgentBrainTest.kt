@@ -41,6 +41,41 @@ class VeerAgentBrainTest {
     private fun call(name: String, risk: AgentRisk) =
         AgentToolCall(name, emptyMap(), risk)
 
+    @Test fun waitsWithBoundedBackoffBeforeRetryingTransientProviderFailure() {
+        var nowNanos = 0L
+        var attempts = 0
+        val waits = mutableListOf<Long>()
+        val gateway = object : ModelGateway {
+            override fun isAvailable(provider: AiProvider) = true
+            override fun decide(provider: AiProvider, turn: AgentTurn): AgentDecision {
+                attempts += 1
+                if (attempts == 1) throw AgentProviderException("temporary overload", retryable = true)
+                return AgentDecision("Recovered")
+            }
+        }
+        val brain = VeerAgentBrain(
+            gateway = gateway,
+            tools = FakeTools(),
+            approval = FakeApproval(false),
+            providerOrder = listOf(AiProvider.GEMINI),
+            taskTimeoutMillis = 10_000,
+            nanoTime = { nowNanos },
+            providerRetryDelayMillis = { 900L },
+            retryPause = { millis ->
+                waits += millis
+                nowNanos += millis * 1_000_000L
+            }
+        )
+
+        val result = brain.run(turn())
+
+        assertEquals("Recovered", result.message)
+        assertEquals(2, attempts)
+        assertEquals(900L, waits.sum())
+        assertTrue(waits.all { it in 1L..100L })
+        assertEquals(AgentTaskStatus.COMPLETED, result.taskStatus)
+    }
+
     @Test fun carriesProviderContinuationStateWithToolResult() {
         val tools = FakeTools()
         var received: AgentTurn? = null
