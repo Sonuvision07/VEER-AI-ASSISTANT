@@ -119,7 +119,7 @@ internal class VeerCompatibleChatAgent(
                 if (parameter.required) required.put(parameter.name)
             }
             tools.put(JSONObject().put("type", "function").put("function",
-                JSONObject().put("name", tool.name).put("description", tool.description)
+                JSONObject().put("name", VeerAgentToolCatalog.wireName(tool.name)).put("description", tool.description)
                     .put("parameters", JSONObject().put("type", "object")
                         .put("properties", properties).put("required", required)
                         .put("additionalProperties", false))))
@@ -145,7 +145,8 @@ internal class VeerCompatibleChatAgent(
             val id = item.optString("id").takeIf { it.isNotBlank() }
                 ?: return AgentDecision("VEER ko tool call ID nahi mila; action block kar diya.")
             val function = item.optJSONObject("function") ?: return null
-            val name = function.optString("name").takeIf { it.isNotBlank() } ?: return null
+            val name = function.optString("name").takeIf { it.isNotBlank() }
+                ?.let(VeerAgentToolCatalog::fromWireName) ?: return null
             val risk = VeerAgentToolPolicy.riskFor(name)
                 ?: return AgentDecision("VEER ne unsupported tool action block kar diya: $name.")
             val rawArgs = function.optString("arguments").takeIf { it.isNotBlank() } ?: return null

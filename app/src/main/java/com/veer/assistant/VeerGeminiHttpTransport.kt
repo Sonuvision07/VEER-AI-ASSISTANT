@@ -33,7 +33,7 @@ internal class VeerGeminiHttpTransport(
             val response = stream?.use { VeerBoundedHttpBody.readUtf8(it) } ?: ""
             if (code !in 200..299) {
                 throw AgentProviderException(
-                    "Gemini request failed (HTTP $code).",
+                    "Gemini request failed (HTTP $code). " + explainStatus(code),
                     retryable = code == 408 || code == 429 || code in 500..599
                 )
             }
@@ -50,6 +50,16 @@ internal class VeerGeminiHttpTransport(
             cancellationRegistration?.close()
             connection.disconnect()
         }
+    }
+
+    /** Fixed advice per status code; the provider's error body is never shown. */
+    private fun explainStatus(code: Int): String = when (code) {
+        400 -> "Request reject hui: Settings mein Gemini API key dobara check karke SAVE karein."
+        401, 403 -> "API key ko access nahi hai: Google AI Studio se nayi key banakar SAVE karein."
+        404 -> "AI model nahi mila: app update chahiye."
+        429 -> "Free limit khatam ya bahut zyada requests: thodi der baad try karein."
+        in 500..599 -> "Google server abhi busy hai: thodi der baad try karein."
+        else -> "Dobara try karein."
     }
 
     /** Names the failure type without exposing the request, response or API key. */

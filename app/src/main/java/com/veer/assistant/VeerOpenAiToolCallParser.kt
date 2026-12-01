@@ -59,6 +59,7 @@ internal object VeerOpenAiToolCallParser {
                 it.length in 1..64 && it.none { character -> character.isISOControl() }
             } ?: return AgentDecision("VEER ko valid tool call ID nahi mila; action block kar diya.")
             val name = functionCall.optString("name").takeIf { it.isNotBlank() }
+                ?.let(VeerAgentToolCatalog::fromWireName)
                 ?: return AgentDecision("VEER ko invalid tool name mila; action block kar diya.")
             val risk = VeerAgentToolPolicy.riskFor(name)
                 ?: return AgentDecision("VEER ne unsupported tool action block kar diya: $name.")

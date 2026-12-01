@@ -40,4 +40,14 @@ class VeerAgentToolCatalogTest {
         assertNotNull(VeerAgentToolCatalog.find(VeerAgentToolPolicy.WEB_SEARCH))
         assertNull(VeerAgentToolCatalog.find("android.run_shell"))
     }
+
+    @Test
+    fun wireNamesSatisfyProviderPatternAndMapBack() {
+        VeerAgentToolCatalog.definitions().forEach { tool ->
+            val wire = VeerAgentToolCatalog.wireName(tool.name)
+            assertTrue(Regex("^[a-zA-Z0-9_-]{1,64}$").matches(wire))
+            assertEquals(tool.name, VeerAgentToolCatalog.fromWireName(wire))
+        }
+        assertEquals("shell_run", VeerAgentToolCatalog.fromWireName("shell_run"))
+    }
 }

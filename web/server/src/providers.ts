@@ -6,7 +6,7 @@ export type ProviderConfig = { id: ProviderId; key: string; baseUrl?: string; mo
 
 const definitions: Array<{id:ProviderId;env:string;baseUrl?:string;modelEnv:string;fallbackModel:string}> = [
   { id:"gemini", env:"GEMINI_API_KEY", modelEnv:"GEMINI_MODEL", fallbackModel:"gemini-2.5-flash" },
-  { id:"groq", env:"GROQ_API_KEY", baseUrl:"https://api.groq.com/openai/v1", modelEnv:"GROQ_MODEL", fallbackModel:"llama-3.3-70b-versatile" },
+  { id:"groq", env:"GROQ_API_KEY", baseUrl:"https://api.groq.com/openai/v1", modelEnv:"GROQ_MODEL", fallbackModel:"openai/gpt-oss-120b" },
   { id:"openrouter", env:"OPENROUTER_API_KEY", baseUrl:"https://openrouter.ai/api/v1", modelEnv:"OPENROUTER_MODEL", fallbackModel:"openrouter/auto" },
   { id:"openai", env:"OPENAI_API_KEY", baseUrl:"https://api.openai.com/v1", modelEnv:"OPENAI_MODEL", fallbackModel:"gpt-4o-mini" },
   { id:"xai", env:"XAI_API_KEY", baseUrl:"https://api.x.ai/v1", modelEnv:"XAI_MODEL", fallbackModel:"grok-3-mini" },
