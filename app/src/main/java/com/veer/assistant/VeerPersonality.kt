@@ -4,11 +4,11 @@ package com.veer.assistant
  * Provider-neutral personality layer for VEER.
  *
  * Mood is inferred only from the current wording and is guidance, not a diagnosis.
- * A preferred form of address is honored only when it appears as an explicit,
- * bounded VEER_USER_NAME memory entry.
+ * A preferred assistant wake name is honored only when it appears as an explicit,
+ * bounded VEER_ASSISTANT_NAME memory entry.
  */
 internal object VeerPersonality {
-    private const val NAME_PREFIX = "VEER_USER_NAME:"
+    private const val NAME_PREFIX = "VEER_ASSISTANT_NAME:"
     private val namePattern = Regex("^[\\p{L}\\p{N} _'-]{1,32}$")
 
     fun preferredName(memories: List<String>): String? =
