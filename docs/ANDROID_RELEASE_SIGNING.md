@@ -3,9 +3,19 @@
 VEER's Android release APK must always be signed with the same private keystore.
 Never commit the keystore, its password, or the private key to this repository.
 
-## One-time key creation
+## VEER permanent key generated for this setup
 
-Create the keystore on a trusted computer with Java 17 or newer:
+A permanent keystore has been generated for this VEER migration. Download the
+`veer-release.jks` file delivered in the setup conversation and keep at least
+two secure backups. Do not create a replacement key after configuring it.
+
+- Alias: `veer-release`
+- Certificate SHA-256: `7F:67:16:68:85:4E:63:D2:99:8A:39:C8:60:23:E0:29:2B:A5:80:23:B4:3A:BD:FB:B5:16:51:5D:7D:82:36:F9`
+
+Only use the key file generated for this setup. The command below is for reference
+only if a new signing identity is deliberately being created in a future migration.
+
+Create a keystore on a trusted computer with Java 17 or newer:
 
 ```bash
 keytool -genkeypair -v -keystore veer-release.jks -alias veer-release -keyalg RSA -keysize 4096 -validity 10000
