@@ -1,6 +1,6 @@
 package com.veer.assistant
 
-/** Extracts a spoken command only after the explicit VEER wake phrase. */
+/** Extracts a spoken command only after an explicit VEER or user-configured wake name. */
 internal object VeerWakeWord {
     private val basePatterns = listOf(
         Regex("(?i)\\bhey\\s*veer\\b"),
@@ -17,11 +17,12 @@ internal object VeerWakeWord {
         }
 
     /**
-     * Returns null when the wake phrase is absent, an empty string when only
-     * the wake phrase was spoken, or the remaining command text otherwise.
+     * Returns null when the wake phrase is absent, an empty string when
+     * only the wake phrase was spoken, or the remaining command otherwise.
      */
-    fun extractCommand(transcript: String): String? {
-        val match = patterns.asSequence()
+    fun extractCommand(transcript: String, aliases: List<String> = emptyList()): String? {
+        val wakePatterns = patterns(aliases)
+        val match = wakePatterns.asSequence()
             .mapNotNull { it.find(transcript) }
             .minByOrNull { it.range.first }
             ?: return null
@@ -31,7 +32,6 @@ internal object VeerWakeWord {
                 .trim { it.isWhitespace() || it in ",.!?:;—-" || it == '।' }
 
         var command = clean(transcript.substring(match.range.last + 1))
-        // Recognition engines sometimes repeat the wake phrase in the command segment.
         while (command.isNotEmpty()) {
             val repeatedWake = wakePatterns.asSequence()
                 .mapNotNull { it.find(command)?.takeIf { found -> found.range.first == 0 } }
@@ -43,9 +43,9 @@ internal object VeerWakeWord {
     }
 
     /** Prefer an alternative containing an actual command over a wake-only match. */
-    fun selectCandidate(phrases: List<String>): Pair<String, String>? {
+    fun selectCandidate(phrases: List<String>, aliases: List<String> = emptyList()): Pair<String, String>? {
         val matches = phrases.mapNotNull { phrase ->
-            extractCommand(phrase)?.let { command -> phrase to command }
+            extractCommand(phrase, aliases)?.let { command -> phrase to command }
         }
         return matches.firstOrNull { it.second.isNotBlank() } ?: matches.firstOrNull()
     }
