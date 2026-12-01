@@ -86,15 +86,4 @@ internal object VeerOpenAiAgentRequest {
         return tools
     }
 
-    private fun appendSection(target: StringBuilder, title: String, values: List<String>, maxChars: Int) {
-        if (values.isEmpty()) return
-        target.append("\n\n").append(title).append(":\n")
-        var remaining = maxChars
-        values.asReversed().forEach { value ->
-            if (remaining <= 0) return@forEach
-            val safe = value.take(remaining)
-            target.append("- ").append(safe).append('\n')
-            remaining -= safe.length
-        }
-    }
 }
