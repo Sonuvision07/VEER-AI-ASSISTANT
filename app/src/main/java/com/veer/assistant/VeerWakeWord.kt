@@ -2,12 +2,19 @@ package com.veer.assistant
 
 /** Extracts a spoken command only after the explicit VEER wake phrase. */
 internal object VeerWakeWord {
-    private val patterns = listOf(
+    private val basePatterns = listOf(
         Regex("(?i)\\bhey\\s*veer\\b"),
         Regex("(?i)\\bheyveer\\b"),
         Regex("हे\\s*वीर"),
         Regex("हेवीर")
     )
+
+    private fun patterns(aliases: List<String>): List<Regex> =
+        basePatterns + aliases.mapNotNull { alias ->
+            val clean = alias.trim()
+            if (clean.isEmpty() || clean.length > 32) null
+            else Regex("(?i)(?<![\\p{L}\\p{N}_])" + Regex.escape(clean) + "(?![\\p{L}\\p{N}_])")
+        }
 
     /**
      * Returns null when the wake phrase is absent, an empty string when only
@@ -26,7 +33,7 @@ internal object VeerWakeWord {
         var command = clean(transcript.substring(match.range.last + 1))
         // Recognition engines sometimes repeat the wake phrase in the command segment.
         while (command.isNotEmpty()) {
-            val repeatedWake = patterns.asSequence()
+            val repeatedWake = wakePatterns.asSequence()
                 .mapNotNull { it.find(command)?.takeIf { found -> found.range.first == 0 } }
                 .maxByOrNull { it.range.last - it.range.first }
                 ?: break
