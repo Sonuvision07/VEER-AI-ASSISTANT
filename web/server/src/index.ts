@@ -324,7 +324,7 @@ const server = createServer(async (req, res) => {
   }
   if (req.method === "POST" && url.pathname === "/api/voice/tts") {
     if (isRateLimited(req, "voice-tts", 12)) { json(res, 429, { error: "Too many voice requests. Please wait a minute and try again." }); return; }
-    if (!/^application\\/json(?:\\s*;|$)/i.test(req.headers["content-type"] || "")) { json(res, 415, { error: "Content-Type must be application/json." }); return; }
+    if (!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] || "")) { json(res, 415, { error: "Content-Type must be application/json." }); return; }
     if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
     try {
       const input = await body(req);
