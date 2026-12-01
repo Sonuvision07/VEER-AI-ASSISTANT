@@ -805,6 +805,9 @@ fun VeerApp() {
             ttsMouthOpenTarget = 0f
             pendingTtsMessage = null
             activeTtsUtteranceId = null
+            activeElevenLabsPlayer?.runCatching { stop(); release() }
+            activeElevenLabsPlayer = null
+            context.cacheDir.listFiles()?.filter { it.name.startsWith("veer_voice_") }?.forEach { it.delete() }
             engine.stop()
             engine.shutdown()
         }
@@ -930,6 +933,7 @@ fun VeerApp() {
         }
         activeElevenLabsPlayer?.runCatching { stop(); release() }
         activeElevenLabsPlayer = null
+        activeTtsUtteranceId = null
         tts?.stop()
         pendingTtsMessage = null
         status = "GENERATING ELEVENLABS VOICE..."
