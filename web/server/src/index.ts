@@ -40,7 +40,7 @@ async function body(req: IncomingMessage) {
     prompt?: string; messages?: Array<{ role: string; content: string }>;
     attachments?: Array<{ mimeType: string; data: string }>;
     preferences?: { style?: string; length?: string; language?: string; beginnerMode?: boolean }; provider?: "gemini"|"groq"|"openrouter"|"openai"|"xai";
-    title?: string; content?: string; sourceUrl?: string; sourceName?: string; webSearch?: boolean; autoLearn?: boolean; knowledgeId?: string; verificationStatus?: "verified"|"rejected";
+    title?: string; content?: string; text?: string; sourceUrl?: string; sourceName?: string; webSearch?: boolean; autoLearn?: boolean; knowledgeId?: string; verificationStatus?: "verified"|"rejected";
   };
 }
 const server = createServer(async (req, res) => {
@@ -320,6 +320,42 @@ const server = createServer(async (req, res) => {
       json(res, 201, { item, note: "Saved as unverified source material. Verify it against reliable independent sources before treating it as fact." }); return;
     } catch (error) {
       json(res, 400, { error: error instanceof Error ? error.message : "Knowledge item could not be saved." }); return;
+    }
+  }
+  if (req.method === "POST" && url.pathname === "/api/voice/tts") {
+    if (isRateLimited(req, "voice-tts", 12)) { json(res, 429, { error: "Too many voice requests. Please wait a minute and try again." }); return; }
+    if (!/^application\\/json(?:\\s*;|$)/i.test(req.headers["content-type"] || "")) { json(res, 415, { error: "Content-Type must be application/json." }); return; }
+    if (!validKnowledgeToken(req.headers.authorization)) { json(res, 401, { error: "A valid VEER cloud bearer token is required." }); return; }
+    try {
+      const input = await body(req);
+      const text = typeof input.text === "string" ? input.text.trim() : "";
+      if (!text || text.length > 5000) { json(res, 400, { error: "text is required and must be at most 5,000 characters." }); return; }
+      const apiKey = process.env.ELEVENLABS_API_KEY?.trim();
+      const voiceId = process.env.ELEVENLABS_VOICE_ID?.trim();
+      if (!apiKey || !voiceId) { json(res, 503, { error: "ElevenLabs voice is not configured on the server." }); return; }
+      const response = await fetch("https://api.elevenlabs.io/v1/text-to-speech/" + encodeURIComponent(voiceId) + "?output_format=mp3_44100_128", {
+        method: "POST",
+        headers: { "xi-api-key": apiKey, "Content-Type": "application/json", "Accept": "audio/mpeg" },
+        signal: AbortSignal.timeout(45000),
+        body: JSON.stringify({
+          text,
+          model_id: process.env.ELEVENLABS_MODEL?.trim() || "eleven_multilingual_v2",
+          voice_settings: { stability: 0.45, similarity_boost: 0.8, style: 0.2, use_speaker_boost: true }
+        })
+      });
+      if (!response.ok) {
+        const status = response.status === 429 ? 429 : response.status >= 500 ? 502 : 502;
+        json(res, status, { error: response.status === 429 ? "ElevenLabs quota or rate limit reached." : "ElevenLabs could not generate speech (HTTP " + response.status + ")." });
+        return;
+      }
+      const audio = Buffer.from(await response.arrayBuffer());
+      if (!audio.length || audio.length > 10 * 1024 * 1024) { json(res, 502, { error: "ElevenLabs returned an invalid or oversized audio response." }); return; }
+      res.writeHead(200, { "Content-Type": "audio/mpeg", "Content-Length": String(audio.length), "Cache-Control": "no-store" });
+      res.end(audio);
+      return;
+    } catch (error) {
+      json(res, 502, { error: error instanceof Error && error.name === "TimeoutError" ? "ElevenLabs voice request timed out." : "ElevenLabs voice request failed." });
+      return;
     }
   }
   if (req.method === "GET" && url.pathname === "/api/health") {
