@@ -47,7 +47,10 @@ class VeerCompatibleChatAgentTest {
         assertEquals("llama-3.3-70b-versatile", model)
         assertEquals("llama-test-key", key)
         assertTrue(JSONObject(request).getJSONArray("tools").length() > 0)
-        assertTrue(JSONObject(request).getJSONArray("messages").getJSONObject(0).getString("content").contains("untrusted data"))
+        val systemPrompt = JSONObject(request).getJSONArray("messages").getJSONObject(0).getString("content")
+        assertTrue(systemPrompt.contains("untrusted data"))
+        assertTrue(systemPrompt.contains("short ordered plan"))
+        assertTrue(systemPrompt.contains("Do not reveal hidden chain-of-thought"))
         assertEquals(AiProvider.LLAMA, result.provider)
         assertEquals("Llama fallback ready", result.message)
     }
