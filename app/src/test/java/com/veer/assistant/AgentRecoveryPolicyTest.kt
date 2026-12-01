@@ -31,6 +31,31 @@ class AgentRecoveryPolicyTest {
         } catch (_: IllegalArgumentException) { }
     }
 
+    @Test fun exponentialBackoffGrowsAndCapsAtConfiguredMaximum() {
+        assertEquals(1_000L, AgentRecoveryPolicy.retryDelayMillis(1, jitterRatio = 0.0))
+        assertEquals(2_000L, AgentRecoveryPolicy.retryDelayMillis(2, jitterRatio = 0.0))
+        assertEquals(4_000L, AgentRecoveryPolicy.retryDelayMillis(3, jitterRatio = 0.0))
+        assertEquals(4_000L, AgentRecoveryPolicy.retryDelayMillis(8, jitterRatio = 0.0))
+    }
+
+    @Test fun retryBackoffJitterStaysWithinExpectedBounds() {
+        assertEquals(800L, AgentRecoveryPolicy.retryDelayMillis(1, randomUnit = 0.0))
+        assertEquals(1_000L, AgentRecoveryPolicy.retryDelayMillis(1, randomUnit = 0.5))
+        assertEquals(1_200L, AgentRecoveryPolicy.retryDelayMillis(1, randomUnit = 1.0))
+    }
+
+    @Test fun rejectsInvalidBackoffInputs() {
+        assertThrows(IllegalArgumentException::class.java) {
+            AgentRecoveryPolicy.retryDelayMillis(0)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AgentRecoveryPolicy.retryDelayMillis(1, baseDelayMillis = 2_000L, maxDelayMillis = 1_000L)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            AgentRecoveryPolicy.retryDelayMillis(1, randomUnit = 1.1)
+        }
+    }
+
     @Test fun neverAutomaticallyReplaysToolCalls() {
         assertFalse(AgentRecoveryPolicy.shouldAutomaticallyRetryTool())
     }
