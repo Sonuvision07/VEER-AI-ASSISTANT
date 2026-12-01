@@ -20,7 +20,7 @@ class VeerAgentContextSerializerTest {
             )
         )
 
-        val payloadText = prompt.substringAfter(VeerAgentContextSerializer.LABEL)
+        val payloadText = prompt.toString().substringAfter(VeerAgentContextSerializer.LABEL)
             .substringAfter("):")
             .trim()
         val payload = JSONObject(payloadText)
