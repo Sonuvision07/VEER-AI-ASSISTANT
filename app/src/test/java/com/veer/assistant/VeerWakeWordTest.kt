@@ -67,6 +67,20 @@ class VeerWakeWordTest {
         assertEquals("", VeerWakeWord.extractCommand("Hey Veer, Hey Veer"))
     }
 
+    @Test fun acceptsUserConfiguredWakeName() {
+        assertEquals("open YouTube", VeerWakeWord.extractCommand("Friday, open YouTube", listOf("Friday")))
+    }
+
+    @Test fun ignoresConfiguredWakeNameInsideAnotherWord() {
+        assertNull(VeerWakeWord.extractCommand("GoodFriday open YouTube", listOf("Friday")))
+    }
+
+    @Test fun selectsConfiguredWakeNameFromAlternatives() {
+        assertEquals("open YouTube", VeerWakeWord.selectCandidate(
+            listOf("ordinary speech", "Friday, open YouTube"), listOf("Friday")
+        )?.second)
+    }
+
     @Test fun ignoresSpeechWithoutWakePhrase() {
         assertNull(VeerWakeWord.extractCommand("open YouTube"))
     }
