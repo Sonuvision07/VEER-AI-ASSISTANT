@@ -63,7 +63,8 @@ class VeerOpenAiAgentRequestTest {
         val output = input.getJSONObject(2)
         assertEquals("function_call_output", output.getString("type"))
         assertEquals("call_123", output.getString("call_id"))
-        assertEquals("App opened", output.getString("output"))
+        assertEquals("App opened", JSONObject(output.getString("output")).getString("content"))
+        assertTrue(JSONObject(output.getString("output")).getBoolean("untrusted"))
         assertFalse(request.getBoolean("store"))
         assertFalse(request.getBoolean("parallel_tool_calls"))
     }
