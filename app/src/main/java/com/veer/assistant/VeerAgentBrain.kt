@@ -159,7 +159,11 @@ class VeerAgentBrain(
     private val maxProviderAttempts: Int = 2,
     private val approvalTimeoutMillis: Long = 120_000,
     private val nanoTime: () -> Long = System::nanoTime,
-    private val taskLifecycle: AgentTaskLifecycle = AgentTaskLifecycle()
+    private val taskLifecycle: AgentTaskLifecycle = AgentTaskLifecycle(),
+    private val providerRetryDelayMillis: (Int) -> Long = { attempt ->
+        AgentRecoveryPolicy.retryDelayMillis(attempt, randomUnit = Math.random())
+    },
+    private val retryPause: (Long) -> Unit = { Thread.sleep(it) }
 ) {
     @Volatile private var providerOrder: List<AiProvider> = providerOrder.toList()
     @Volatile private var lastProviderFailure: String? = null
@@ -506,6 +510,40 @@ class VeerAgentBrain(
         )
     }
 
+    /**
+     * Waits in short, cancellable slices so retry backoff cannot hold a task
+     * past its deadline or delay cancellation for the entire backoff window.
+     */
+    private fun waitForProviderRetry(
+        completedAttempts: Int,
+        cancellationToken: AgentCancellationToken,
+        deadlineNanos: Long
+    ): Boolean {
+        val requestedDelay = try { providerRetryDelayMillis(completedAttempts) } catch (_: Exception) {
+            return false
+        }
+        val delayMillis = requestedDelay.coerceIn(0L, 4_000L)
+        val startNanos = nanoTime()
+        val delayNanos = delayMillis * 1_000_000L
+        val retryDeadlineNanos = startNanos + delayNanos
+        while (true) {
+            if (cancellationToken.isCancelled() || nanoTime() - deadlineNanos >= 0L) return false
+            val remainingNanos = retryDeadlineNanos - nanoTime()
+            if (remainingNanos <= 0L) return true
+            val sliceMillis = ((remainingNanos + 999_999L) / 1_000_000L)
+                .coerceAtMost(100L)
+                .coerceAtLeast(1L)
+            try {
+                retryPause(sliceMillis)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            } catch (_: Exception) {
+                return false
+            }
+        }
+    }
+
     private fun requestDecision(
         turn: AgentTurn,
         cancellationToken: AgentCancellationToken,
@@ -543,6 +581,7 @@ class VeerAgentBrain(
                     // Only explicitly transient provider failures may be retried.
                     // Authentication, request validation and malformed responses fall back.
                     if (!AgentRecoveryPolicy.shouldRetryProvider(failure, attempt + 1, maxProviderAttempts)) break
+                    if (!waitForProviderRetry(attempt + 1, cancellationToken, deadlineNanos)) return null
                 } catch (failure: Exception) {
                     lastFailure = failure.message?.take(160) ?: failure.javaClass.simpleName
                     // Unknown failures are not assumed transient; try the next provider.
