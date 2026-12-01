@@ -25,6 +25,9 @@ class VeerClaudeAgentRequestTest {
         assertEquals("assistant",messages.getJSONObject(1).getString("role"))
         assertEquals("user",messages.getJSONObject(2).getString("role"))
         assertEquals("call-1",messages.getJSONObject(2).getJSONArray("content").getJSONObject(0).getString("tool_use_id"))
+        val toolPayload = JSONObject(messages.getJSONObject(2).getJSONArray("content").getJSONObject(0).getString("content"))
+        assertTrue(toolPayload.getBoolean("untrusted"))
+        assertEquals("opened", toolPayload.getString("content"))
     }
 
     @Test fun continuationRejectsMismatchedToolUseId() {
