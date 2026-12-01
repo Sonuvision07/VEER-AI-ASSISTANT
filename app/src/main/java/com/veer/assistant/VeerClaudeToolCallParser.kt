@@ -40,6 +40,7 @@ internal object VeerClaudeToolCallParser {
             val id = block.optString("id").takeIf { it.isNotBlank() }
                 ?: return AgentDecision("VEER ko tool-use ID nahi mila; action block.")
             val name = block.optString("name").takeIf { it.isNotBlank() }
+                ?.let(VeerAgentToolCatalog::fromWireName)
                 ?: return AgentDecision("VEER ko tool name invalid mila; action block.")
             val risk = VeerAgentToolPolicy.riskFor(name)
                 ?: return AgentDecision("VEER ne unsupported tool block kiya: $name.")

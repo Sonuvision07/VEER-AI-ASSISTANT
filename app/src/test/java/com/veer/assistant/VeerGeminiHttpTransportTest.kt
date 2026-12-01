@@ -112,6 +112,20 @@ class VeerGeminiHttpTransportTest {
         }
     }
 
+    @Test fun usesFallbackModelWhenMainModelIsOutOfQuota() {
+        val requested = mutableListOf<String>()
+        val response = VeerGeminiHttpTransport { url ->
+            requested += url.path
+            if (requested.size == 1) FakeConnection(url, 429, "{}")
+            else FakeConnection(url, 200, """{"candidates":[]}""")
+        }.generate("key", AgentTurn("Hello", emptyList(), emptyList()))
+
+        assertEquals("""{"candidates":[]}""", response)
+        assertEquals(2, requested.size)
+        assertTrue(requested[0].contains(VeerGeminiAgentRequest.MODEL))
+        assertTrue(requested[1].contains(VeerGeminiAgentRequest.FALLBACK_MODEL))
+    }
+
     @Test fun networkFailureNamesCauseWithoutExposingExceptionDetail() {
         try {
             VeerGeminiHttpTransport {

@@ -46,6 +46,16 @@ internal object VeerAgentToolCatalog {
         )
     )
 
+    /**
+     * OpenAI, Anthropic, Groq, xAI and Meta reject dots in function names, so
+     * requests send this form. Gemini accepts the catalog name as it is.
+     */
+    fun wireName(name: String): String = name.replace('.', '_')
+
+    /** Maps a returned wire name back to the catalog name; unknown names stay unchanged. */
+    fun fromWireName(name: String): String =
+        definitions().firstOrNull { wireName(it.name) == name }?.name ?: name
+
     fun find(name: String): VeerAgentToolDefinition? =
         definitions().firstOrNull { it.name == name }
 }

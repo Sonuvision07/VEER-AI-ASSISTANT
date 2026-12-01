@@ -14,7 +14,7 @@ class VeerCompatibleChatAgentTest {
             .put("id", id)
             .put("type", "function")
             .put("function", JSONObject()
-                .put("name", "android.launch_app")
+                .put("name", "android_launch_app")
                 .put("arguments", JSONObject().put("app", "youtube").toString()))
         val message = JSONObject()
             .put("role", "assistant")
@@ -44,7 +44,7 @@ class VeerCompatibleChatAgentTest {
         )
         val result = runtime.brain.run(AgentTurn("hello", emptyList(), emptyList()))
         assertEquals("https://api.groq.com/openai/v1/chat/completions", endpoint)
-        assertEquals("llama-3.3-70b-versatile", model)
+        assertEquals("openai/gpt-oss-120b", model)
         assertEquals("llama-test-key", key)
         assertTrue(JSONObject(request).getJSONArray("tools").length() > 0)
         assertTrue(JSONObject(request).getJSONArray("messages").getJSONObject(0).getString("content").contains("untrusted data"))
@@ -107,7 +107,10 @@ class VeerCompatibleChatAgentTest {
         assertEquals("call_llama_1", followUpMessages.getJSONObject(3).getString("tool_call_id"))
         val toolPayload = JSONObject(followUpMessages.getJSONObject(3).getString("content"))
         assertTrue(toolPayload.getBoolean("untrusted"))
-        assertEquals("launched youtube", toolPayload.getString("content"))
+        assertEquals(
+            "launched youtube\n[VEER outcome: independently verified]",
+            toolPayload.getString("content")
+        )
     }
 
     @Test fun grokRejectsToolCallsWithoutToolCallsFinishReason() {
@@ -124,7 +127,7 @@ class VeerCompatibleChatAgentTest {
         var request = ""
         val adapter = VeerCompatibleChatAgent(
             AiProvider.LLAMA, "https://api.groq.com/openai/v1/chat/completions",
-            "llama-3.3-70b-versatile", { "test-key" },
+            "openai/gpt-oss-120b", { "test-key" },
             VeerCompatibleChatAgentTransport { _, _, _, body ->
                 request = body
                 """{"choices":[{"message":{"role":"assistant","content":"continued"}}]}"""

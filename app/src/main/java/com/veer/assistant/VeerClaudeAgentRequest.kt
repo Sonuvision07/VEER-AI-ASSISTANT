@@ -47,7 +47,7 @@ internal object VeerClaudeAgentRequest {
                 if(p.allowedValues.isNotEmpty()) schema.put("enum",JSONArray(p.allowedValues))
                 props.put(p.name,schema); if(p.required) required.put(p.name)
             }
-            array.put(JSONObject().put("name",tool.name).put("description",tool.description)
+            array.put(JSONObject().put("name",VeerAgentToolCatalog.wireName(tool.name)).put("description",tool.description)
                 .put("input_schema",JSONObject().put("type","object").put("properties",props)
                     .put("required",required).put("additionalProperties",false)))
         }
