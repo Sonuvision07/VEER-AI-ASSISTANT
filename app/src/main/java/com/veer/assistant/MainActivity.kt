@@ -2760,7 +2760,7 @@ fun VeerApp() {
                     ) { Text("REMOVE PC CONNECTION") }
                     Divider()
                     Text("VEER CLOUD TASKS", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF00B8D4))
-                    Text("Vercel + Neon cloud queue. Test harmless health task create, read-back aur bounded cloud executor run verify karega.", fontSize = 11.sp, color = Color.Gray)
+                    Text("Yehi HTTPS server address aur bearer token ElevenLabs voice ke liye bhi use hote hain. Render/server par ELEVENLABS_API_KEY aur ELEVENLABS_VOICE_ID set karein; unavailable hone par Android voice fallback chalegi.", fontSize = 11.sp, color = Color.Gray)
                     OutlinedTextField(value = cloudApiUrlDraft, onValueChange = { cloudApiUrlDraft = it }, enabled = !cloudApiChecking, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("VEER cloud HTTPS address") })
                     OutlinedTextField(value = cloudApiTokenDraft, onValueChange = { cloudApiTokenDraft = it }, enabled = !cloudApiChecking, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Cloud API bearer token") }, visualTransformation = PasswordVisualTransformation())
                     Text("Cloud API: $cloudApiStatus", fontSize = 11.sp, color = if (cloudApiStatus.startsWith("Connected")) Color(0xFF58D68D) else Color.Gray)
