@@ -53,9 +53,4 @@ internal object VeerClaudeAgentRequest {
         }
         return array
     }
-    private fun appendSection(target:StringBuilder,title:String,values:List<String>,limit:Int){
-        var left=limit;if(values.isEmpty())return
-        target.append("\n\n").append(title).append(":\n")
-        values.asReversed().forEach { if(left>0){val v=it.take(left);target.append("- ").append(v).append('\n');left-=v.length} }
-    }
 }
