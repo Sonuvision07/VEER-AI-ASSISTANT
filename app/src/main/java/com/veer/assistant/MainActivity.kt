@@ -1672,6 +1672,24 @@ fun VeerApp() {
             }
         }
 
+        // Plain "open this app" commands need no AI provider; they still wait for approval.
+        if (imageForRequest == null && textForRequest.isNullOrBlank()) {
+            val appCommand = VeerCommandRouter.route(clean)
+            if (appCommand != null) {
+                if (showApproval || pendingClockCommand != null) {
+                    addReply("Boss, pehle pending permission request ka jawab dein.")
+                } else {
+                    pendingAgentApproval = null
+                    pendingMusicUrl = null
+                    pendingAction = appCommand.action
+                    approvalGeneration += 1L
+                    showApproval = true
+                    addReply("Boss, ${VeerAgentApprovalPresentation.actionLabel(appCommand.action)} hai to APPROVE dabaiye.")
+                }
+                return
+            }
+        }
+
         // Explicit opt-in research commands keep ordinary chat and the established UI unchanged.
         val researchMode = when {
             clean.startsWith("research:", ignoreCase = true) -> "research"

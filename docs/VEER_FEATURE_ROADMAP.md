@@ -47,3 +47,9 @@ Airplane mode mein type karke bhi jawab aana chahiye. Voice input ke liye phone 
 - CANCEL dabane par kuch set nahi hona chahiye
 
 Abhi nahi: tareekh wala ya repeat alarm, aur alarm/timer band karna.
+
+## Offline app kholna: phone par check
+
+- "YouTube kholo" → APPROVE → YouTube khulega (AI key ki zarurat nahi)
+- "camera kholo", "calculator kholo", "whatsapp kholo"
+- CANCEL dabane par kuch nahi khulna chahiye
