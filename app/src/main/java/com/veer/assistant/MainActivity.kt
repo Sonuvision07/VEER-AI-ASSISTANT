@@ -20,6 +20,8 @@ import android.util.Log
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.media.MediaPlayer
+import java.io.File
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.activity.ComponentActivity
@@ -685,6 +687,7 @@ fun VeerApp() {
     var attachedText by remember { mutableStateOf<String?>(null) }
     var attachedFileName by remember { mutableStateOf<String?>(null) }
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
+    var activeElevenLabsPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     var ttsReady by remember { mutableStateOf(false) }
     var ttsSpeaking by remember { mutableStateOf(false) }
     var ttsMouthOpenTarget by remember { mutableFloatStateOf(0f) }
@@ -829,10 +832,9 @@ fun VeerApp() {
         }
     }
 
-    fun speak(message: String) {
+    fun speakWithAndroidTts(message: String) {
         val engine = tts
         if (engine == null || !ttsReady) {
-            // Keep the reply until Android finishes initializing TextToSpeech.
             pendingTtsMessage = message
             return
         }
@@ -910,14 +912,79 @@ fun VeerApp() {
                 resumeBackgroundVoiceIfEnabled()
             }
         } catch (error: Exception) {
-            // A disconnected or already-shutdown TTS engine must not leave the
-            // background microphone paused while the service waits for a reply.
             ttsSpeaking = false
             ttsMouthOpenTarget = 0f
             activeTtsUtteranceId = null
             status = "VOICE OUTPUT ERROR"
             Log.w("VEER", "Text-to-speech request failed", error)
             resumeBackgroundVoiceIfEnabled()
+        }
+    }
+
+    fun speak(message: String) {
+        val voiceUrl = cloudApiUrl
+        val voiceToken = cloudApiToken
+        if (voiceUrl.isBlank() || voiceToken.isBlank()) {
+            speakWithAndroidTts(message)
+            return
+        }
+        activeElevenLabsPlayer?.runCatching { stop(); release() }
+        activeElevenLabsPlayer = null
+        tts?.stop()
+        pendingTtsMessage = null
+        status = "GENERATING ELEVENLABS VOICE..."
+        localAiScope.launch {
+            try {
+                val audioFile = withContext(Dispatchers.IO) {
+                    val audio = VeerElevenLabsVoiceClient(voiceUrl, voiceToken).synthesize(message)
+                    File(context.cacheDir, "veer_voice_${UUID.randomUUID()}.mp3").apply { writeBytes(audio) }
+                }
+                val player = MediaPlayer()
+                activeElevenLabsPlayer = player
+                player.setDataSource(audioFile.absolutePath)
+                player.setOnPreparedListener { readyPlayer ->
+                    if (activeElevenLabsPlayer === readyPlayer) {
+                        ttsSpeaking = true
+                        ttsMouthOpenTarget = 0.28f
+                        status = "VEER SPEAKING"
+                        readyPlayer.start()
+                    } else {
+                        readyPlayer.release()
+                    }
+                }
+                player.setOnCompletionListener { finishedPlayer ->
+                    if (activeElevenLabsPlayer === finishedPlayer) {
+                        activeElevenLabsPlayer = null
+                        ttsSpeaking = false
+                        ttsMouthOpenTarget = 0f
+                        status = "VEER READY"
+                        finishedPlayer.release()
+                        audioFile.delete()
+                        resumeBackgroundVoiceIfEnabled()
+                    }
+                }
+                player.setOnErrorListener { failedPlayer, _, _ ->
+                    if (activeElevenLabsPlayer === failedPlayer) {
+                        activeElevenLabsPlayer = null
+                        ttsSpeaking = false
+                        ttsMouthOpenTarget = 0f
+                        failedPlayer.release()
+                        audioFile.delete()
+                        status = "ELEVENLABS PLAYBACK FAILED — USING ANDROID VOICE"
+                        speakWithAndroidTts(message)
+                    }
+                    true
+                }
+                player.prepareAsync()
+            } catch (error: Exception) {
+                Log.w("VEER", "ElevenLabs voice unavailable; using Android TTS", error)
+                activeElevenLabsPlayer?.runCatching { release() }
+                activeElevenLabsPlayer = null
+                ttsSpeaking = false
+                ttsMouthOpenTarget = 0f
+                status = "ELEVENLABS UNAVAILABLE — USING ANDROID VOICE"
+                speakWithAndroidTts(message)
+            }
         }
     }
 
