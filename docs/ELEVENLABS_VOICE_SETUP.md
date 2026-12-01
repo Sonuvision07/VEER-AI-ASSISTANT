@@ -37,5 +37,5 @@ A successful response is `audio/mpeg` (MP3 bytes), not JSON. The text limit is 5
 - The route uses the existing VEER cloud bearer-token check.
 - API credentials are read only from server environment variables.
 - The route does not store submitted text or generated audio.
-- This is a backend capability only. The Android app does not yet call this route or play its returned MP3.
-- Keep Android's existing system TextToSpeech implementation as a fallback until the client integration is implemented and tested on a physical device.
+- The Android app now has a client that calls this route using the saved VEER cloud HTTPS address and bearer token. It plays returned MP3 audio and falls back to Android TextToSpeech on network, quota, configuration, or playback errors.
+- The Android integration is committed but still requires a passing CI build and a real-device voice test before it can be called verified.
