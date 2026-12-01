@@ -1,11 +1,12 @@
-# Deploy on Hugging Face Spaces (Docker)
+# Deployment status and options
 
-This is a deployment scaffold, not a completed hosted instance. Create a private Docker Space, upload this bridge folder contents, and set Space secrets:
+**Important:** Hugging Face Docker Spaces are not a dependable free hosting option for this bridge: current Hugging Face documentation indicates that Docker/Gradio CPU Basic hosting requires a paid subscription for ordinary personal accounts (ZeroGPU exception does not apply to this FastAPI Docker bridge).
 
+For a no-cost test deployment, consider Render's free web service. It sleeps after 15 minutes idle, and the first request after sleep can be slow; it may restart and is not production-reliable. Follow `README_RENDER.md`.
+
+If using paid Hugging Face Docker Space, create a Space with Docker SDK, copy the bridge folder contents, and configure Space secrets:
 - `VEER_OPENJARVIS_ENABLED=1`
-- `VEER_BRIDGE_TOKEN` (random 32+ character secret)
-- OpenJarvis engine configuration variables / credentials required by the chosen engine
+- `VEER_BRIDGE_TOKEN` (random secret, at least 32 characters)
+- supported OpenJarvis engine config/credentials
 
-Space build may fail if OpenJarvis dependencies or native compilation exceed Space resources. Verify build and health endpoint before configuring the Android app. Keep the Space private where possible. Do not add secrets to GitHub source files.
-
-After successful deployment, use the HTTPS Space URL ending in `/run` and token in VEER app settings. This scaffold does not deploy automatically; account access and secret configuration are required.
+After deployment, test `/health`, then configure the Android app using the HTTPS endpoint ending in `/run` and the bridge token. Keep secrets out of GitHub. The bridge currently exposes plain text model queries only; no tools/commands are enabled.
