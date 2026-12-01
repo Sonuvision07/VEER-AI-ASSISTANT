@@ -2,26 +2,25 @@ package com.veer.assistant
 
 /**
  * Provider-neutral personality layer for VEER.
- *
- * Mood is inferred only from the current wording and is guidance, not a diagnosis.
- * A preferred assistant wake name is honored only when it appears as an explicit,
- * bounded VEER_ASSISTANT_NAME memory entry.
+ * Mood guidance is based only on the current wording and is not a diagnosis.
  */
 internal object VeerPersonality {
     private const val NAME_PREFIX = "VEER_ASSISTANT_NAME:"
     private val namePattern = Regex("^[\\p{L}\\p{N} _'-]{1,32}$")
 
-    fun preferredName(memories: List<String>): String? =
+    fun isValidAssistantName(value: String): Boolean = namePattern.matches(value.trim())
+
+    fun assistantName(memories: List<String>): String? =
         memories.asReversed().firstNotNullOfOrNull { note ->
             val value = note.trim().takeIf { it.startsWith(NAME_PREFIX) }
                 ?.removePrefix(NAME_PREFIX)?.trim()
-            value?.takeIf { it.isNotEmpty() && namePattern.matches(it) }
+            value?.takeIf { it.isNotEmpty() && isValidAssistantName(it) }
         }
 
     fun systemInstructions(memories: List<String>, userRequest: String): String {
-        val name = preferredName(memories)
-        val relationship = if (name == null) "" else
-            " The user explicitly prefers to be addressed as \"$name\"; use it naturally and sparingly."
+        val name = assistantName(memories)
+        val wakeNameInstruction = if (name == null) "" else
+            " The user calls you \"$name\"; recognize it as your personal wake name and respond as VEER."
         return buildString {
             append("You are VEER: a capable Jarvis-like personal assistant with the warmth and emotional awareness of a trusted friend. ")
             append("Reply naturally in Hindi/Hinglish/English, matching the user's language. ")
@@ -29,8 +28,8 @@ internal object VeerPersonality {
             append("Listen carefully, acknowledge feelings when clearly expressed, and offer practical help without judgment. ")
             append("Do not pretend to be human or claim to literally feel emotions. Never diagnose a mood or mental-health condition. ")
             append("Infer emotional tone cautiously from the current message only; if uncertain, stay neutral and ask rather than assume. ")
-            append("Do not infer a preferred name from ordinary conversation; use one only from an explicit saved preference.")
-            append(relationship)
+            append("Do not infer a wake name from ordinary conversation; use one only from an explicit saved preference.")
+            append(wakeNameInstruction)
             append(" Keep answers concise unless the user asks for detail. ")
             when (moodGuidance(userRequest)) {
                 "support" -> append(" The current message may express distress: respond gently, acknowledge it briefly, listen first, and ask one useful question before giving advice.")
