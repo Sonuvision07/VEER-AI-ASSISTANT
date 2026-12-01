@@ -1,0 +1,15 @@
+JARVIS for Android
+Copyright 2026 h4harshill
+
+This program is free software: you can redistribute it and/or modify it under the terms of
+the GNU General Public License as published by the Free Software Foundation, either version 3
+of the License, or (at your option) any later version (see LICENSE). It is distributed
+WITHOUT ANY WARRANTY.
+
+It includes SpeexDSP (BSD-3-Clause, Xiph.org Foundation and others) in app/src/main/cpp/speexdsp/.
+Other third-party components and their licences are listed in THIRD_PARTY_NOTICES.md; all are
+compatible with the GPL version 3.
+
+Modified version (VEER), 2026-12-01: changed the application id to com.veer.jarvis and the
+app label to "VEER Jarvis", turned ads off in the github build, and left out server/ and the
+Gradle wrapper. The original copyright and licence above still apply.
