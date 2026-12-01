@@ -711,6 +711,16 @@ fun VeerApp() {
         } catch (_: Exception) {}
         mutableStateListOf<String>().apply { addAll(restored.takeLast(100)) }
     }
+    // Keep the searchable index in sync with the encrypted, user-managed memory list.
+    val memoryIndex = remember {
+        AgentMemoryIndex().apply {
+            memories.forEachIndexed { index, value -> upsert("saved-$index", value) }
+        }
+    }
+    LaunchedEffect(memories.toList()) {
+        memoryIndex.clear()
+        memories.forEachIndexed { index, value -> memoryIndex.upsert("saved-$index", value) }
+    }
 
     LaunchedEffect(memories.size) {
         val saved = org.json.JSONArray()
@@ -1278,7 +1288,8 @@ fun VeerApp() {
             showSettings = true
             return
         }
-        val turn = AgentTurn(userRequest = question, memory = memories.takeLast(12).toList(), recentConversation = messages.dropLast(1).takeLast(8).map { "${it.first}: ${it.second}" })
+        val relevantMemories = memoryIndex.search(question, limit = 12).map { it.text }
+        val turn = AgentTurn(userRequest = question, memory = relevantMemories.ifEmpty { memories.takeLast(12).toList() }, recentConversation = messages.dropLast(1).takeLast(8).map { "${it.first}: ${it.second}" })
         val cancellationToken = AgentCancellationToken()
         activeBrainCancellationToken = cancellationToken
         loading = true
