@@ -13,10 +13,7 @@ internal object VeerClaudeAgentRequest {
     fun build(turn: AgentTurn, model: String = DEFAULT_MODEL): JSONObject {
         require(turn.userRequest.isNotBlank() && model.isNotBlank())
         val prompt = StringBuilder("User request:\n").append(turn.userRequest.take(3500))
-        appendSection(prompt, "Saved context", turn.memory, 2500)
-        appendSection(prompt, "Recent conversation", turn.recentConversation, 2500)
-        if (turn.previousToolResult != null && turn.providerContext == null)
-            prompt.append("\n\nPrevious tool result:\n").append(turn.previousToolResult.take(1500))
+        VeerAgentContextSerializer.appendTo(prompt, turn)
         require(prompt.length <= MAX_CONTEXT_CHARS)
         val messages = JSONArray()
         if (turn.providerContext == null && turn.previousToolCallId == null) {
@@ -34,7 +31,7 @@ internal object VeerClaudeAgentRequest {
             messages.put(JSONObject().put("role","assistant").put("content",replay))
             messages.put(JSONObject().put("role","user").put("content",JSONArray().put(
                 JSONObject().put("type","tool_result").put("tool_use_id",turn.previousToolCallId)
-                    .put("content",turn.previousToolResult.take(4000))
+                    .put("content",VeerAgentContextSerializer.encodeToolResult(turn.previousToolResult,4000))
             )))
         }
         return JSONObject().put("model",model).put("max_tokens",1200).put("system",SYSTEM)
