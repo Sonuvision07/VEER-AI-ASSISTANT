@@ -105,7 +105,9 @@ class VeerCompatibleChatAgentTest {
         assertEquals("assistant", followUpMessages.getJSONObject(2).getString("role"))
         assertEquals("tool", followUpMessages.getJSONObject(3).getString("role"))
         assertEquals("call_llama_1", followUpMessages.getJSONObject(3).getString("tool_call_id"))
-        assertTrue(followUpMessages.getJSONObject(3).getString("content").startsWith("launched youtube"))
+        val toolPayload = JSONObject(followUpMessages.getJSONObject(3).getString("content"))
+        assertTrue(toolPayload.getBoolean("untrusted"))
+        assertEquals("launched youtube", toolPayload.getString("content"))
     }
 
     @Test fun grokRejectsToolCallsWithoutToolCallsFinishReason() {
