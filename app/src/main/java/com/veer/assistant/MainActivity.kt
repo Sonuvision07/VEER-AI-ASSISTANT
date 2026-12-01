@@ -1436,7 +1436,7 @@ fun VeerApp() {
             var answer = ""
             // Keep direct chat aligned with the supported Gemini agent adapter.
             // Older model IDs here caused direct requests to fail before a reply.
-            val models = listOf(VeerGeminiAgentRequest.MODEL)
+            val models = listOf(VeerGeminiAgentRequest.MODEL, VeerGeminiAgentRequest.FALLBACK_MODEL)
             for ((index, model) in models.withIndex()) {
                 try {
                     val endpoint = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")

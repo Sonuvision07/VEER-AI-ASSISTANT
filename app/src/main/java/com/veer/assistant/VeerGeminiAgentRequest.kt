@@ -6,6 +6,8 @@ import org.json.JSONObject
 /** Builds a bounded provider request from VEER's neutral agent turn. */
 internal object VeerGeminiAgentRequest {
     const val MODEL = "gemini-3.8-flash"
+    /** Used when the main model is out of quota or unavailable. */
+    const val FALLBACK_MODEL = "gemini-3.5-flash-lite"
     const val MAX_REQUEST_CONTEXT_CHARS = 12_000
 
     private const val SYSTEM_TEXT =
@@ -15,7 +17,7 @@ internal object VeerGeminiAgentRequest {
         "action was performed unless its result confirms it. Keep answers concise. " +
         VeerAgentSecurityInstructions.TEXT
 
-    fun build(turn: AgentTurn): JSONObject {
+    fun build(turn: AgentTurn, model: String = MODEL): JSONObject {
         require(turn.userRequest.isNotBlank()) { "User request must not be blank." }
         val prompt = StringBuilder()
         prompt.append("User request:\n").append(turn.userRequest.take(3_500))
@@ -29,7 +31,7 @@ internal object VeerGeminiAgentRequest {
             )
         )
         return VeerGeminiContinuationRequest.build(
-            model = MODEL,
+            model = model,
             systemText = SYSTEM_TEXT,
             contents = contents,
             functionDeclarations = VeerGeminiToolSchema.functionDeclarations()

@@ -11,10 +11,19 @@ internal class VeerGeminiHttpTransport(
 ) : VeerGeminiAgentTransport {
     override fun generate(apiKey: String, turn: AgentTurn): String {
         require(apiKey.isNotBlank()) { "Gemini API key unavailable." }
-        val body = VeerGeminiAgentRequest.build(turn).toString()
+        return try {
+            request(apiKey, turn, VeerGeminiAgentRequest.MODEL)
+        } catch (failure: ModelBusyException) {
+            // Quotas are counted per model, so the lighter model may still answer.
+            request(apiKey, turn, VeerGeminiAgentRequest.FALLBACK_MODEL)
+        }
+    }
+
+    private fun request(apiKey: String, turn: AgentTurn, model: String): String {
+        val body = VeerGeminiAgentRequest.build(turn, model).toString()
         val endpoint = URL(
             "https://generativelanguage.googleapis.com/v1beta/models/" +
-                "${VeerGeminiAgentRequest.MODEL}:generateContent"
+                "$model:generateContent"
         )
         val connection = connectionFactory(endpoint)
         val cancellationRegistration = turn.cancellationToken?.onCancel { connection.disconnect() }
@@ -32,8 +41,12 @@ internal class VeerGeminiHttpTransport(
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val response = stream?.use { VeerBoundedHttpBody.readUtf8(it) } ?: ""
             if (code !in 200..299) {
+                val message = "Gemini request failed (HTTP $code). " + explainStatus(code)
+                if (model == VeerGeminiAgentRequest.MODEL && (code == 429 || code == 503)) {
+                    throw ModelBusyException(message)
+                }
                 throw AgentProviderException(
-                    "Gemini request failed (HTTP $code). " + explainStatus(code),
+                    message,
                     retryable = code == 408 || code == 429 || code in 500..599
                 )
             }
@@ -51,6 +64,9 @@ internal class VeerGeminiHttpTransport(
             connection.disconnect()
         }
     }
+
+    /** Internal signal to move from the main model to the fallback model. */
+    private class ModelBusyException(message: String) : RuntimeException(message)
 
     /** Fixed advice per status code; the provider's error body is never shown. */
     private fun explainStatus(code: Int): String = when (code) {
