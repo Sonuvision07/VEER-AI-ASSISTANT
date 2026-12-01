@@ -19,11 +19,7 @@ internal object VeerGeminiAgentRequest {
         require(turn.userRequest.isNotBlank()) { "User request must not be blank." }
         val prompt = StringBuilder()
         prompt.append("User request:\n").append(turn.userRequest.take(3_500))
-        appendSection(prompt, "Saved context", turn.memory, 2_500)
-        appendSection(prompt, "Recent conversation", turn.recentConversation, 2_500)
-        turn.previousToolResult?.takeIf { it.isNotBlank() }?.let {
-            prompt.append("\n\nPrevious tool result:\n").append(it.take(1_500))
-        }
+        VeerAgentContextSerializer.appendTo(prompt, turn)
         require(prompt.length <= MAX_REQUEST_CONTEXT_CHARS) {
             "Agent context exceeded VEER's request limit."
         }
