@@ -47,6 +47,7 @@ import app.shilex.android.tools.ReminderTools
 import app.shilex.android.tools.Results
 import app.shilex.android.tools.ScreenTools
 import app.shilex.android.tools.ToolHost
+import app.shilex.android.task.ActionPermissionPolicy
 import app.shilex.android.task.Capabilities
 import app.shilex.android.task.DuplicateGuard
 import app.shilex.android.task.Finish
@@ -119,6 +120,9 @@ class ToolRunner(
                 } else if (LockedUse.locked(context) && !LockedUse.allowsTool(call.name)) {
                     Diag.i("tool: ${call.name} refused, phone locked")
                     Results.failed("locked", LockedUse.TOOL_REFUSAL)
+                } else if (!ActionPermissionPolicy.mayRun(capability!!)) {
+                    Diag.w("tool: ${call.name} refused; no registered confirmation path")
+                    Results.failed("permission_policy", "This action has no registered user-confirmation path, so I did not run it.")
                 } else if (sensitive && !duplicates.allow(call.name, args)) {
                     Diag.w("tool: ${call.name} refused as a duplicate")
                     Results.failed("duplicate", "This exact action was just done. Tell the user; repeat only if they ask again in new words.")

@@ -6,6 +6,9 @@ enum class Risk { Low, Medium, High, Financial }
 /** Who finishes the job: the phone by itself, or the user in another app (Send, Pay…). */
 enum class Finish { Phone, User }
 
+/** Confirmation path enforced by the tool itself, never by model wording alone. */
+enum class AuthorizationMode { Automatic, ExternalConfirmation, SpokenConfirmation, HybridConfirmation }
+
 /**
  * One thing the assistant may do. The model can only call tools listed here; anything else
  * is refused, so it can't invent actions or permissions.
@@ -17,6 +20,8 @@ data class Capability(
     val finish: Finish = Finish.Phone,
     /** For [Finish.User]: what the user still has to do. */
     val handover: String = "",
+    /** How a high-impact capability obtains user consent. */
+    val authorization: AuthorizationMode = AuthorizationMode.Automatic,
 )
 
 object Capabilities {
@@ -38,7 +43,7 @@ object Capabilities {
         Capability("notifications_check", "Check notifications", Risk.Medium),
         Capability("watch_messages", "Watch messages", Risk.Low),
         Capability("reply_prepare", "Prepare a reply", Risk.Low),
-        Capability("reply_send", "Send a reply", Risk.High),
+        Capability("reply_send", "Send a reply", Risk.High, authorization = AuthorizationMode.SpokenConfirmation),
         Capability("remember", "Remember", Risk.Low),
         Capability("recall", "Look up a note", Risk.Low),
         Capability("forget", "Forget a note", Risk.Medium),
@@ -53,17 +58,18 @@ object Capabilities {
         Capability("ui_scroll", "Scroll", Risk.Low),
         Capability("ui_key", "Press a key", Risk.Low),
         Capability("hand_to_user", "Your turn", Risk.Low),
-        Capability("call_contact", "Call", Risk.High, Finish.User, "Tap Call in the dialer."),
-        Capability("whatsapp_send", "WhatsApp message", Risk.High, Finish.User, "Check the message, then tap Send in WhatsApp."),
-        Capability("email_compose", "Email", Risk.High, Finish.User, "Check the email, then tap Send in the email app."),
+        Capability("call_contact", "Call", Risk.High, Finish.User, "Tap Call in the dialer.", AuthorizationMode.HybridConfirmation),
+        Capability("whatsapp_send", "WhatsApp message", Risk.High, Finish.User, "Check the message, then tap Send in WhatsApp.", AuthorizationMode.ExternalConfirmation),
+        Capability("email_compose", "Email", Risk.High, Finish.User, "Check the email, then tap Send in the email app.", AuthorizationMode.ExternalConfirmation),
         Capability("open_settings_panel", "Open a settings panel", Risk.Low),
         Capability("look_at_photo", "Look at a photo", Risk.Medium),
         Capability("create_image", "Make a picture", Risk.Low),
-        Capability("share_image", "Send a picture", Risk.High, Finish.User, "Check the picture, then tap Send in WhatsApp."),
-        Capability("sms_send", "Text message", Risk.High, Finish.User, "Check the message, then tap Send in Messages."),
+        Capability("share_image", "Send a picture", Risk.High, Finish.User, "Check the picture, then tap Send in WhatsApp.", AuthorizationMode.ExternalConfirmation),
+        Capability("sms_send", "Text message", Risk.High, Finish.User, "Check the message, then tap Send in Messages.", AuthorizationMode.ExternalConfirmation),
         Capability(
             "book_tickets", "Book tickets", Risk.Financial, Finish.User,
             "Check the show, seats and total, then pay in the booking app yourself. Nothing is booked until it confirms.",
+            AuthorizationMode.ExternalConfirmation,
         ),
     ).associateBy { it.tool }
 
