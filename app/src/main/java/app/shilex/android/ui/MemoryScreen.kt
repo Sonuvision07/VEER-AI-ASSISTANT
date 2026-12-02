@@ -32,7 +32,9 @@ import app.shilex.android.memory.MemoryRules
 import app.shilex.android.memory.MemoryStore
 import app.shilex.android.memory.Note
 import java.text.SimpleDateFormat
+import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Locale
 import java.util.Locale
 
 /** Search, inspect and edit the encrypted memories saved on this phone. */
@@ -213,3 +215,5 @@ fun MemoryScreen() {
         )
     }
 }
+
+private val DATE = SimpleDateFormat("d MMM yyyy", Locale.getDefault())
