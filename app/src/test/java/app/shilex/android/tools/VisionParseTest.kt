@@ -8,7 +8,7 @@ class VisionParseTest {
     @Test
     fun shrinksByPowersOfTwoToFit() {
         assertEquals(1, VisionParse.sampleSize(800, 600, 1024))
-        assertEquals(1, VisionParse.sampleSize(1500, 900, 1024))
+        assertEquals(2, VisionParse.sampleSize(1500, 900, 1024))
         assertEquals(2, VisionParse.sampleSize(4000, 3000, 2000))
         assertEquals(4, VisionParse.sampleSize(4000, 3000, 1024))
         assertEquals(1, VisionParse.sampleSize(0, 0, 1024))

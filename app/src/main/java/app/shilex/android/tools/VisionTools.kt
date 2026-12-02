@@ -20,12 +20,12 @@ import java.io.IOException
 
 /** Pure helpers for looking at a photo, unit-tested. */
 object VisionParse {
-    /** Power-of-two shrink so the longer side ends up at most [max] pixels (never below 1). */
+    /** Power-of-two shrink so the longer side ends up at most [max] pixels (1 when it already fits). */
     fun sampleSize(width: Int, height: Int, max: Int): Int {
         var size = 1
         var longest = maxOf(width, height)
-        while (longest / 2 >= max) {
-            longest /= 2
+        while (longest > max) {
+            longest = (longest + 1) / 2
             size *= 2
         }
         return size
