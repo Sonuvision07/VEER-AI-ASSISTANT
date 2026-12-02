@@ -10,10 +10,10 @@ class TaskPersistenceTest {
     fun taskSnapshotSurvivesRoundTripWithoutFreeFormDetails() {
         val task = Task(
             id = "task-1",
-            title = "WhatsApp message",
+            title = "Private customer conversation",
             risk = Risk.High,
             state = TaskState.WaitingForYou,
-            steps = listOf(Step("Prepare a reply", true), Step("Open an app", null)),
+            steps = listOf(Step("Draft confidential response", true), Step("Launch private workspace", null)),
             detail = "Private message body must not be persisted",
             at = 1234L,
         )
@@ -22,9 +22,9 @@ class TaskPersistenceTest {
         val decoded = TaskPersistenceCodec.decode(encoded)
 
         assertFalse(encoded.contains("Private message body"))
-        assertFalse(encoded.contains("WhatsApp message"))
-        assertFalse(encoded.contains("Prepare a reply"))
-        assertFalse(encoded.contains("Open an app"))
+        assertFalse(encoded.contains("Private customer conversation"))
+        assertFalse(encoded.contains("Draft confidential response"))
+        assertFalse(encoded.contains("Launch private workspace"))
         assertEquals(task.id, decoded.current?.id)
         // Arbitrary user-provided labels are intentionally replaced by safe capability labels.
         assertEquals("Assistant task", decoded.current?.title)
