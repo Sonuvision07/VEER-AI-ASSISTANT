@@ -158,6 +158,38 @@ object ScreenTools {
         }
     }
 
+    private object HandToUser : PhoneTool {
+        override val name = "hand_to_user"
+
+        override fun declaration() = Schema.function(
+            name,
+            "Gives one step to the user and waits (up to 2.5 min) until they tap Done: paying, a PIN, " +
+                "password or OTP, a banking/UPI app, or anything a tool said the user must do. Then " +
+                "returns the screen so you can finish the rest.",
+            Schema.string("step", "The step in a few words, e.g. \"Enter your UPI PIN and pay\".", required = true),
+        )
+
+        override suspend fun run(args: JSONObject, host: ToolHost): JSONObject {
+            val (service, problem) = control()
+            service ?: return problem!!
+            val step = ScreenText.shorten(args.text("step").ifEmpty { "Finish this step" })
+            if (!service.overlay.handover(step)) {
+                return Results.failed("stopped", "The user stopped or didn't finish. Ask what they'd like; don't carry on by yourself.")
+            }
+            val pkg = service.foregroundPackage()
+            if (pkg == host.context.packageName || ControlRules.blocked(pkg)) {
+                return Results.done("The user tapped Done. The screen now is one ${Branding.ASSISTANT_NAME} doesn't read; ask what's next if unsure.")
+            }
+            val appName = service.foregroundPackage().ifEmpty { "the current app" }
+            if (!service.overlay.confirm("Allow VEER to read visible screen content in $appName after your step?")) {
+                return Results.done("The user tapped Done. Screen content was not read; ask the user to request a screen read if they want VEER to continue.")
+            }
+            val snap = service.snapshot() ?: return Results.done("The user tapped Done, but the screen couldn't be read.")
+            if (snap.blocked) return Results.done("The user tapped Done. The screen is in a protected app.")
+            return Results.done("The user tapped Done. Screen now:\n" + ScreenText.describe(snap.appLabel, snap.elements, snap.more))
+        }
+    }
+
     private object UiScroll : PhoneTool {
         override val name = "ui_scroll"
 
