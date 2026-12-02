@@ -18,11 +18,11 @@ class MemoryStore(context: Context) {
         (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Note(it.optString("t"), it.optLong("at"), MemoryRules.category(it.optString("category", "general"))) } }
     }
 
-    fun addNote(text: String, category: String = "general") {
-        val clean = text.trim().replace(Regex("\\s+"), " ")
+    fun addNote(text: String, category: String = "general"): Boolean {
         // Enforce privacy and size limits at the storage boundary too, not only in the AI tool.
-        if (clean.isEmpty() || clean.length > MemoryRules.MAX_LENGTH || MemoryRules.looksSecret(clean)) return
+        val clean = MemoryRules.normalizeNote(text) ?: return false
         saveNotes(MemoryRules.upsert(Note(clean, System.currentTimeMillis(), MemoryRules.category(category)), notes()))
+        return true
     }
 
     /** Replaces one exact saved note, retaining its identity timestamp. */
