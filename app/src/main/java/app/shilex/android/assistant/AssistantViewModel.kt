@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.asStateFlow
 class AssistantViewModel(app: Application) : AndroidViewModel(app) {
     private val session = VoiceSession.get(app)
 
+    init { TaskTracker.attach(app) }
+
     val state: StateFlow<UiState> = session.state
     val level: StateFlow<Float> = session.level
     val task: StateFlow<Task?> = TaskTracker.current
