@@ -1,9 +1,9 @@
 package app.shilex.android.task
 
+import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import java.util.UUID
 
 enum class TaskState { Understanding, Planning, AwaitingConfirmation, Executing, WaitingForYou, Completed, Failed }
@@ -23,21 +23,43 @@ data class Task(
 )
 
 /**
- * The task the assistant is working on, for the Home screen. Built from what actually
- * happened (tool calls, their results, the Allow card), never from what the model says.
+ * Tracks only actions and outcomes observed by the phone. The private journal survives process
+ * death; unfinished work is restored as WaitingForYou, never silently replayed.
  */
 object TaskTracker {
     private val _current = MutableStateFlow<Task?>(null)
     val current: StateFlow<Task?> = _current.asStateFlow()
+    private val _history = MutableStateFlow<List<Task>>(emptyList())
+    val history: StateFlow<List<Task>> = _history.asStateFlow()
     @Volatile private var turn = 0
     @Volatile private var taskTurn = -1
+    @Volatile private var persistence: TaskPersistence? = null
+
+    /** Call once from the Application/Activity before tools can run. Safe to call again. */
+    @Synchronized
+    fun initialize(context: Context) {
+        if (persistence != null) return
+        val store = TaskPersistence(context.applicationContext)
+        persistence = store
+        _history.value = store.history()
+        val restored = store.current()
+        _current.value = restored?.let { task ->
+            if (task.state in setOf(TaskState.Executing, TaskState.AwaitingConfirmation, TaskState.Understanding)) {
+                task.copy(
+                    state = TaskState.WaitingForYou,
+                    detail = "VEER restarted. Check this task before continuing; no action was replayed.",
+                )
+            } else task
+        }
+        _current.value?.let(::record)
+    }
 
     /** The user spoke: a new request may begin. */
     fun heard() {
         turn++
     }
 
-    fun step(tool: String, label: String) = _current.update { task ->
+    fun step(tool: String, label: String) = change { task ->
         val cap = Capabilities.of(tool)
         // One task per request: every tool call after the user spoke adds a step to it.
         if (task == null || taskTurn != turn) {
@@ -49,8 +71,8 @@ object TaskTracker {
     }
 
     /** The last step's outcome, from the tool's status. */
-    fun result(tool: String, status: String, detail: String = "") = _current.update { task ->
-        task ?: return@update null
+    fun result(tool: String, status: String, detail: String = "") = change { task ->
+        task ?: return@change null
         val ok = status in setOf("done", "needs_user_tap")
         val steps = task.steps.dropLast(1) + task.steps.last().copy(done = ok || status == "needs_clarification")
         val userFinishes = Capabilities.of(tool)?.finish == Finish.User
@@ -63,19 +85,35 @@ object TaskTracker {
         task.copy(state = state, steps = steps, detail = detail)
     }
 
-    fun confirming(what: String) = _current.update { it?.copy(state = TaskState.AwaitingConfirmation, detail = what) }
+    fun confirming(what: String) = change { it?.copy(state = TaskState.AwaitingConfirmation, detail = what) }
 
-    fun confirmed(allowed: Boolean) = _current.update {
+    fun confirmed(allowed: Boolean) = change {
         it?.copy(state = if (allowed) TaskState.Executing else TaskState.Failed, detail = if (allowed) "" else "You cancelled it.")
     }
 
     /** Something the phone checked afterwards, e.g. the message really appears in the chat. */
-    fun verified(done: Boolean, detail: String) = _current.update {
+    fun verified(done: Boolean, detail: String) = change {
         it?.copy(state = if (done) TaskState.Completed else TaskState.WaitingForYou, detail = detail)
     }
 
+    /** Hides the current task card but deliberately keeps its journal entry. */
+    @Synchronized
     fun clear() {
         _current.value = null
+        persistence?.clearCurrent()
+    }
+
+    @Synchronized
+    private fun change(transform: (Task?) -> Task?) {
+        val next = transform(_current.value)
+        _current.value = next
+        if (next != null) record(next)
+    }
+
+    private fun record(task: Task) {
+        val next = (_history.value.filterNot { it.id == task.id } + task).takeLast(50)
+        _history.value = next
+        persistence?.save(task)
     }
 }
 
