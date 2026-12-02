@@ -1,15 +1,18 @@
 package app.shilex.android.memory
 
 import android.content.Context
+import app.shilex.android.data.KeyVault
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Notes and routines in JARVIS's private storage on this phone. Never backed up or moved to
- * another device (see data_extraction_rules.xml); a note reaches Gemini only when recalled.
+ * Notes and routines encrypted with an AES-GCM key held by Android Keystore.
+ * Legacy plaintext preferences are migrated on first read. Data stays on this phone
+ * and a note reaches Gemini only when explicitly recalled.
  */
 class MemoryStore(context: Context) {
     private val prefs = context.getSharedPreferences("memory", Context.MODE_PRIVATE)
+    private val vault = KeyVault(context)
 
     fun notes(): List<Note> = array(NOTES).let { a ->
         (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Note(it.optString("t"), it.optLong("at")) } }
@@ -52,17 +55,33 @@ class MemoryStore(context: Context) {
 
     private fun savedRoutines() = routines().filter { it !== MemoryRules.GOOD_MORNING }
 
-    private fun saveNotes(notes: List<Note>) = prefs.edit().putString(
+    private fun saveNotes(notes: List<Note>) = writeSecure(
         NOTES,
         JSONArray(notes.map { JSONObject().put("t", it.text).put("at", it.atMillis) }).toString(),
-    ).apply()
+    )
 
-    private fun writeRoutines(routines: List<Routine>) = prefs.edit().putString(
+    private fun writeRoutines(routines: List<Routine>) = writeSecure(
         ROUTINES,
         JSONArray(routines.map { JSONObject().put("name", it.name).put("steps", JSONArray(it.steps)) }).toString(),
-    ).apply()
+    )
 
-    private fun array(key: String) = runCatching { JSONArray(prefs.getString(key, "[]")) }.getOrDefault(JSONArray())
+    /** Read encrypted data first; migrate old plaintext values without dropping them on failure. */
+    private fun readSecure(key: String): String? {
+        vault.read(key)?.let { return it }
+        val legacy = prefs.getString(key, null) ?: return null
+        return runCatching {
+            vault.write(key, legacy)
+            prefs.edit().remove(key).apply()
+            legacy
+        }.getOrNull()
+    }
+
+    private fun writeSecure(key: String, value: String) {
+        vault.write(key, value)
+        prefs.edit().remove(key).apply()
+    }
+
+    private fun array(key: String) = runCatching { JSONArray(readSecure(key) ?: "[]") }.getOrDefault(JSONArray())
 
     private companion object {
         const val NOTES = "notes"
