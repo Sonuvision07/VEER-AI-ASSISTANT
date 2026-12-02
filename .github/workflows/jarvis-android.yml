@@ -1,0 +1,81 @@
+name: VEER Jarvis APK
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "*.kts"
+      - ".github/workflows/jarvis-android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Test and build VEER Jarvis
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+      - name: Install Android SDK parts
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "ndk;27.0.12077973" "cmake;3.22.1"
+      - name: Run unit tests
+        run: gradle --no-daemon :app:testGithubDebugUnitTest
+      - name: Build debug APK
+        run: gradle --no-daemon :app:assembleGithubDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VEER-Jarvis-apk
+          path: app/build/outputs/apk/github/debug/*.apk
+          if-no-files-found: error
+
+      # Release: signed with the same VEER key every time, so the phone updates the app in place
+      # (data and permissions stay). Needs two repository secrets; without them this is skipped.
+      - name: Check signing secrets
+        id: keys
+        env:
+          KEYSTORE_B64: ${{ secrets.VEER_JARVIS_KEYSTORE_BASE64 }}
+          KEYSTORE_PW: ${{ secrets.VEER_JARVIS_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PW" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::VEER_JARVIS_KEYSTORE_BASE64 / VEER_JARVIS_KEYSTORE_PASSWORD secrets are not set, so no signed release was published."
+          fi
+      - name: Build signed release APK
+        if: steps.keys.outputs.present == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.VEER_JARVIS_KEYSTORE_BASE64 }}
+          SHILEX_KEYSTORE_PASSWORD: ${{ secrets.VEER_JARVIS_KEYSTORE_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/veer-jarvis.p12"
+          export SHILEX_KEYSTORE="$RUNNER_TEMP/veer-jarvis.p12"
+          # Always higher than the first test builds (3), and grows with every run.
+          export VEER_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
+          gradle --no-daemon :app:assembleGithubRelease
+          cp app/build/outputs/apk/github/release/*.apk "$RUNNER_TEMP/VEER-Jarvis.apk"
+          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$RUNNER_TEMP/VEER-Jarvis.apk" | head -3
+          echo "VEER_VERSION_CODE=$VEER_VERSION_CODE" >> "$GITHUB_ENV"
+          rm -f "$RUNNER_TEMP/veer-jarvis.p12"
+      - name: Publish release
+        if: steps.keys.outputs.present == 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "jarvis-v$VEER_VERSION_CODE" "$RUNNER_TEMP/VEER-Jarvis.apk" \
+            --target "$GITHUB_SHA" \
+            --title "VEER Jarvis build $VEER_VERSION_CODE" \
+            --notes "Signed build $VEER_VERSION_CODE. Install once; after that the app updates itself (Settings > About > App update)."

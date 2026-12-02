@@ -1,0 +1,19 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+captures/
+*.jks
+*.keystore
+*.p12
+.cxx/
+
+# Publisher-only files: never commit.
+app/google-services.json
+*.aab
+server/**/.env
+server/**/service-account*.json
+server/**/*.pem
+dist-local/
