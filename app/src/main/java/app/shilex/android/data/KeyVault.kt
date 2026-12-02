@@ -24,7 +24,10 @@ class KeyVault(context: Context) {
     }
 
     fun write(name: String, value: String) {
-        prefs.edit().putString(name, encrypt(value)).apply()
+        // Commit ciphertext before callers remove any legacy plaintext copy.
+        check(prefs.edit().putString(name, encrypt(value)).commit()) {
+            "Could not persist encrypted vault data"
+        }
     }
 
     fun remove(name: String) {
