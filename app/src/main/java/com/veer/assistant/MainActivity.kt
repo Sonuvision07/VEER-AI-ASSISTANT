@@ -1601,6 +1601,52 @@ fun VeerApp() {
         messages.add("BOSS" to messageWithAttachment)
         fallbackAttempted.clear()
 
+        // Memory is changed only by an explicit user command; ordinary conversation is never auto-saved.
+        when (val memoryCommand = parseMemoryCommand(clean)) {
+            is MemoryCommand.Save -> {
+                val entry = "USER_CONFIRMED: " + memoryCommand.value
+                if (memories.any { it.equals(entry, ignoreCase = true) }) {
+                    addReply("Boss, ye baat pehle se saved hai.")
+                } else if (memories.size >= 100) {
+                    addReply("Boss, memory limit 100 entries hai. Pehle koi purani memory delete karein.")
+                } else {
+                    memories.add(entry)
+                    addReply("Theek hai Boss, maine ise encrypted personal memory mein save kar liya.")
+                }
+                attachedImageBase64 = null
+                attachedText = null
+                attachedFileName = null
+                return
+            }
+            MemoryCommand.ListAll -> {
+                val saved = memories.filterNot { it.startsWith("VEER_ASSISTANT_NAME:") }
+                val reply = if (saved.isEmpty()) {
+                    "Boss, abhi koi saved memory nahi hai. Nayi memory ke liye: Yaad rakhna: [baat]."
+                } else {
+                    "Boss, aapki saved memories (" + saved.size + "):\n" +
+                        saved.mapIndexed { index, item -> (index + 1).toString() + ". " + item.removePrefix("USER_CONFIRMED: ") }.joinToString("\n")
+                }
+                addReply(reply)
+                attachedImageBase64 = null
+                attachedText = null
+                attachedFileName = null
+                return
+            }
+            is MemoryCommand.Delete -> {
+                val index = findMemoryIndex(memories, "USER_CONFIRMED: " + memoryCommand.value)
+                    .takeIf { it >= 0 } ?: findMemoryIndex(memories, memoryCommand.value)
+                if (index >= 0 && !memories[index].startsWith("VEER_ASSISTANT_NAME:")) {
+                    memories.removeAt(index)
+                    addReply("Boss, matching saved memory delete kar di.")
+                } else addReply("Boss, is exact baat ki saved memory nahi mili. 'Meri memories dikhao' se list dekh sakte hain.")
+                attachedImageBase64 = null
+                attachedText = null
+                attachedFileName = null
+                return
+            }
+            null -> Unit
+        }
+
         // Explicit opt-in research commands keep ordinary chat and the established UI unchanged.
         val researchMode = when {
             clean.startsWith("research:", ignoreCase = true) -> "research"
