@@ -41,6 +41,7 @@ private enum class Tab(val label: String, val icon: ImageVector) {
     Home("Home", Icons.Filled.Home),
     Automations("Automations", Icons.Filled.Star),
     Activity("Activity", Icons.Filled.List),
+    Memory("Memory", Icons.Filled.Star),
     Settings("Settings", Icons.Filled.Settings),
 }
 
@@ -134,6 +135,7 @@ private fun Content(
                         assistant::clearActivity,
                         quiet = state.phase == app.shilex.android.assistant.Phase.Off && localPhase == LocalPhase.Idle && task == null,
                     )
+                    Tab.Memory -> MemoryScreen()
                     Tab.Settings -> SettingsScreen(assistant)
                 }
             }
