@@ -13,7 +13,7 @@ class TaskPersistenceTest {
             title = "WhatsApp message",
             risk = Risk.High,
             state = TaskState.WaitingForYou,
-            steps = listOf(Step("Task step", true), Step("Open WhatsApp", null)),
+            steps = listOf(Step("Prepare a reply", true), Step("Open an app", null)),
             detail = "Private message body must not be persisted",
             at = 1234L,
         )
