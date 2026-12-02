@@ -27,7 +27,7 @@ class MemoryRulesTest {
 
     @Test
     fun automaticMemoryCandidatesAreNormalizedAndNeverTruncated() {
-        assertEquals("I work as an electrician", MemoryRules.normalizeNote("  I work as an\\n electrician  "))
+        assertEquals("I work as an electrician", MemoryRules.normalizeNote("  I work as     electrician  "))
         assertNull(MemoryRules.normalizeNote("   "))
         assertNull(MemoryRules.normalizeNote("x".repeat(MemoryRules.MAX_LENGTH + 1)))
         assertNull(MemoryRules.normalizeNote("My OTP is 123456"))
@@ -95,11 +95,14 @@ class MemoryRulesTest {
             assertEquals(it, TurnTrust.Verdict.Allow, trust.verdict(Capabilities.of(it)!!))
         }
         trust.after("ui_read")
+        assertFalse(trust.mayLearn)
         listOf("remember", "forget", "memory_edit", "routine_save").forEach {
             assertEquals(it, TurnTrust.Verdict.AskUser, trust.verdict(Capabilities.of(it)!!))
         }
         // Looking things up and running a saved routine stay allowed.
         assertEquals(TurnTrust.Verdict.Allow, trust.verdict(Capabilities.of("recall")!!))
         assertEquals(TurnTrust.Verdict.Allow, trust.verdict(Capabilities.of("routine_run")!!))
+        trust.userSpoke()
+        assertTrue(trust.mayLearn)
     }
 }
