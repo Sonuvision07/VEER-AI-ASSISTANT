@@ -14,7 +14,8 @@ export default async function handler(req, res) {
     if (route === "pair") {
       if (req.method !== "POST") return sendJson(res, 405, { ok: false, error: "Method not allowed" });
       await ensureDevicePairingSchema(sql);
-      const device = await redeemDevicePairingCode(sql, parsePayload(req).code, parsePayload(req).device_name);
+      const body = parsePayload(req);
+      const device = await redeemDevicePairingCode(sql, body.code, body.device_name);
       return sendJson(res, 201, { ok: true, device });
     }
     if (route === "pairing-code" || route === "revoke") {
