@@ -1,7 +1,7 @@
 package app.shilex.android.memory
 
 /** Something the user asked JARVIS to remember. */
-data class Note(val text: String, val atMillis: Long)
+data class Note(val text: String, val atMillis: Long, val category: String = "general")
 
 /** A named list of plain-language steps ("Good morning"), run with the normal tools and approvals. */
 data class Routine(val name: String, val steps: List<String>)
@@ -26,6 +26,9 @@ object MemoryRules {
     const val MAX_LENGTH = 300
     const val MAX_ROUTINES = 20
     const val MAX_STEPS = 10
+    val CATEGORIES = setOf("general", "personal", "work", "goal", "preference", "project", "device")
+
+    fun category(value: String): String = value.trim().lowercase().takeIf { it in CATEGORIES } ?: "general"
 
     fun looksSecret(text: String) = SECRET_WORDS.containsMatchIn(text) || CARD.containsMatchIn(text)
 
