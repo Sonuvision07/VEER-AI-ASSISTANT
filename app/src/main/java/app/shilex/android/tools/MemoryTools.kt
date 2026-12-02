@@ -45,10 +45,13 @@ object MemoryTools {
             name,
             "Finds notes the user asked to remember ('where did I park?', 'what's my shoe size?'). Empty query lists the latest.",
             Schema.string("query", "A few key words, e.g. parked."),
+            Schema.string("category", "Optional category filter: general, personal, work, goal, preference, project, device."),
         )
 
         override suspend fun run(args: JSONObject, host: ToolHost): JSONObject {
-            val found = MemoryRules.find(args.text("query"), MemoryStore(host.context).notes())
+            val category = args.text("category").trim().lowercase()
+            val all = MemoryStore(host.context).notes().let { notes -> if (category.isEmpty()) notes else notes.filter { it.category == MemoryRules.category(category) } }
+            val found = MemoryRules.find(args.text("query"), all)
             if (found.isEmpty()) return Results.done("Nothing remembered about that.")
             return Results.done(found.joinToString("\n") { "- [${it.category}] ${it.text} (saved ${DAY.format(Instant.ofEpochMilli(it.atMillis).atZone(ZoneId.systemDefault()))}; id=${it.atMillis})" })
         }
