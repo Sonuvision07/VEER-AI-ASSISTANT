@@ -40,6 +40,13 @@ class ActionPermissionPolicyTest {
     }
 
     @Test
+    fun hybridConsentSupportsCallDialerHandoffAndLockedScreenConfirmation() {
+        val call = Capabilities.of("call_contact")!!
+        assertEquals(AuthorizationMode.HybridConfirmation, call.authorization)
+        assertTrue(ActionPermissionPolicy.mayRun(call))
+    }
+
+    @Test
     fun everyRegisteredHighImpactCapabilityHasAnExplicitConsentPath() {
         val all = Capabilities.tools.mapNotNull(Capabilities::of)
         assertEquals(emptyList<String>(), ActionPermissionPolicy.unprotectedHighImpact(all))
