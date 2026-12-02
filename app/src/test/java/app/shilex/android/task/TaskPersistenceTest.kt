@@ -22,12 +22,15 @@ class TaskPersistenceTest {
         val decoded = TaskPersistenceCodec.decode(encoded)
 
         assertFalse(encoded.contains("Private message body"))
-        assertFalse(encoded.contains("Prepare message"))
+        assertFalse(encoded.contains("WhatsApp message"))
+        assertFalse(encoded.contains("Prepare a reply"))
+        assertFalse(encoded.contains("Open an app"))
         assertEquals(task.id, decoded.current?.id)
-        assertEquals(task.title, decoded.current?.title)
+        // Arbitrary user-provided labels are intentionally replaced by safe capability labels.
+        assertEquals("Assistant task", decoded.current?.title)
         assertEquals(task.risk, decoded.current?.risk)
         assertEquals(task.state, decoded.current?.state)
-        assertEquals(task.steps, decoded.current?.steps)
+        assertEquals(listOf(Step("Task step", true), Step("Task step", null)), decoded.current?.steps)
         assertEquals(1234L, decoded.current?.at)
         assertEquals("", decoded.current?.detail)
         assertEquals(1, decoded.history.size)
