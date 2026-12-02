@@ -2506,6 +2506,7 @@ fun VeerApp() {
                     if (approvedAction.isNullOrBlank()) {
                         currentRequest?.let { request -> agentApprovalSession.cancel(request.id) }
                         pendingAgentApproval = null
+                        transitionAgentTask(activeAgentTaskState, AgentTaskStatus.FAILED, "Approval request failed validation.")
                         pendingAction = ""
                         pendingMusicUrl = null
                         showApproval = false
@@ -2526,6 +2527,7 @@ fun VeerApp() {
                     activeBrainCancellationToken?.cancel()
                     activeBrainCancellationToken = null
                     pendingBrainContinuation = null
+                    transitionAgentTask(activeAgentTaskState, AgentTaskStatus.CANCELLED, "User cancelled the approval request.")
                     pendingAgentApproval = null
                     pendingAction = ""
                     pendingMusicUrl = null
