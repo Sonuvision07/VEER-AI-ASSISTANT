@@ -28,11 +28,10 @@ object MemoryTools {
         )
 
         override suspend fun run(args: JSONObject, host: ToolHost): JSONObject {
-            val note = args.text("note").take(MemoryRules.MAX_LENGTH).ifEmpty { return Results.failed("empty", "Ask what to remember.") }
-            if (MemoryRules.looksSecret(note)) {
-                return Results.failed("secret", "That looks like a password, PIN, code or card number. Say it isn't kept, for the user's safety.")
-            }
-            MemoryStore(host.context).addNote(note, args.text("category"))
+            val note = MemoryRules.normalizeNote(args.text("note"))
+                ?: return Results.failed("not_saved", "That note was empty, too long, or looked sensitive. Nothing was saved.")
+            val saved = MemoryStore(host.context).addNote(note, args.text("category"))
+            if (!saved) return Results.failed("not_saved", "That note did not pass the memory safety checks. Nothing was saved.")
             Diag.i("memory: note saved")
             return Results.done("Remembered on this phone.")
         }
