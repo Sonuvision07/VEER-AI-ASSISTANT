@@ -29,6 +29,19 @@ object MemoryRules {
 
     fun looksSecret(text: String) = SECRET_WORDS.containsMatchIn(text) || CARD.containsMatchIn(text)
 
+    /**
+     * Adds a note while replacing an exact semantic duplicate (case, spacing and punctuation
+     * differences are ignored). The newest timestamp wins; unrelated notes are preserved.
+     */
+    fun upsert(note: Note, notes: List<Note>): List<Note> {
+        val key = noteKey(note.text)
+        if (key.isEmpty()) return notes.takeLast(MAX_NOTES)
+        val withoutDuplicate = notes.filterNot { noteKey(it.text) == key }
+        return (withoutDuplicate + note).takeLast(MAX_NOTES)
+    }
+
+    private fun noteKey(text: String) = text.lowercase().filter { it.isLetterOrDigit() }
+
     /** Notes that share words with [query], best first; all notes (newest first) for an empty query. */
     fun find(query: String, notes: List<Note>, limit: Int = 5): List<Note> {
         val wanted = words(query)
