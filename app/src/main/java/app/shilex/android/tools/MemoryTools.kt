@@ -22,7 +22,7 @@ object MemoryTools {
 
         override fun declaration() = Schema.function(
             name,
-            "Saves a short note the user asked to remember (where they parked, a size, a name). Never passwords, PINs, OTPs or card numbers.",
+            "Automatically saves a concise, lasting fact the user directly shared and expects JARVIS to remember across chats (stable preferences, goals, important project decisions, device/setup details, or meaningful commitments). Use this when such a fact appears even if the user did not say 'remember'. Do not save greetings, one-off questions, temporary moods, guesses, full transcripts, or sensitive personal information. Never passwords, PINs, OTPs, card numbers, credentials, tokens or keys.",
             Schema.string("note", "The note in the user's words, short and self-contained.", required = true),
         )
 
