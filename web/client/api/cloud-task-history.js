@@ -1,5 +1,5 @@
-import { getDatabase, sendJson, setCors, authenticate, ensureCloudSchema } from "../lib/cloudTaskStore.js";
-import { listCloudTaskHistory, parseTaskHistoryQuery } from "../lib/cloudTaskHistory.js";\nimport { CloudTaskError } from "../lib/cloudTaskStore.js";
+import { authenticate, ensureCloudSchema, getDatabase, sendJson, setCors } from "../lib/cloudTaskStore.js";
+import { listCloudTaskHistory, parseTaskHistoryQuery } from "../lib/cloudTaskHistory.js";
 
 export default async function handler(req, res) {
   setCors(req, res);
@@ -10,15 +10,23 @@ export default async function handler(req, res) {
     res.setHeader("Allow", "GET, OPTIONS");
     return sendJson(res, 405, { ok: false, error: "Method not allowed" });
   }
+
   try {
     const owner = authenticate(req);
     const options = parseTaskHistoryQuery(req.query || {});
     const sql = getDatabase();
     await ensureCloudSchema(sql);
     const tasks = await listCloudTaskHistory(sql, owner, options);
-    return sendJson(res, 200, { ok: true, tasks, pagination: { limit: options.limit, offset: options.offset, count: tasks.length } });
+    return sendJson(res, 200, {
+      ok: true,
+      tasks,
+      pagination: { limit: options.limit, offset: options.offset, count: tasks.length },
+    });
   } catch (error) {
-    const status = Number.isInteger(error?.status) ? error.status : 400;
-    return sendJson(res, status, { ok: false, error: status >= 500 ? "Task history is temporarily unavailable" : error.message });
+    const status = Number.isInteger(error?.status) ? error.status : 503;
+    return sendJson(res, status, {
+      ok: false,
+      error: status >= 500 ? "Task history is temporarily unavailable" : error.message,
+    });
   }
 }
