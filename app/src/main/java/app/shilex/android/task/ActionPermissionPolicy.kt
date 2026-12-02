@@ -14,6 +14,7 @@ object ActionPermissionPolicy {
             AuthorizationMode.Automatic -> false
             AuthorizationMode.ExternalConfirmation -> capability.finish == Finish.User
             AuthorizationMode.SpokenConfirmation -> capability.finish == Finish.Phone
+            AuthorizationMode.HybridConfirmation -> true
         }
     }
 
