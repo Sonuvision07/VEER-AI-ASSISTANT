@@ -18,7 +18,7 @@ import org.json.JSONObject
  * Allow on JARVIS's own card; money, password and settings apps are never touched.
  */
 object ScreenTools {
-    fun all(): List<PhoneTool> = listOf(UiRead, UiClick, UiTapSeen, UiType, UiScroll, UiKey, HandToUser)
+    fun all(): List<PhoneTool> = listOf(UiRead, UiClick, UiType, UiScroll, UiKey, HandToUser)
 
     /** The control service, or the tool result explaining why it can't be used. */
     private fun control(): Pair<ControlService?, JSONObject?> {
