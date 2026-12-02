@@ -26,6 +26,26 @@ class MemoryRulesTest {
     }
 
     @Test
+    fun duplicateNotesRefreshInsteadOfGrowingMemory() {
+        val original = Note("My work shift is 8 AM to 8 PM.", 1_000L)
+        val repeated = Note("my work shift is 8 am to 8 pm", 2_000L)
+        val result = MemoryRules.upsert(repeated, listOf(original, notes[0]))
+
+        assertEquals(2, result.size)
+        assertEquals("Parked on level 2, pillar B7", result.first().text)
+        assertEquals(repeated, result.last())
+    }
+
+    @Test
+    fun noteUpsertKeepsNewestNotesWithinLimit() {
+        val many = (0..MemoryRules.MAX_NOTES).map { Note("Fact number $it", it.toLong()) }
+        val result = MemoryRules.upsert(Note("A new durable fact", 10_000L), many)
+
+        assertEquals(MemoryRules.MAX_NOTES, result.size)
+        assertEquals("A new durable fact", result.last().text)
+    }
+
+    @Test
     fun notesAreFoundByTheirWords() {
         assertEquals("Parked on level 2, pillar B7", MemoryRules.find("where did I park", notes).first().text)
         assertEquals("Shoe size is 9 UK", MemoryRules.find("shoe size", notes).first().text)
