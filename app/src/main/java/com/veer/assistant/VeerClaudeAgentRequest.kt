@@ -8,7 +8,10 @@ internal object VeerClaudeAgentRequest {
     const val DEFAULT_MODEL = "claude-sonnet-4-5-20250929"
     const val MAX_CONTEXT_CHARS = 12_000
     const val MAX_REPLAY_CHARS = 40_000
-    private const val SYSTEM = "You are VEER, a personal AI assistant. Reply in Hindi/Hinglish. Only use declared tools. Never claim an action was performed unless its result confirms it. Device actions require approval. " + VeerAgentSecurityInstructions.TEXT
+    private fun system(turn: AgentTurn): String =
+        VeerPersonality.systemInstructions(turn.memory, turn.userRequest) +
+            " Only use declared tools. Never claim an action was performed unless its result confirms it. Device actions require approval. " +
+            VeerAgentSecurityInstructions.TEXT
 
     fun build(turn: AgentTurn, model: String = DEFAULT_MODEL): JSONObject {
         require(turn.userRequest.isNotBlank() && model.isNotBlank())
@@ -34,7 +37,7 @@ internal object VeerClaudeAgentRequest {
                     .put("content",VeerAgentContextSerializer.encodeToolResult(turn.previousToolResult,4000))
             )))
         }
-        return JSONObject().put("model",model).put("max_tokens",1200).put("system",SYSTEM)
+        return JSONObject().put("model",model).put("max_tokens",1200).put("system",system(turn))
             .put("messages",messages).put("tools",tools())
     }
 

@@ -82,8 +82,8 @@ internal class VeerCompatibleChatAgent(
         val messages = JSONArray()
             .put(JSONObject().put("role", "system").put(
                 "content",
-                "You are VEER, a personal assistant. Reply naturally in Hindi/Hinglish. " +
-                    "Only use declared tools. Never claim an action succeeded without its result. " +
+                VeerPersonality.systemInstructions(turn.memory, turn.userRequest) +
+                    " Only use declared tools. Never claim an action succeeded without its result. " +
                     "Device-changing actions require user approval. " + VeerAgentSecurityInstructions.TEXT
             ))
             .put(JSONObject().put("role", "user").put("content", buildString {

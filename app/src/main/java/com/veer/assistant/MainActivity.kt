@@ -721,6 +721,10 @@ fun VeerApp() {
         if (memoriesStorageReadable) writePrivateStore(prefs, "veer_memories", VEER_MEMORY_ALIAS, saved.toString())
     }
 
+    var assistantWakeNameDraft by remember {
+        mutableStateOf(VeerPersonality.assistantName(memories) ?: prefs.getString("veer_wake_alias", "").orEmpty())
+    }
+
     val messagesStorageReadable = remember {
         val stored = prefs.getString("chat_history", null)
         stored == null || !stored.startsWith(VEER_ENCRYPTED_PREFIX) ||
@@ -1668,6 +1672,66 @@ fun VeerApp() {
         messages.add("BOSS" to messageWithAttachment)
         fallbackAttempted.clear()
 
+        // Memory is changed only by an explicit user command; ordinary conversation is never auto-saved.
+        when (val memoryCommand = parseMemoryCommand(clean)) {
+            is MemoryCommand.Save -> {
+                val entry = "USER_CONFIRMED: " + memoryCommand.value
+                if (memories.any { it.equals(entry, ignoreCase = true) }) {
+                    addReply("Boss, ye baat pehle se saved hai.")
+                } else if (memories.size >= 100) {
+                    addReply("Boss, memory limit 100 entries hai. Pehle koi purani memory delete karein.")
+                } else {
+                    memories.add(entry)
+                    addReply("Theek hai Boss, maine ise encrypted personal memory mein save kar liya.")
+                }
+                attachedImageBase64 = null
+                attachedText = null
+                attachedFileName = null
+                return
+            }
+            is MemoryCommand.Search -> {
+                val matches = searchMemories(memories, memoryCommand.query)
+                val reply = if (matches.isEmpty()) {
+                    "Boss, '" + memoryCommand.query + "' se milti hui koi saved memory nahi mili."
+                } else {
+                    "Boss, '" + memoryCommand.query + "' ke search results (" + matches.size + "):\n" +
+                        matches.mapIndexed { index, item -> (index + 1).toString() + ". " + item.removePrefix("USER_CONFIRMED: ") }.joinToString("\n")
+                }
+                addReply(reply)
+                attachedImageBase64 = null
+                attachedText = null
+                attachedFileName = null
+                return
+            }
+            MemoryCommand.ListAll -> {
+                val saved = memories.filterNot { it.startsWith("VEER_ASSISTANT_NAME:") }
+                val reply = if (saved.isEmpty()) {
+                    "Boss, abhi koi saved memory nahi hai. Nayi memory ke liye: Yaad rakhna: [baat]."
+                } else {
+                    "Boss, aapki saved memories (" + saved.size + "):\n" +
+                        saved.mapIndexed { index, item -> (index + 1).toString() + ". " + item.removePrefix("USER_CONFIRMED: ") }.joinToString("\n")
+                }
+                addReply(reply)
+                attachedImageBase64 = null
+                attachedText = null
+                attachedFileName = null
+                return
+            }
+            is MemoryCommand.Delete -> {
+                val index = findMemoryIndex(memories, "USER_CONFIRMED: " + memoryCommand.value)
+                    .takeIf { it >= 0 } ?: findMemoryIndex(memories, memoryCommand.value)
+                if (index >= 0 && !memories[index].startsWith("VEER_ASSISTANT_NAME:")) {
+                    memories.removeAt(index)
+                    addReply("Boss, matching saved memory delete kar di.")
+                } else addReply("Boss, is exact baat ki saved memory nahi mili. 'Meri memories dikhao' se list dekh sakte hain.")
+                attachedImageBase64 = null
+                attachedText = null
+                attachedFileName = null
+                return
+            }
+            null -> Unit
+        }
+
         // Explicit opt-in research commands keep ordinary chat and the established UI unchanged.
         val researchMode = when {
             clean.startsWith("research:", ignoreCase = true) -> "research"
@@ -2548,6 +2612,37 @@ fun VeerApp() {
                     Divider()
                     Text("AI provider keys phone par Android Keystore encryption ke saath save hoti hain; GitHub par upload nahi hoti.", fontSize = 13.sp)
                     Text("Privacy: chat history aur saved memories app ke private phone storage mein Android Keystore AES-GCM se encrypted save hoti hain. Phone ka app data clear ya uninstall hone par ye data recover nahi ho sakta. Passwords ya highly sensitive details memory mein save na karein.", fontSize = 11.sp, color = Color.Gray)
+                    Divider()
+                    Text("PERSONAL WAKE NAME", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF00B8D4))
+                    Text("VEER ko jis naam se bulaana chahte hain, woh likhein. Background voice mode mein bhi ye naam wake phrase ki tarah kaam karega.", fontSize = 11.sp, color = Color.Gray)
+                    OutlinedTextField(
+                        value = assistantWakeNameDraft,
+                        onValueChange = { assistantWakeNameDraft = it.take(32) },
+                        label = { Text("VEER ka naam (e.g. Friday)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = {
+                            val chosen = assistantWakeNameDraft.trim()
+                            if (chosen.isNotEmpty() && !VeerPersonality.isValidAssistantName(chosen)) {
+                                messages.add("VEER" to "Naam 1–32 characters ka rakhein; letters, numbers, spaces, apostrophe, dash aur underscore allowed hain.")
+                            } else {
+                                memories.removeAll { it.trim().startsWith("VEER_ASSISTANT_NAME:") }
+                                if (chosen.isNotEmpty()) memories.add("VEER_ASSISTANT_NAME: $chosen")
+                                val saved = org.json.JSONArray()
+                                memories.takeLast(100).forEach { saved.put(it) }
+                                val encrypted = writePrivateStore(prefs, "veer_memories", VEER_MEMORY_ALIAS, saved.toString())
+                                if (!encrypted) {
+                                    messages.add("VEER" to "Wake name secure storage mein save nahi hua. Dobara try karein.")
+                                } else {
+                                    prefs.edit().putString("veer_wake_alias", chosen).apply()
+                                    messages.add("VEER" to if (chosen.isBlank()) "Wake name reset ho gaya. Ab Hey Veer bolkar bula sakte hain." else "Theek hai Boss. Ab mujhe \"$chosen\" kehkar bula sakte hain.")
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("SAVE WAKE NAME") }
                     Divider()
                     Text("Optional Accessibility Bridge", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Text("VEER screen ka text nahi padhta, taps ya typing automate nahi karta. Android Settings mein ise manually enable karne ke baad bhi Back action sirf aapke alag APPROVE confirmation par chalega.", fontSize = 11.sp, color = Color.Gray)

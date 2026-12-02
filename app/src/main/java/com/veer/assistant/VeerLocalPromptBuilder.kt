@@ -16,7 +16,9 @@ internal object VeerLocalPromptBuilder {
         currentRequest: String
     ): String {
         val request = currentRequest.trim().takeLast(1_200)
-        val prompt = StringBuilder("You are VEER. Reply in the user's language, naturally and helpfully.\n")
+        val prompt = StringBuilder(
+            VeerPersonality.systemInstructions(memories, request).take(1_400)
+        )
         prompt.append("\nCurrent request: ").append(request)
 
         val recentHistory = history.takeLast(MAX_HISTORY_MESSAGES)
