@@ -4,7 +4,9 @@ on:
   push:
     branches: ["**"]
     paths:
-      - "jarvis/**"
+      - "app/**"
+      - "gradle/**"
+      - "*.kts"
       - ".github/workflows/jarvis-android.yml"
   workflow_dispatch:
 
@@ -30,13 +32,13 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "ndk;27.0.12077973" "cmake;3.22.1"
       - name: Run unit tests
-        run: gradle -p jarvis --no-daemon :app:testGithubDebugUnitTest
+        run: gradle --no-daemon :app:testGithubDebugUnitTest
       - name: Build debug APK
-        run: gradle -p jarvis --no-daemon :app:assembleGithubDebug
+        run: gradle --no-daemon :app:assembleGithubDebug
       - uses: actions/upload-artifact@v4
         with:
           name: VEER-Jarvis-apk
-          path: jarvis/app/build/outputs/apk/github/debug/*.apk
+          path: app/build/outputs/apk/github/debug/*.apk
           if-no-files-found: error
 
       # Release: signed with the same VEER key every time, so the phone updates the app in place
@@ -63,8 +65,8 @@ jobs:
           export SHILEX_KEYSTORE="$RUNNER_TEMP/veer-jarvis.p12"
           # Always higher than the first test builds (3), and grows with every run.
           export VEER_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
-          gradle -p jarvis --no-daemon :app:assembleGithubRelease
-          cp jarvis/app/build/outputs/apk/github/release/*.apk "$RUNNER_TEMP/VEER-Jarvis.apk"
+          gradle --no-daemon :app:assembleGithubRelease
+          cp app/build/outputs/apk/github/release/*.apk "$RUNNER_TEMP/VEER-Jarvis.apk"
           "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$RUNNER_TEMP/VEER-Jarvis.apk" | head -3
           echo "VEER_VERSION_CODE=$VEER_VERSION_CODE" >> "$GITHUB_ENV"
           rm -f "$RUNNER_TEMP/veer-jarvis.p12"
