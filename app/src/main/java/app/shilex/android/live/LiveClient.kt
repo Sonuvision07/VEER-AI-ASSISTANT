@@ -90,7 +90,7 @@ class LiveClient(private val http: OkHttpClient) {
     }
 
     private companion object {
-        val MODEL_REFUSED = setOf(400, 403, 404, 429)
+        val MODEL_REFUSED = setOf(400, 403, 404)
         const val URL = "wss://generativelanguage.googleapis.com/ws/" +
             "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
     }
