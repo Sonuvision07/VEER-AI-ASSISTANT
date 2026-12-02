@@ -154,11 +154,12 @@ object LiveProtocol {
     fun describeClose(code: Int, reason: String): String {
         val lower = reason.lowercase()
         return when {
-            "api key" in lower || "permission" in lower || "unauth" in lower ->
+            code == 429 || "quota" in lower || "exceeded" in lower || "rate" in lower ->
+                "Gemini quota/rate limit reached. Check usage limits or wait before trying again."
+            code == 401 || code == 403 || "api key" in lower || "permission" in lower || "unauth" in lower ->
                 "Gemini rejected the key. Check it in settings."
-            "quota" in lower || "exceeded" in lower || "rate" in lower ->
-                "Gemini rate limit reached. Try again in a minute."
-            "not found" in lower || "model" in lower -> "That Gemini voice model wasn't found."
+            code == 404 || "not found" in lower || "model" in lower ->
+                "That Gemini voice model wasn't found."
             code == 1000 -> "Gemini ended the session."
             else -> "Lost the connection to Gemini."
         }
