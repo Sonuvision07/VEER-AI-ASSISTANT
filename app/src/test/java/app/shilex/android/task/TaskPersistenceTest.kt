@@ -13,7 +13,7 @@ class TaskPersistenceTest {
             title = "WhatsApp message",
             risk = Risk.High,
             state = TaskState.WaitingForYou,
-            steps = listOf(Step("Prepare message", true), Step("Open WhatsApp", null)),
+            steps = listOf(Step("Task step", true), Step("Open WhatsApp", null)),
             detail = "Private message body must not be persisted",
             at = 1234L,
         )
@@ -22,6 +22,7 @@ class TaskPersistenceTest {
         val decoded = TaskPersistenceCodec.decode(encoded)
 
         assertFalse(encoded.contains("Private message body"))
+        assertFalse(encoded.contains("Prepare message"))
         assertEquals(task.id, decoded.current?.id)
         assertEquals(task.title, decoded.current?.title)
         assertEquals(task.risk, decoded.current?.risk)
@@ -38,6 +39,17 @@ class TaskPersistenceTest {
             .getOrDefault(TaskPersistenceCodec.Snapshot(null, emptyList()))
         assertEquals(null, decoded.current)
         assertTrue(decoded.history.isEmpty())
+    }
+
+    @Test
+    fun interruptedTasksRequireUserReviewAndAreNeverResumedAutomatically() {
+        val interrupted = Task(
+            "task-2", "Open WhatsApp", Risk.High, TaskState.Executing,
+            listOf(Step("Open WhatsApp", null)), at = 2222L,
+        )
+        val restored = TaskPersistenceCodec.recoverAfterRestart(interrupted)
+        assertEquals(TaskState.WaitingForYou, restored.state)
+        assertTrue(restored.detail.contains("no action was replayed"))
     }
 
     @Test
