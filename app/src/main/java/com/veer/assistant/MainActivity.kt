@@ -361,6 +361,9 @@ fun VeerApp() {
             if (activeAgentTaskState === state) activeAgentTaskState = null
         }
     }
+    LaunchedEffect(Unit) {
+        taskCheckpointStore.save(taskSnapshots)
+    }
     val localAiScope = rememberCoroutineScope()
     val gmailAuthorizationClient = remember(context) { Identity.getAuthorizationClient(context) }
     val calendarAuthorizationClient = remember(context) { Identity.getAuthorizationClient(context) }
@@ -1264,15 +1267,19 @@ fun VeerApp() {
         }
         val brainContinuation = pendingBrainContinuation
         if (brainContinuation != null) {
+            val trackedTask = activeAgentTaskState
+            transitionAgentTask(trackedTask, AgentTaskStatus.RUNNING, "User approved the pending action.")
             pendingBrainContinuation = null
             pendingAgentApproval = null
             showApproval = false
             loading = true
             status = "VEER AGENT RESUMING..."
             Thread {
+                var resumeFailed = false
                 val result = try {
                     agentRuntime.brain.resumeAfterApproval(brainContinuation, call)
                 } catch (_: Exception) {
+                    resumeFailed = true
                     AgentRunResult("Boss, approval ke baad agent safely stop ho gaya.", null, 0)
                 }
                 Handler(Looper.getMainLooper()).post {
@@ -1281,9 +1288,11 @@ fun VeerApp() {
                     if (result.stoppedForApproval && result.pendingApproval != null && result.continuation != null) {
                         val request = agentApprovalSession.request(result.pendingApproval)
                         if (request == null) {
+                            transitionAgentTask(trackedTask, AgentTaskStatus.FAILED, "Next approval request could not be registered.")
                             activeBrainCancellationToken = null
                             addReply("Boss, next approval request register nahi hui. Koi additional action execute nahi hua.")
                         } else {
+                            transitionAgentTask(trackedTask, AgentTaskStatus.WAITING_APPROVAL, "Waiting for fresh user approval.")
                             pendingBrainContinuation = result.continuation
                             pendingAgentApproval = request
                             pendingAction = request.action
@@ -1292,6 +1301,11 @@ fun VeerApp() {
                             addReply(result.message.ifBlank { "Agla action karne ke liye approval chahiye." })
                         }
                     } else {
+                        transitionAgentTask(
+                            trackedTask,
+                            if (resumeFailed) AgentTaskStatus.FAILED else AgentTaskStatus.COMPLETED,
+                            if (resumeFailed) "Agent stopped after approval." else "Agent request completed."
+                        )
                         activeBrainCancellationToken = null
                         pendingBrainContinuation = null
                         addReply(result.message)
@@ -2390,6 +2404,7 @@ fun VeerApp() {
                 activeBrainCancellationToken?.cancel()
                 activeBrainCancellationToken = null
                 pendingBrainContinuation = null
+                transitionAgentTask(activeAgentTaskState, AgentTaskStatus.CANCELLED, "Approval expired before confirmation.")
                 pendingAgentApproval = null
                 pendingMusicUrl = null
                 pendingAction = ""
@@ -2460,6 +2475,7 @@ fun VeerApp() {
                 activeBrainCancellationToken?.cancel()
                 activeBrainCancellationToken = null
                 pendingBrainContinuation = null
+                transitionAgentTask(activeAgentTaskState, AgentTaskStatus.CANCELLED, "User dismissed the approval request.")
                 pendingAgentApproval = null
                 pendingAction = ""
                 pendingMusicUrl = null
