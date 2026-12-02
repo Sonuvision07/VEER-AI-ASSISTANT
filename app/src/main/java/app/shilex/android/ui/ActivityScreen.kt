@@ -18,31 +18,45 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.shilex.android.local.ActivityLog
+import app.shilex.android.task.Task
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /** What the assistant did recently, newest first; kept in memory only. */
 @Composable
-fun ActivityScreen(entries: List<ActivityLog.Entry>, onClear: () -> Unit, quiet: Boolean = false) {
+fun ActivityScreen(entries: List<ActivityLog.Entry>, tasks: List<Task> = emptyList(), onClear: () -> Unit, quiet: Boolean = false) {
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Activity", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
             if (entries.isNotEmpty()) TextButton(onClick = onClear) { Text("Clear") }
         }
         Text(
-            "What was done, not what was said. Cleared when the app closes.",
+            "Task progress is saved on this phone. Activity entries clear when the app closes.",
             style = MaterialTheme.typography.bodySmall,
             color = Muted,
             modifier = Modifier.padding(bottom = 12.dp),
         )
-        if (entries.isEmpty()) {
+        if (entries.isEmpty() && tasks.isEmpty()) {
             Text("Nothing yet.", style = MaterialTheme.typography.bodyMedium, color = Muted, modifier = Modifier.padding(top = 24.dp))
         } else {
-            LazyColumn(Modifier.weight(1f, fill = false)) {
-                items(entries, key = { it.at.toString() + it.what }) { entry ->
-                    ActivityRow(entry)
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            LazyColumn(Modifier.weight(1f)) {
+                if (tasks.isNotEmpty()) {
+                    item {
+                        Text("SAVED TASKS", style = MaterialTheme.typography.titleSmall, color = Muted, modifier = Modifier.padding(top = 8.dp, bottom = 6.dp))
+                    }
+                    items(tasks.asReversed(), key = { "task-" + it.id }) { task ->
+                        TaskCard(task, Modifier.padding(bottom = 10.dp))
+                    }
+                }
+                if (entries.isNotEmpty()) {
+                    item {
+                        Text("RECENT ACTIVITY", style = MaterialTheme.typography.titleSmall, color = Muted, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+                    }
+                    items(entries, key = { it.at.toString() + it.what }) { entry ->
+                        ActivityRow(entry)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
                 }
             }
         }
