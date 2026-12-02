@@ -44,6 +44,8 @@ fun MemoryScreen() {
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf("all") }
     var editing by remember { mutableStateOf<Note?>(null) }
+    var deleting by remember { mutableStateOf<Note?>(null) }
+    var confirmClearAll by remember { mutableStateOf(false) }
 
     val visible = remember(notes, query, category) {
         val scoped = if (category == "all") notes else notes.filter { it.category == category }
@@ -51,7 +53,10 @@ fun MemoryScreen() {
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        Text("Memory", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 12.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Memory", style = MaterialTheme.typography.headlineSmall)
+            if (notes.isNotEmpty()) TextButton(onClick = { confirmClearAll = true }) { Text("Forget all") }
+        }
         Text(
             "Your saved memories are encrypted and stay on this phone.",
             style = MaterialTheme.typography.bodySmall,
@@ -113,6 +118,7 @@ fun MemoryScreen() {
                             }
                             Text(note.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = { deleting = note }) { Text("Forget") }
                                 TextButton(onClick = { editing = note }) { Text("Edit") }
                             }
                         }
@@ -121,6 +127,45 @@ fun MemoryScreen() {
                 item { Spacer(Modifier.height(8.dp)) }
             }
         }
+    }
+
+    if (confirmClearAll) {
+        AlertDialog(
+            onDismissRequest = { confirmClearAll = false },
+            title = { Text("Forget all memories?") },
+            text = { Text("This permanently deletes all saved memories from this phone. This cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    store.clearNotes()
+                    notes = emptyList()
+                    query = ""
+                    category = "all"
+                    confirmClearAll = false
+                }) { Text("Forget all") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearAll = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    deleting?.let { note ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Forget this memory?") },
+            text = { Text(note.text) },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (store.deleteNote(note.atMillis)) {
+                        notes = store.notes().sortedByDescending { it.atMillis }
+                    }
+                    deleting = null
+                }) { Text("Forget") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleting = null }) { Text("Cancel") }
+            },
+        )
     }
 
     editing?.let { original ->
