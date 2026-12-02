@@ -43,21 +43,13 @@ class ControlService : AccessibilityService() {
         androidx.core.content.ContextCompat.registerReceiver(
             this, screenOff, android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
         )
-        // After a reboot or an update Android reconnects phone control by itself; hands-free
-        // listening comes back with it, so nobody has to open the app by touch.
-        if (app.shilex.android.data.Settings(this).handsFree) app.shilex.android.assistant.VoiceService.start(this)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // Accessibility events may refresh the optional number overlay only.
+        // They must never start a microphone session or initiate an assistant action.
         if (event != null && numbersLazy.isInitialized()) numbers.onScreenEvent(event)
-        // The microphone permission came back (it can't restart us by itself): resume listening.
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (now - micCheckAt > 10_000L && app.shilex.android.data.Settings(this).handsFree) { // at most every 10 s
-            micCheckAt = now
-            app.shilex.android.assistant.VoiceService.start(this)
-        }
     }
-    private var micCheckAt = 0L
 
     override fun onInterrupt() = Unit
 
