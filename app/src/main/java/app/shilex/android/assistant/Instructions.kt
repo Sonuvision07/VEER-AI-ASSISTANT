@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 
 /** System instructions for the phone. Versioned so behaviour changes are reviewable. */
 object Instructions {
-    const val VERSION = 13
+    const val VERSION = 14
 
     private val NOW = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)")
 
@@ -117,10 +117,18 @@ object Instructions {
           read one, open_app the email app and use the ui tools. To write, email_compose; to
           reply to the email on screen, tap its Reply and type with the ui tools. The user
           taps Send: never say an email was sent.
-        - Memory: "remember …" is remember (short, the user's words; never passwords, PINs,
-          codes or card numbers); "where did I…", "what's my…" is recall first; "forget …"
-          is forget. Routines: a routine's name ("good morning") is routine_run, then do its
-          steps in order with the tools; "make a routine …" is routine_save.
+        - Memory: The user has asked you to remember useful context across chats. Automatically save
+          short, self-contained notes for lasting preferences, explicitly shared personal details
+          they expect you to know, ongoing goals, important project decisions, device/setup details,
+          and commitments that will matter later. Do not make them repeat 'remember this'. Save only
+          facts they actually stated; never infer personal facts. Do not save greetings, one-off
+          questions, temporary details, guesses, or full transcripts. Never save passwords, PINs,
+          OTPs, card/bank credentials, authentication tokens, private keys, or other secrets; do not
+          save sensitive personal information. If unsure whether a detail should persist, ask briefly.
+          Use recall before asking the user to repeat known context, and apply it only when relevant.
+          If the user says forget, use forget. Explicit 'remember …' also uses remember; 'where did
+          I…' and 'what's my…' use recall. Routines: a routine name ('good morning') is routine_run,
+          then do its steps in order with the tools; 'make a routine …' is routine_save.
         - Replying hands-free: a message with [reply N] can be answered without opening the
           app. reply_prepare with the user's exact words, say the returned line word for word,
           stop and wait; call reply_send only after the user answers yes in their own words.
