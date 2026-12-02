@@ -93,6 +93,7 @@ private const val VEER_CLOUD_TOKEN_ALIAS = "veer_cloud_api_token"
 private const val VEER_OPENJARVIS_TOKEN_ALIAS = "veer_openjarvis_token"
 private const val VEER_CHAT_ALIAS = "veer_chat_history"
 private const val VEER_MEMORY_ALIAS = "veer_saved_memories"
+private const val VEER_TASK_ALIAS = "veer_task_checkpoints"
 private const val VEER_ENCRYPTED_PREFIX = "enc:v1:"
 
 private fun readPrivateStore(prefs: android.content.SharedPreferences, key: String, alias: String): String? {
@@ -308,6 +309,58 @@ fun VeerApp() {
     }
     val veerFont = remember { FontFamily(Font(R.font.inter_variable, weight = FontWeight.Normal)) }
     val prefs = remember { context.getSharedPreferences("veer_settings", 0) }
+    val taskCheckpointStore = remember {
+        AgentTaskCheckpointStore(
+            preferences = prefs,
+            encrypt = { value -> encryptSecret(value, VEER_TASK_ALIAS) },
+            decrypt = { value -> decryptSecret(value, VEER_TASK_ALIAS) }
+        )
+    }
+    val restoredTaskSnapshots = remember {
+        taskCheckpointStore.load().map { snapshot ->
+            when (AgentTaskRecoveryPolicy.decide(snapshot)) {
+                AgentTaskRecoveryAction.IGNORE_TERMINAL,
+                AgentTaskRecoveryAction.SHOW_FAILURE -> snapshot
+                AgentTaskRecoveryAction.ASK_USER_TO_RECONFIRM_RESUME ->
+                    snapshot.copy(
+                        status = AgentTaskStatus.FAILED,
+                        reason = "Interrupted by app restart. Please enter the request again."
+                    )
+                AgentTaskRecoveryAction.REQUIRE_FRESH_APPROVAL ->
+                    snapshot.copy(
+                        status = AgentTaskStatus.FAILED,
+                        reason = "Approval expired after app restart. Please submit the request again."
+                    )
+            }
+        }
+    }
+    var taskSnapshots by remember { mutableStateOf(restoredTaskSnapshots.takeLast(50)) }
+    var activeAgentTaskState by remember { mutableStateOf<AgentTaskState?>(null) }
+
+    fun persistAgentTaskSnapshot(snapshot: AgentTaskSnapshot) {
+        taskSnapshots = (taskSnapshots.filterNot { it.taskId == snapshot.taskId } + snapshot).takeLast(50)
+        taskCheckpointStore.save(taskSnapshots)
+    }
+
+    fun beginAgentTaskTracking(): AgentTaskState {
+        val state = AgentTaskState.create(System.currentTimeMillis())
+        activeAgentTaskState = state
+        persistAgentTaskSnapshot(state.snapshot())
+        val running = state.transition(AgentTaskStatus.RUNNING, System.currentTimeMillis())
+        persistAgentTaskSnapshot(running)
+        return state
+    }
+
+    fun transitionAgentTask(state: AgentTaskState?, status: AgentTaskStatus, reason: String? = null) {
+        if (state == null) return
+        val current = state.snapshot()
+        if (current.status == status) return
+        val updated = state.transition(status, maxOf(System.currentTimeMillis(), current.updatedAtMillis), reason)
+        persistAgentTaskSnapshot(updated)
+        if (status == AgentTaskStatus.COMPLETED || status == AgentTaskStatus.FAILED || status == AgentTaskStatus.CANCELLED) {
+            if (activeAgentTaskState === state) activeAgentTaskState = null
+        }
+    }
     val localAiScope = rememberCoroutineScope()
     val gmailAuthorizationClient = remember(context) { Identity.getAuthorizationClient(context) }
     val calendarAuthorizationClient = remember(context) { Identity.getAuthorizationClient(context) }
@@ -1291,19 +1344,47 @@ fun VeerApp() {
         val relevantMemories = memoryIndex.search(question, limit = 12).map { it.text }
         val turn = AgentTurn(userRequest = question, memory = relevantMemories.ifEmpty { memories.takeLast(12).toList() }, recentConversation = messages.dropLast(1).takeLast(8).map { "${it.first}: ${it.second}" })
         val cancellationToken = AgentCancellationToken()
+        val trackedTask = beginAgentTaskTracking()
         activeBrainCancellationToken = cancellationToken
         loading = true
         status = "VEER AGENT THINKING..."
         Thread {
-            val result = try { agentRuntime.brain.run(turn, cancellationToken) } catch (_: Exception) { AgentRunResult("Boss, VEER agent request safely fail ho gayi. Dobara try karein.", null, 0) }
+            var requestFailed = false
+            val result = try {
+                agentRuntime.brain.run(turn, cancellationToken)
+            } catch (_: Exception) {
+                requestFailed = true
+                AgentRunResult("Boss, VEER agent request safely fail ho gayi. Dobara try karein.", null, 0)
+            }
             Handler(Looper.getMainLooper()).post {
                 if (activeBrainCancellationToken !== cancellationToken) return@post
                 loading = false
                 if (result.stoppedForApproval && result.pendingApproval != null && result.continuation != null) {
                     val request = agentApprovalSession.request(result.pendingApproval)
-                    if (request == null) { activeBrainCancellationToken = null; pendingBrainContinuation = null; addReply("Boss, agent approval request register nahi hui. Koi action execute nahi hua.") }
-                    else { pendingBrainContinuation = result.continuation; pendingAgentApproval = request; pendingAction = request.action; approvalGeneration += 1L; showApproval = true; addReply(result.message.ifBlank { "Is action ke liye approval chahiye." }) }
-                } else { pendingBrainContinuation = null; activeBrainCancellationToken = null; addReply(result.message) }
+                    if (request == null) {
+                        transitionAgentTask(trackedTask, AgentTaskStatus.FAILED, "Approval request could not be registered.")
+                        activeBrainCancellationToken = null
+                        pendingBrainContinuation = null
+                        addReply("Boss, agent approval request register nahi hui. Koi action execute nahi hua.")
+                    } else {
+                        transitionAgentTask(trackedTask, AgentTaskStatus.WAITING_APPROVAL, "Waiting for fresh user approval.")
+                        pendingBrainContinuation = result.continuation
+                        pendingAgentApproval = request
+                        pendingAction = request.action
+                        approvalGeneration += 1L
+                        showApproval = true
+                        addReply(result.message.ifBlank { "Is action ke liye approval chahiye." })
+                    }
+                } else {
+                    transitionAgentTask(
+                        trackedTask,
+                        if (requestFailed) AgentTaskStatus.FAILED else AgentTaskStatus.COMPLETED,
+                        if (requestFailed) "Agent request failed." else "Agent request completed."
+                    )
+                    pendingBrainContinuation = null
+                    activeBrainCancellationToken = null
+                    addReply(result.message)
+                }
             }
         }.start()
     }
