@@ -3,7 +3,12 @@ package app.shilex.android.control
 import app.shilex.android.control.ActionGate.Reason
 import app.shilex.android.control.ActionGate.Verdict
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /** Harmless mock inputs: every route that taps goes through these rules. */
 class ActionGateTest {
@@ -69,6 +74,55 @@ class ActionGateTest {
         assertEquals(Verdict.NeedsApproval, tap("Send", approval = approval, now = 3_000).verdict) // used
         val late = ActionGate.grant(key, 0)
         assertEquals(Verdict.NeedsApproval, tap("Send", approval = late, now = 120_000).verdict) // expired
+    }
+
+
+    @Test
+    fun approvalKeyDoesNotHaveDelimiterCollisions() {
+        assertNotEquals(
+            ActionGate.key("com.example|other", "Send", "button"),
+            ActionGate.key("com.example", "other|Send", "button"),
+        )
+        assertNotEquals(
+            ActionGate.key("com.example", "Send", "button"),
+            ActionGate.key("com.other", "Send", "button),
+        )
+    }
+
+    @Test
+    fun oneApprovalCanOnlyBeConsumedByOneConcurrentTap() {
+        val key = ActionGate.key("com.example", "Send", "")
+        val approval = ActionGate.grant(key, 1_000)
+        val workers = 12
+        val ready = CountDownLatch(workers)
+        val start = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(workers)
+        try {
+            val results = (0 until workers).map {
+                pool.submit<Verdict> {
+                    ready.countDown()
+                    check(start.await(5, TimeUnit.SECONDS))
+                    tap("Send", approval = approval, now = 1_001).verdict
+                }
+            }
+            assertTrue("workers did not reach the start barrier", ready.await(5, TimeUnit.SECONDS))
+            start.countDown()
+            val allowed = results.count { it.get(5, TimeUnit.SECONDS) == Verdict.Allow }
+            assertEquals(1, allowed)
+        } finally {
+            start.countDown()
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun approvalCannotBeUsedBeforeItWasGrantedOrAfterItsExpiry() {
+        val key = ActionGate.key("com.example", "Send", "")
+        val approval = ActionGate.grant(key, 1_000)
+        assertEquals(Verdict.NeedsApproval, tap("Send", approval = approval, now = 999).verdict)
+        assertEquals(Verdict.Allow, tap("Send", approval = approval, now = 61_000).verdict)
+        val expired = ActionGate.grant(key, 1_000)
+        assertEquals(Verdict.NeedsApproval, tap("Send", approval = expired, now = 61_001).verdict)
     }
 
     @Test
