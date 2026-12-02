@@ -40,5 +40,8 @@ jobs:
       - name: Build client and server
         run: npm run build
 
+      - name: Run client regression tests
+        run: npm test --workspace @veer/client
+
       - name: Run server regression tests
         run: npm test --workspace @veer/server
