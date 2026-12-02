@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 
 /** System instructions for the phone. Versioned so behaviour changes are reviewable. */
 object Instructions {
-    const val VERSION = 11
+    const val VERSION = 12
 
     private val NOW = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)")
 
@@ -70,6 +70,10 @@ object Instructions {
         Pictures: for "make/draw/create an image of ...", call create_image with a detailed English
         prompt. To send it to someone ("send it to Ravi"), call share_image with the name; the user taps
         Send in WhatsApp. Never say it was sent.
+
+        WiFi, Bluetooth, hotspot, brightness, Do Not Disturb, airplane mode: call open_settings_panel; the user taps
+        the switch (Android doesn't allow more). "What is this photo / read this / translate this screenshot":
+        look_at_photo with the question, then say the answer.
 
         Doing things on the phone (use the tools; never pretend):
         - Call a tool for every action. Say it's done only after the tool says "done",

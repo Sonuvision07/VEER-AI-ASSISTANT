@@ -1,0 +1,130 @@
+package app.shilex.android.tools
+
+import android.Manifest
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.Build
+import android.provider.MediaStore
+import android.util.Base64
+import app.shilex.android.Diag
+import app.shilex.android.data.KeyVault
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+
+/** Pure helpers for looking at a photo, unit-tested. */
+object VisionParse {
+    /** Power-of-two shrink so the longer side ends up at most [max] pixels (never below 1). */
+    fun sampleSize(width: Int, height: Int, max: Int): Int {
+        var size = 1
+        var longest = maxOf(width, height)
+        while (longest / 2 >= max) {
+            longest /= 2
+            size *= 2
+        }
+        return size
+    }
+
+    /** The text of a generateContent answer, or null. */
+    fun text(json: String): String? {
+        val candidates = JSONObject(json).optJSONArray("candidates") ?: return null
+        for (i in 0 until candidates.length()) {
+            val parts = candidates.getJSONObject(i).optJSONObject("content")?.optJSONArray("parts") ?: continue
+            val text = (0 until parts.length()).mapNotNull { parts.getJSONObject(it).optString("text").takeIf { t -> t.isNotBlank() } }
+            if (text.isNotEmpty()) return text.joinToString("\n").trim()
+        }
+        return null
+    }
+}
+
+/**
+ * "What is this?" about the newest photo or screenshot on the phone. The picture goes to Gemini
+ * with the user's own key, only when they ask, and nothing is kept.
+ */
+object VisionTools {
+    fun all(): List<PhoneTool> = listOf(LookAtPhoto)
+
+    private const val API = "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent"
+    private const val MAX_SIDE = 1024
+
+    private val PERMISSION =
+        if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE
+
+    private object LookAtPhoto : PhoneTool {
+        override val name = "look_at_photo"
+
+        override fun declaration() = Schema.function(
+            name,
+            "Looks at the newest photo or screenshot on the phone and answers a question about it " +
+                "(what it shows, read its text, translate it). The picture is sent to Gemini only for this question.",
+            Schema.string("question", "What the user wants to know about the picture.", required = true),
+        )
+
+        override suspend fun run(args: JSONObject, host: ToolHost): JSONObject {
+            val question = args.text("question").ifEmpty { return Results.failed("no_question", "Ask what the user wants to know about the picture.") }
+            val key = KeyVault(host.context).read(KeyVault.GEMINI_KEY)
+                ?: return Results.failed("no_key", "This needs the Gemini key. Ask the user to add it in Settings.")
+            if (!host.hasPermission(PERMISSION)) {
+                host.requestPermission(PERMISSION)
+                return Results.needsPermission("Photos")
+            }
+            return try {
+                val jpeg = withContext(Dispatchers.IO) { newestAsJpeg(host) }
+                    ?: return Results.failed("no_photo", "There is no photo on the phone to look at.")
+                val answer = withContext(Dispatchers.IO) { ask(host, key, question, jpeg) }
+                    ?: return Results.failed("no_answer", "Gemini gave no answer for that picture.")
+                Diag.i("vision: answered")
+                Results.done(answer)
+            } catch (e: IOException) {
+                Diag.w("vision: failed (${Diag.clean(e.message)})")
+                Results.failed("vision_failed", e.message ?: "Gemini couldn't look at it. Try again in a minute.")
+            }
+        }
+
+        private fun newestAsJpeg(host: ToolHost): ByteArray? {
+            val resolver = host.context.contentResolver
+            val uri = resolver.query(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Images.Media._ID),
+                null,
+                null,
+                MediaStore.Images.Media.DATE_ADDED + " DESC",
+            )?.use { c ->
+                if (!c.moveToFirst()) return null
+                android.content.ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, c.getLong(0))
+            } ?: return null
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            val options = BitmapFactory.Options().apply { inSampleSize = VisionParse.sampleSize(bounds.outWidth, bounds.outHeight, MAX_SIDE) }
+            val bitmap = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
+            return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+        }
+
+        private fun ask(host: ToolHost, key: String, question: String, jpeg: ByteArray): String? {
+            val parts = JSONArray()
+                .put(JSONObject().put("text", question + " Answer briefly, in the language of the question."))
+                .put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", Base64.encodeToString(jpeg, Base64.NO_WRAP))))
+            val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", parts)))
+                .toString().toRequestBody("application/json".toMediaType())
+            val request = Request.Builder().url(API).header("x-goog-api-key", key).post(body).build()
+            host.http.newBuilder().readTimeout(java.time.Duration.ofSeconds(60)).build().newCall(request).execute().use { r ->
+                if (!r.isSuccessful) {
+                    throw IOException(
+                        when (r.code) {
+                            429 -> "Gemini's limit is used up for now. Try later."
+                            503 -> "Gemini is busy. Try again in a minute."
+                            else -> "Gemini couldn't look at the picture (HTTP ${r.code})."
+                        },
+                    )
+                }
+                return VisionParse.text(r.body?.string().orEmpty())
+            }
+        }
+    }
+}
