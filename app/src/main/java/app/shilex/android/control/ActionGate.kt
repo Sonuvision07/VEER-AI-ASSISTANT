@@ -1,5 +1,8 @@
 package app.shilex.android.control
 
+import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
+
 /**
  * The one rule book every tap and every typed text passes, whatever asked for it: a voice
  * number, the grid, a fixed script (YouTube, music) or a Gemini tool. [ControlService] calls it
@@ -17,14 +20,42 @@ object ActionGate {
 
     data class Decision(val verdict: Verdict, val reason: Reason, val risk: ControlRules.Risk = ControlRules.Risk.Safe)
 
-    /** A finger pressed Allow for [key]. Single use; see [ControlOverlay.approve]. */
-    class Approval internal constructor(val key: String, val at: Long) {
-        @Volatile internal var used = false
+    /**
+     * A finger pressed Allow for one exact control. Consumption is atomic: two concurrent
+     * accessibility callbacks cannot both spend the same approval.
+     */
+    class Approval internal constructor(private val key: String, private val at: Long) {
+        private val used = AtomicBoolean(false)
+
+        internal fun consume(expectedKey: String, now: Long, maxAgeMs: Long): Boolean {
+            if (key != expectedKey || at < 0L || now < at) return false
+            if (now - at > maxAgeMs) return false
+            return used.compareAndSet(false, true)
+        }
     }
 
     internal fun grant(key: String, now: Long) = Approval(key, now)
 
-    fun key(packageName: String, label: String, viewId: String) = "$packageName|${label.trim().take(80)}|$viewId"
+    /**
+     * Unambiguous, bounded approval identity. Length-prefixing prevents delimiter collisions;
+     * SHA-256 keeps untrusted accessibility labels from making a huge in-memory approval key.
+     */
+    fun key(packageName: String, label: String, viewId: String): String {
+        val canonical = buildString {
+            listOf(packageName, label.trim(), viewId).forEach { part ->
+                append(part.length).append(':').append(part)
+            }
+        }
+        val digest = MessageDigest.getInstance("SHA-256").digest(canonical.toByteArray(Charsets.UTF_8))
+        val hex = "0123456789abcdef"
+        return buildString(digest.size * 2) {
+            digest.forEach { byte ->
+                val value = byte.toInt() and 0xff
+                append(hex[value ushr 4])
+                append(hex[value and 0x0f])
+            }
+        }
+    }
 
     fun tap(
         packageName: String,
@@ -53,8 +84,7 @@ object ActionGate {
         return when (risk) {
             ControlRules.Risk.Money -> Decision(Verdict.Refuse, Reason.Payment, risk)
             ControlRules.Risk.Safe -> Decision(Verdict.Allow, Reason.None, risk)
-            else -> if (approval.validFor(key(packageName, label, viewId), now)) {
-                approval!!.used = true
+            else -> if (approval?.consume(key(packageName, label, viewId), now, APPROVAL_MS) == true) {
                 Decision(Verdict.Allow, Reason.None, risk)
             } else {
                 Decision(Verdict.NeedsApproval, Reason.Risky, risk)
@@ -98,9 +128,6 @@ object ActionGate {
 
     private const val CONTENT_LABEL = 40
     private const val CONTENT_WORDS = 1
-
-    private fun Approval?.validFor(key: String, now: Long) =
-        this != null && !used && this.key == key && now - at in 0..APPROVAL_MS
 
     /** Short spoken explanation for a refusal or a pending Allow. */
     fun say(decision: Decision): String = when (decision.reason) {
