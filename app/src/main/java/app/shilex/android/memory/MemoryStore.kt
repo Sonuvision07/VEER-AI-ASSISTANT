@@ -15,16 +15,27 @@ class MemoryStore(context: Context) {
     private val vault = KeyVault(context)
 
     fun notes(): List<Note> = array(NOTES).let { a ->
-        (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Note(it.optString("t"), it.optLong("at")) } }
+        (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Note(it.optString("t"), it.optLong("at"), MemoryRules.category(it.optString("category", "general"))) } }
     }
 
-    fun addNote(text: String) {
+    fun addNote(text: String, category: String = "general") {
         val clean = text.trim().replace(Regex("\\s+"), " ")
         // Enforce privacy and size limits at the storage boundary too, not only in the AI tool.
         if (clean.isEmpty() || clean.length > MemoryRules.MAX_LENGTH || MemoryRules.looksSecret(clean)) return
-        saveNotes(MemoryRules.upsert(Note(clean, System.currentTimeMillis()), notes()))
+        saveNotes(MemoryRules.upsert(Note(clean, System.currentTimeMillis(), MemoryRules.category(category)), notes()))
     }
 
+    /** Replaces one exact saved note, retaining its identity timestamp. */
+    fun editNote(atMillis: Long, text: String, category: String): Boolean {
+        val clean = text.trim().replace(Regex("\\s+"), " ")
+        if (clean.isEmpty() || clean.length > MemoryRules.MAX_LENGTH || MemoryRules.looksSecret(clean)) return false
+        val all = notes()
+        val index = all.indexOfFirst { it.atMillis == atMillis }
+        if (index < 0) return false
+        val edited = all.toMutableList().apply { set(index, Note(clean, atMillis, MemoryRules.category(category))) }
+        saveNotes(edited)
+        return true
+    }
     /** Removes the notes matching [query] (all of them for "all"); returns how many. */
     fun forget(query: String): Int {
         val all = notes()
@@ -59,7 +70,7 @@ class MemoryStore(context: Context) {
 
     private fun saveNotes(notes: List<Note>) = writeSecure(
         NOTES,
-        JSONArray(notes.map { JSONObject().put("t", it.text).put("at", it.atMillis) }).toString(),
+        JSONArray(notes.map { JSONObject().put("t", it.text).put("at", it.atMillis).put("category", MemoryRules.category(it.category)) }).toString(),
     )
 
     private fun writeRoutines(routines: List<Routine>) = writeSecure(
