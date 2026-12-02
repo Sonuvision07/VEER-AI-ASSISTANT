@@ -1,0 +1,53 @@
+package app.shilex.android.task
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TaskPersistenceTest {
+    @Test
+    fun taskSnapshotSurvivesRoundTripWithoutFreeFormDetails() {
+        val task = Task(
+            id = "task-1",
+            title = "WhatsApp message",
+            risk = Risk.High,
+            state = TaskState.WaitingForYou,
+            steps = listOf(Step("Prepare message", true), Step("Open WhatsApp", null)),
+            detail = "Private message body must not be persisted",
+            at = 1234L,
+        )
+
+        val encoded = TaskPersistenceCodec.encode(task, listOf(task))
+        val decoded = TaskPersistenceCodec.decode(encoded)
+
+        assertFalse(encoded.contains("Private message body"))
+        assertEquals(task.id, decoded.current?.id)
+        assertEquals(task.title, decoded.current?.title)
+        assertEquals(task.risk, decoded.current?.risk)
+        assertEquals(task.state, decoded.current?.state)
+        assertEquals(task.steps, decoded.current?.steps)
+        assertEquals(1234L, decoded.current?.at)
+        assertEquals("", decoded.current?.detail)
+        assertEquals(1, decoded.history.size)
+    }
+
+    @Test
+    fun corruptSnapshotSafelyReturnsEmptyState() {
+        val decoded = runCatching { TaskPersistenceCodec.decode("not-json") }
+            .getOrDefault(TaskPersistenceCodec.Snapshot(null, emptyList()))
+        assertEquals(null, decoded.current)
+        assertTrue(decoded.history.isEmpty())
+    }
+
+    @Test
+    fun historyIsBounded() {
+        val tasks = (1..45).map { index ->
+            Task("$index", "Task $index", Risk.Low, TaskState.Completed, listOf(Step("Step", true)), at = index.toLong())
+        }
+        val decoded = TaskPersistenceCodec.decode(TaskPersistenceCodec.encode(null, tasks))
+        assertEquals(30, decoded.history.size)
+        assertEquals("16", decoded.history.first().id)
+        assertEquals("45", decoded.history.last().id)
+    }
+}
