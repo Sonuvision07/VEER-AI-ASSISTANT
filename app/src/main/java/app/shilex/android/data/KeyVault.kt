@@ -68,7 +68,8 @@ class KeyVault(context: Context) {
     }
 
     companion object {
-        const val GEMINI_KEY = "gemini_api_key"\n        const val CLOUD_API_TOKEN = "veer_cloud_api_token"
+        const val GEMINI_KEY = "gemini_api_key"
+        const val CLOUD_API_TOKEN = "veer_cloud_api_token"
         private const val KEYSTORE = "AndroidKeyStore"
         private const val ALIAS = "shilex_vault"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
