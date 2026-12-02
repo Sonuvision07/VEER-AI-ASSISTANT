@@ -19,8 +19,10 @@ class MemoryStore(context: Context) {
     }
 
     fun addNote(text: String) {
-        val kept = (notes() + Note(text, System.currentTimeMillis())).takeLast(MemoryRules.MAX_NOTES)
-        saveNotes(kept)
+        val clean = text.trim().replace(Regex("\\s+"), " ")
+        // Enforce privacy and size limits at the storage boundary too, not only in the AI tool.
+        if (clean.isEmpty() || clean.length > MemoryRules.MAX_LENGTH || MemoryRules.looksSecret(clean)) return
+        saveNotes(MemoryRules.upsert(Note(clean, System.currentTimeMillis()), notes()))
     }
 
     /** Removes the notes matching [query] (all of them for "all"); returns how many. */
