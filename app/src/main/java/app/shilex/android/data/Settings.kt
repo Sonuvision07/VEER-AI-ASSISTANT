@@ -14,9 +14,8 @@ class Settings(context: Context) {
         set(value) = prefs.edit().putString("model", value).apply()
 
     var voice: String
-        // Aoede: a warm, breezy female Gemini voice. "Puck" was the old male default; it is
-        // replaced unless the user picked another voice themselves.
-        get() = prefs.getString("voice", DEFAULT_VOICE)?.takeUnless { it == "Puck" } ?: DEFAULT_VOICE
+        // Charon is the deeper, masculine-sounding default; an explicitly saved voice is preserved.
+        get() = prefs.getString("voice", DEFAULT_VOICE) ?: DEFAULT_VOICE
         set(value) = prefs.edit().putString("voice", value).apply()
 
     /** "auto", "hinglish" or a language code (assistant/Languages), as on desktop. Old values
@@ -119,7 +118,7 @@ class Settings(context: Context) {
     /** The floating orb over other apps (needs "Display over other apps"). */
     var floatingOrb: Boolean
         get() = prefs.getBoolean("floating_orb", false)
-        set(value) = prefs.edit().putBoolean("floating_orb", value).apply()
+        set(value) = prefs.edit().putInt("orb_x", value).apply()
 
     /** Where the user last left the floating orb, in screen pixels; -1 = not moved yet. */
     var orbX: Int
@@ -146,7 +145,7 @@ class Settings(context: Context) {
     val speechLanguages: List<String> = listOf("en-IN", "hi-IN")
 
     companion object {
-        const val DEFAULT_VOICE = "Aoede"
+        const val DEFAULT_VOICE = "Charon"
         const val DEFAULT_MODEL = "gemini-3.1-flash-live-preview"
     }
 }
