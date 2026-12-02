@@ -87,7 +87,7 @@ class MemoryRulesTest {
             assertEquals(it, TurnTrust.Verdict.Allow, trust.verdict(Capabilities.of(it)!!))
         }
         trust.after("ui_read")
-        listOf("remember", "forget", "routine_save").forEach {
+        listOf("remember", "forget", "memory_edit", "routine_save").forEach {
             assertEquals(it, TurnTrust.Verdict.AskUser, trust.verdict(Capabilities.of(it)!!))
         }
         // Looking things up and running a saved routine stay allowed.
