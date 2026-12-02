@@ -49,7 +49,6 @@ object Capabilities {
         Capability("calendar_add", "Add to calendar", Risk.Medium, Finish.User, "Check the event, then tap Save in Calendar."),
         Capability("calendar_change", "Change an event", Risk.Medium, Finish.User, "Check the change, then tap Save in Calendar."),
         Capability("ui_click", "Tap on screen", Risk.Medium),
-        Capability("ui_tap_seen", "Tap by sight", Risk.Medium),
         Capability("ui_type", "Type on screen", Risk.Medium),
         Capability("ui_scroll", "Scroll", Risk.Low),
         Capability("ui_key", "Press a key", Risk.Low),
