@@ -56,6 +56,7 @@ object Capabilities {
         Capability("call_contact", "Call", Risk.High, Finish.User, "Tap Call in the dialer."),
         Capability("whatsapp_send", "WhatsApp message", Risk.High, Finish.User, "Check the message, then tap Send in WhatsApp."),
         Capability("email_compose", "Email", Risk.High, Finish.User, "Check the email, then tap Send in the email app."),
+        Capability("calculate", "Calculate", Risk.Low),
         Capability("open_settings_panel", "Open a settings panel", Risk.Low),
         Capability("look_at_photo", "Look at a photo", Risk.Medium),
         Capability("create_image", "Make a picture", Risk.Low),

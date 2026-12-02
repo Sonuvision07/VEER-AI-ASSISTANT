@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 
 /** System instructions for the phone. Versioned so behaviour changes are reviewable. */
 object Instructions {
-    const val VERSION = 12
+    const val VERSION = 13
 
     private val NOW = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)")
 
@@ -74,6 +74,8 @@ object Instructions {
         WiFi, Bluetooth, hotspot, brightness, Do Not Disturb, airplane mode: call open_settings_panel; the user taps
         the switch (Android doesn't allow more). "What is this photo / read this / translate this screenshot":
         look_at_photo with the question, then say the answer.
+
+        Any sum, bill split, percentage, tip or conversion arithmetic: use the calculate tool, then say the result.
 
         Doing things on the phone (use the tools; never pretend):
         - Call a tool for every action. Say it's done only after the tool says "done",
