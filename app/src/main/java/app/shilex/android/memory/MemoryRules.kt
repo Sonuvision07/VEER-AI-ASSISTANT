@@ -45,6 +45,10 @@ object MemoryRules {
 
     private fun noteKey(text: String) = text.lowercase().filter { it.isLetterOrDigit() }
 
+    /** Removes exactly one note by its stable timestamp identity. */
+    fun withoutId(atMillis: Long, notes: List<Note>): List<Note> =
+        notes.filterNot { it.atMillis == atMillis }
+
     /** Notes that share words with [query], best first; all notes (newest first) for an empty query. */
     fun find(query: String, notes: List<Note>, limit: Int = 5): List<Note> {
         val wanted = words(query)
