@@ -8,11 +8,9 @@ import org.json.JSONObject
 internal class TaskPersistence(context: Context) {
     private val preferences = context.getSharedPreferences("agent_task_state", Context.MODE_PRIVATE)
 
-    data class Snapshot(val current: Task?, val history: List<Task>)
-
-    fun load(): Snapshot = runCatching {
+    fun load(): TaskPersistenceCodec.Snapshot = runCatching {
         TaskPersistenceCodec.decode(preferences.getString(KEY, null))
-    }.getOrDefault(Snapshot(null, emptyList()))
+    }.getOrDefault(TaskPersistenceCodec.Snapshot(null, emptyList()))
 
     fun save(current: Task?, history: List<Task>) {
         preferences.edit()
@@ -54,18 +52,32 @@ internal object TaskPersistenceCodec {
 
     private fun toJson(task: Task): JSONObject = JSONObject()
         .put("id", task.id.take(80))
-        .put("title", task.title.take(120))
+        .put("title", safeCapabilityLabel(task.title, "Assistant task"))
         .put("risk", task.risk.name)
         .put("state", task.state.name)
         .put("at", task.at)
         .put("steps", JSONArray().apply {
             task.steps.take(40).forEach { step ->
                 put(JSONObject()
-                    .put("label", step.label.take(160))
+                    .put("label", safeCapabilityLabel(step.label, "Task step"))
                     .put("done", step.done?.let { it } ?: JSONObject.NULL))
             }
         })
     // Intentionally do not persist Task.detail: it can contain message text or other private data.
+
+    private fun safeCapabilityLabel(value: String, fallback: String): String =
+        Capabilities.tools.asSequence()
+            .mapNotNull { Capabilities.of(it)?.title }
+            .firstOrNull { it == value }
+            ?: fallback
+
+    fun recoverAfterRestart(task: Task): Task = when (task.state) {
+        TaskState.Completed, TaskState.Failed -> task.copy(detail = "")
+        else -> task.copy(
+            state = TaskState.WaitingForYou,
+            detail = "VEER restarted. Review this interrupted task; no action was replayed.",
+        )
+    }
 
     private fun fromJson(json: JSONObject): Task {
         val risk = runCatching { Risk.valueOf(json.optString("risk")) }.getOrDefault(Risk.Low)
