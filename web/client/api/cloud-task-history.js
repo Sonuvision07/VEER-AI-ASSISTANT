@@ -1,4 +1,4 @@
-import { authenticate, ensureCloudSchema, getDatabase, sendJson, setCors } from "../lib/cloudTaskStore.js";
+import { authenticateCloudRequest, ensureCloudSchema, getDatabase, sendJson, setCors } from "../lib/cloudTaskStore.js";
 import { listCloudTaskHistory, parseTaskHistoryQuery } from "../lib/cloudTaskHistory.js";
 
 export default async function handler(req, res) {
@@ -12,9 +12,9 @@ export default async function handler(req, res) {
   }
 
   try {
-    const owner = authenticate(req);
-    const options = parseTaskHistoryQuery(req.query || {});
     const sql = getDatabase();
+    const owner = await authenticateCloudRequest(req, sql);
+    const options = parseTaskHistoryQuery(req.query || {});
     await ensureCloudSchema(sql);
     const tasks = await listCloudTaskHistory(sql, owner, options);
     return sendJson(res, 200, {
