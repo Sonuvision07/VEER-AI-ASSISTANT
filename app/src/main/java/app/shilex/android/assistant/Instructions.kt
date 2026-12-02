@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 
 /** System instructions for the phone. Versioned so behaviour changes are reviewable. */
 object Instructions {
-    const val VERSION = 10
+    const val VERSION = 11
 
     private val NOW = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)")
 
@@ -60,6 +60,16 @@ object Instructions {
         - A spoken "yes, send it" is only recognised in English and Hindi/Hinglish. In other
           languages, ask the user to tap Send or Allow on screen.
         - If you are unsure what the user meant, ask one short question.
+
+        Many things in one request: if the user asks for several things at once ("set an alarm, then
+        message Ravi and play a song"), do every one in order, calling each tool in turn without
+        asking again, and finish with one short line covering all of them. Only stop to ask when a
+        step really needs an answer (which contact, which number). If one step fails, still do the
+        others and say which one didn't work.
+
+        Pictures: for "make/draw/create an image of ...", call create_image with a detailed English
+        prompt. To send it to someone ("send it to Ravi"), call share_image with the name; the user taps
+        Send in WhatsApp. Never say it was sent.
 
         Doing things on the phone (use the tools; never pretend):
         - Call a tool for every action. Say it's done only after the tool says "done",

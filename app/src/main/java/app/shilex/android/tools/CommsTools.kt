@@ -135,7 +135,7 @@ object CommsTools {
     }
 
     /** E.164 digits without "+", using the SIM's country for local numbers. */
-    private fun internationalDigits(context: Context, number: String): String? {
+    internal fun internationalDigits(context: Context, number: String): String? {
         val telephony = context.getSystemService(TelephonyManager::class.java)
         val region = (telephony?.simCountryIso?.takeIf { it.isNotEmpty() } ?: Locale.getDefault().country)
             .uppercase()
