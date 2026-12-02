@@ -11,6 +11,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Picks the newest Gemini live-voice model the user's own key can use, so a new Google model
@@ -22,6 +23,7 @@ import java.io.IOException
 object LiveModels {
     @Volatile private var prefs: SharedPreferences? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val refreshInFlight = AtomicBoolean(false)
 
     fun attach(context: Context) {
         if (prefs == null) prefs = context.applicationContext.getSharedPreferences("live_models", Context.MODE_PRIVATE)
@@ -57,8 +59,16 @@ object LiveModels {
     fun refreshIfDue(http: OkHttpClient, key: String) {
         val p = prefs ?: return
         if (System.currentTimeMillis() - p.getLong(KEY_AT, 0) < DAY_MS) return
-        p.edit().putLong(KEY_AT, System.currentTimeMillis()).apply()
-        scope.launch { refresh(http, key) }
+        if (!refreshInFlight.compareAndSet(false, true)) return
+        scope.launch {
+            try {
+                // refresh() records KEY_AT only after a successful response. A transient
+                // offline/429/5xx failure must not suppress the next retry for an entire day.
+                refresh(http, key)
+            } finally {
+                refreshInFlight.set(false)
+            }
+        }
     }
 
     sealed interface Listed {

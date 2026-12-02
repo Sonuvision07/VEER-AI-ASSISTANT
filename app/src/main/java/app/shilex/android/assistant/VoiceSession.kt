@@ -330,6 +330,16 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
     override fun onClosed(problem: String?) {
         mic.stop()
         if (!wanted) return
+        // A quota/rate-limit response will not recover by opening the same socket repeatedly.
+        // Stop cleanly and show the real cause; the user can retry after limits reset.
+        if (problem?.contains("quota", ignoreCase = true) == true ||
+            problem?.contains("rate limit", ignoreCase = true) == true
+        ) {
+            Diag.w("socket: quota/rate limit; automatic reconnect stopped")
+            stop("Gemini quota/rate limit")
+            _state.update { it.copy(problem = problem) }
+            return
+        }
         if (retries < MAX_RETRIES) {
             retries++
             Diag.w("socket: lost, retry $retries of $MAX_RETRIES")
