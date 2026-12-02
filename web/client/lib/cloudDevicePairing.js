@@ -7,7 +7,7 @@ export function createPairingCode() { return randomBytes(9).toString("base64url"
 export function createDeviceToken() { return randomBytes(32).toString("base64url"); }
 export function normalizeDeviceName(value) {
   if (typeof value !== "string") throw new CloudTaskError("Device name is required");
-  const name = value.trim().replace(/[\\u0000-\\u001f\\u007f]/g, "").slice(0, DEVICE_NAME_MAX);
+  const name = value.trim().replace(/[\u0000-\u001f\u007f]/g, "").slice(0, DEVICE_NAME_MAX);
   if (!name) throw new CloudTaskError("Device name is required");
   return name;
 }
