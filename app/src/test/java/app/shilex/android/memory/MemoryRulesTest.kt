@@ -26,6 +26,14 @@ class MemoryRulesTest {
     }
 
     @Test
+    fun automaticMemoryCandidatesAreNormalizedAndNeverTruncated() {
+        assertEquals("I work as an electrician", MemoryRules.normalizeNote("  I work as an\\n electrician  "))
+        assertNull(MemoryRules.normalizeNote("   "))
+        assertNull(MemoryRules.normalizeNote("x".repeat(MemoryRules.MAX_LENGTH + 1)))
+        assertNull(MemoryRules.normalizeNote("My OTP is 123456"))
+    }
+
+    @Test
     fun duplicateNotesRefreshInsteadOfGrowingMemory() {
         val original = Note("My work shift is 8 AM to 8 PM.", 1_000L)
         val repeated = Note("my work shift is 8 am to 8 pm", 2_000L)
