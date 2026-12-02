@@ -37,6 +37,7 @@ import app.shilex.android.wake.WakeWordModel
 @Composable
 fun SettingsScreen(assistant: AssistantViewModel) {
     val context = LocalContext.current
+    val prefs = remember { AppSettings(context) }
     val wakeOn by assistant.wakeWord.collectAsStateWithLifecycle()
     var localOn by remember { mutableStateOf(assistant.localCommands) }
     var networkOn by remember { mutableStateOf(assistant.networkSpeech) }
@@ -76,6 +77,16 @@ fun SettingsScreen(assistant: AssistantViewModel) {
 
         Section("Conversation") {
             LanguageRow(assistant.replyLanguage) { assistant.replyLanguage = it }
+            var voice by remember { mutableStateOf(prefs.voice) }
+            InfoRow(
+                "Voice",
+                "$voice. Used from the next time ${Branding.ASSISTANT_NAME} starts talking. Tap Change to hear the next one.",
+            ) {
+                TextButton(onClick = {
+                    voice = VOICES[(VOICES.indexOf(voice) + 1) % VOICES.size]
+                    prefs.voice = voice
+                }) { Text("Change") }
+            }
             var talkOn by remember { mutableStateOf(assistant.talkOver) }
             SwitchRow(
                 "Talk over ${Branding.ASSISTANT_NAME}",
@@ -99,7 +110,6 @@ fun SettingsScreen(assistant: AssistantViewModel) {
         LockScreenSection()
 
         Section("Floating orb") {
-            val prefs = remember { AppSettings(context) }
             var orbOn by remember { mutableStateOf(prefs.floatingOrb && FloatingOrb.allowed(context)) }
             LifecycleResumeEffect(Unit) {
                 orbOn = prefs.floatingOrb && FloatingOrb.allowed(context)
@@ -224,6 +234,9 @@ fun SettingsScreen(assistant: AssistantViewModel) {
         Spacer(Modifier.height(8.dp))
     }
 }
+
+/** Gemini's female-sounding live voices, warmest first. */
+private val VOICES = listOf("Aoede", "Kore", "Leda", "Zephyr", "Despina", "Autonoe", "Callirrhoe", "Achernar", "Sulafat", "Vindemiatrix")
 
 private fun engineText(engine: String?) = when (engine) {
     "on-device" -> "The phone's on-device recogniser. No internet needed."
