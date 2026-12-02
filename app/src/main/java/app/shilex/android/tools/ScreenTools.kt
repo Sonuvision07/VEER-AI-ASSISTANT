@@ -33,13 +33,11 @@ object ScreenTools {
         return service to null
     }
 
-    /** Reads the screen after an action, so the model sees the result without another call. */
+    /** Never fetch screen contents as a side effect of an action; user must request and approve ui_read. */
     private suspend fun afterAction(service: ControlService, did: String): JSONObject {
         service.overlay.showActive()
         delay(SETTLE_MS)
-        val snap = service.snapshot() ?: return Results.done("$did The screen couldn't be read.")
-        if (snap.blocked) return Results.done("$did Now in ${snap.appLabel}, which ${Branding.ASSISTANT_NAME} doesn't read.")
-        return Results.done("$did Screen now:\n" + ScreenText.describe(snap.appLabel, snap.elements, snap.more))
+        return Results.done("$did If you want me to inspect the result, ask me to read the screen.")
     }
 
     private fun blocked(app: String) = Results.failed(
@@ -65,6 +63,10 @@ object ScreenTools {
         override suspend fun run(args: JSONObject, host: ToolHost): JSONObject {
             val (service, problem) = control()
             service ?: return problem!!
+            val appName = service.foregroundPackage().ifEmpty { "the current app" }
+            if (!service.overlay.confirm("Allow VEER to read visible screen content in $appName?")) {
+                return Results.failed("cancelled", "The user did not approve screen reading. Do not retry without a new request.")
+            }
             val snap = service.snapshot() ?: return Results.failed("no_screen", "The screen couldn't be read.")
             if (snap.packageName == host.context.packageName) {
                 return Results.failed(
@@ -113,10 +115,14 @@ object ScreenTools {
         }
 
         /** (node, null) when found, (null, question) when several labels match, null when none. */
-        private fun target(service: ControlService, args: JSONObject): Pair<AccessibilityNodeInfo?, JSONObject?>? {
+        private suspend fun target(service: ControlService, args: JSONObject): Pair<AccessibilityNodeInfo?, JSONObject?>? {
             val number = args.optInt("number", 0)
             if (number > 0) return service.node(number)?.let { it to null }
             val label = args.text("label")
+            val appName = service.foregroundPackage().ifEmpty { "the current app" }
+            if (!service.overlay.confirm("Allow VEER to inspect $appName to find that control?")) {
+                return null to Results.failed("cancelled", "The user did not approve screen reading.")
+            }
             val snap = service.snapshot() ?: return null
             if (snap.blocked) return null to blocked(snap.appLabel)
             val matches = ScreenText.find(snap.elements, label)
