@@ -83,7 +83,7 @@ class MemoryRulesTest {
     @Test
     fun screenTextCannotPlantMemoriesOrRoutines() {
         val trust = TurnTrust()
-        listOf("remember", "forget", "routine_save").forEach {
+        listOf("remember", "forget", "memory_edit", "routine_save").forEach {
             assertEquals(it, TurnTrust.Verdict.Allow, trust.verdict(Capabilities.of(it)!!))
         }
         trust.after("ui_read")
