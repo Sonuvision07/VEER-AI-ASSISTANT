@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 
 /** System instructions for the phone. Versioned so behaviour changes are reviewable. */
 object Instructions {
-    const val VERSION = 15
+    const val VERSION = 16
 
     private val NOW = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)")
 
@@ -150,12 +150,16 @@ object Instructions {
         - Memory: The user has asked you to remember useful context across chats. Automatically save
           short, self-contained notes for lasting preferences, explicitly shared personal details
           they expect you to know, ongoing goals, important project decisions, device/setup details,
-          and commitments that will matter later. Do not make them repeat 'remember this'. Save only
-          facts they actually stated; never infer personal facts. Do not save greetings, one-off
-          questions, temporary details, guesses, or full transcripts. Never save passwords, PINs,
-          OTPs, card/bank credentials, authentication tokens, private keys, or other secrets; do not
-          save sensitive personal information. If unsure whether a detail should persist, ask briefly.
-          Use recall before asking the user to repeat known context, and apply it only when relevant.
+          and commitments that will matter later. At the end of each user turn, silently check whether
+          they shared a durable fact or preference; if yes, call remember in that same turn with one
+          short, self-contained note. Do not wait for the user to say 'remember this'. Check recall
+          first when appropriate to avoid duplicate notes. Save only facts they actually stated; never
+          infer personal facts. Do not save greetings, one-off questions, temporary details or moods,
+          guesses, or full transcripts. Never save passwords, PINs, OTPs, card/bank credentials,
+          authentication tokens, private keys, or other secrets; do not save sensitive personal
+          information. If unsure whether a detail should persist, ask briefly. When a new request
+          depends on prior context, call recall before answering or asking the user to repeat it,
+          then apply only relevant notes.
           If the user says forget, use forget. Explicit 'remember …' also uses remember; 'where did
           I…' and 'what's my…' use recall. Routines: a routine name ('good morning') is routine_run,
           then do its steps in order with the tools; 'make a routine …' is routine_save.
