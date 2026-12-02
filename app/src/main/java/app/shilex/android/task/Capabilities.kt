@@ -7,7 +7,7 @@ enum class Risk { Low, Medium, High, Financial }
 enum class Finish { Phone, User }
 
 /** Confirmation path enforced by the tool itself, never by model wording alone. */
-enum class AuthorizationMode { Automatic, ExternalConfirmation, SpokenConfirmation }
+enum class AuthorizationMode { Automatic, ExternalConfirmation, SpokenConfirmation, HybridConfirmation }
 
 /**
  * One thing the assistant may do. The model can only call tools listed here; anything else
@@ -58,7 +58,7 @@ object Capabilities {
         Capability("ui_scroll", "Scroll", Risk.Low),
         Capability("ui_key", "Press a key", Risk.Low),
         Capability("hand_to_user", "Your turn", Risk.Low),
-        Capability("call_contact", "Call", Risk.High, Finish.User, "Tap Call in the dialer.", AuthorizationMode.ExternalConfirmation),
+        Capability("call_contact", "Call", Risk.High, Finish.User, "Tap Call in the dialer.", AuthorizationMode.HybridConfirmation),
         Capability("whatsapp_send", "WhatsApp message", Risk.High, Finish.User, "Check the message, then tap Send in WhatsApp.", AuthorizationMode.ExternalConfirmation),
         Capability("email_compose", "Email", Risk.High, Finish.User, "Check the email, then tap Send in the email app.", AuthorizationMode.ExternalConfirmation),
         Capability("open_settings_panel", "Open a settings panel", Risk.Low),
