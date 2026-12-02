@@ -30,6 +30,7 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<UiState> = session.state
     val level: StateFlow<Float> = session.level
     val task: StateFlow<Task?> = TaskTracker.current
+    val taskHistory: StateFlow<List<Task>> = TaskTracker.history
     private val settings = Settings(app)
     private val local = LocalTurn.get(app)
 

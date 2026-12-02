@@ -98,6 +98,33 @@ class TaskTest {
     }
 
     @Test
+    fun taskHistoryKeepsLatestObservedProgressAfterCurrentCardIsCleared() {
+        TaskTracker.heard()
+        TaskTracker.step("open_app", "Open an app")
+        val id = TaskTracker.current.value!!.id
+        TaskTracker.result("open_app", "done", "App opened")
+
+        val saved = TaskTracker.history.value.singleOrNull { it.id == id }
+        assertEquals(TaskState.Completed, saved?.state)
+        assertEquals("App opened", saved?.detail)
+
+        TaskTracker.clear()
+        assertNull(TaskTracker.current.value)
+        assertTrue(TaskTracker.history.value.any { it.id == id && it.state == TaskState.Completed })
+    }
+
+    @Test
+    fun taskHistoryIsBoundedToFiftyRecords() {
+        repeat(55) { index ->
+            TaskTracker.heard()
+            TaskTracker.step("open_app", "Open app $index")
+            TaskTracker.result("open_app", "done")
+        }
+        assertTrue(TaskTracker.history.value.size <= 50)
+        assertEquals("Open app 54", TaskTracker.history.value.last().steps.last().label)
+    }
+
+    @Test
     fun duplicateGuard() {
         var now = 0L
         val guard = DuplicateGuard(windowMs = 1_000) { now }

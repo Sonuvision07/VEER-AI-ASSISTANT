@@ -29,6 +29,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        app.shilex.android.task.TaskTracker.initialize(applicationContext)
         setContent { ShilexApp(assistant) }
         if (savedInstanceState == null) listenIfAsked(intent)
         runCatching { app.shilex.android.store.Store.updateConsent(this) }

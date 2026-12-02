@@ -52,12 +52,13 @@ fun ShilexApp(assistant: AssistantViewModel) {
     val wakeWord by assistant.wakeWord.collectAsStateWithLifecycle()
     val level by assistant.level.collectAsStateWithLifecycle()
     val task by assistant.task.collectAsStateWithLifecycle()
+    val taskHistory by assistant.taskHistory.collectAsStateWithLifecycle()
     var onboarded by rememberSaveable { mutableStateOf(assistant.onboarded) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
 
     ShilexTheme {
         Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
-            Content(assistant, state, localPhase, level, task, activity, wakeWord, onboarded, { onboarded = true }, tab) { tab = it }
+            Content(assistant, state, localPhase, level, task, taskHistory, activity, wakeWord, onboarded, { onboarded = true }, tab) { tab = it }
         }
     }
 }
@@ -69,6 +70,7 @@ private fun Content(
     localPhase: LocalPhase,
     level: Float,
     task: Task?,
+    taskHistory: List<Task>,
     activity: List<ActivityLog.Entry>,
     wakeWord: Boolean,
     onboarded: Boolean,
@@ -131,6 +133,7 @@ private fun Content(
                     Tab.Automations -> AutomationsScreen()
                     Tab.Activity -> ActivityScreen(
                         activity,
+                        taskHistory,
                         assistant::clearActivity,
                         quiet = state.phase == app.shilex.android.assistant.Phase.Off && localPhase == LocalPhase.Idle && task == null,
                     )
