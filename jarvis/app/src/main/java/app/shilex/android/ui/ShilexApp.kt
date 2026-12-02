@@ -1,6 +1,8 @@
 package app.shilex.android.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -33,6 +35,7 @@ import app.shilex.android.assistant.UiState
 import app.shilex.android.local.ActivityLog
 import app.shilex.android.local.LocalPhase
 import app.shilex.android.task.Task
+import app.shilex.android.update.Updater
 
 private enum class Tab(val label: String, val icon: ImageVector) {
     Home("Home", Icons.Filled.Home),
@@ -100,31 +103,39 @@ private fun Content(
             }
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
-            when (Tab.entries[tab]) {
-                Tab.Home -> HomeScreen(
-                    state = state,
-                    localPhase = localPhase,
-                    level = level,
-                    task = task,
-                    activity = activity,
-                    wakeOn = assistant.wakeWordAvailable && wakeWord,
-                    onStart = assistant::start,
-                    onStop = assistant::stop,
-                    onInterrupt = assistant::interrupt,
-                    onMicDenied = assistant::micUnavailable,
-                    onPermissionAnswered = assistant::permissionAnswered,
-                    onQuick = assistant::quick,
-                    onSeeActivity = { setTab(Tab.Activity.ordinal) },
-                    favourites = remember(activity.size) { assistant.favourites() },
-                )
-                Tab.Automations -> AutomationsScreen()
-                Tab.Activity -> ActivityScreen(
-                    activity,
-                    assistant::clearActivity,
-                    quiet = state.phase == app.shilex.android.assistant.Phase.Off && localPhase == LocalPhase.Idle && task == null,
-                )
-                Tab.Settings -> SettingsScreen(assistant)
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            val update by Updater.state.collectAsStateWithLifecycle()
+            ShowInstallPrompt(update)
+            // A banner, not a dialog: it never blocks the screen during hands-free use.
+            if (updateNeedsAttention(update) && Tab.entries[tab] != Tab.Settings) {
+                Section(null, Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) { UpdateRow() }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when (Tab.entries[tab]) {
+                    Tab.Home -> HomeScreen(
+                        state = state,
+                        localPhase = localPhase,
+                        level = level,
+                        task = task,
+                        activity = activity,
+                        wakeOn = assistant.wakeWordAvailable && wakeWord,
+                        onStart = assistant::start,
+                        onStop = assistant::stop,
+                        onInterrupt = assistant::interrupt,
+                        onMicDenied = assistant::micUnavailable,
+                        onPermissionAnswered = assistant::permissionAnswered,
+                        onQuick = assistant::quick,
+                        onSeeActivity = { setTab(Tab.Activity.ordinal) },
+                        favourites = remember(activity.size) { assistant.favourites() },
+                    )
+                    Tab.Automations -> AutomationsScreen()
+                    Tab.Activity -> ActivityScreen(
+                        activity,
+                        assistant::clearActivity,
+                        quiet = state.phase == app.shilex.android.assistant.Phase.Off && localPhase == LocalPhase.Idle && task == null,
+                    )
+                    Tab.Settings -> SettingsScreen(assistant)
+                }
             }
         }
     }

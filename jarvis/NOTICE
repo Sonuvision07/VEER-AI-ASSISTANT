@@ -13,3 +13,5 @@ compatible with the GPL version 3.
 Modified version (VEER), 2026-12-01: changed the application id to com.veer.jarvis and the
 app label to "VEER Jarvis", turned ads off in the github build, and left out server/ and the
 Gradle wrapper. The original copyright and licence above still apply.
+Also 2026-12-01: added in-app updates from this repository's GitHub releases (github build)
+and release signing with the VEER key in the build workflow.

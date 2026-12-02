@@ -81,6 +81,9 @@ collection and resets the Analytics data on the phone.
 ## Other services
 
 - **Open-Meteo** gets the city name when you ask about the weather.
+- **GitHub (GitHub APK only):** when the app is opened it asks GitHub whether a newer build
+  exists, and downloads it only when you tap Update. GitHub sees the usual connection details,
+  such as your IP address; nothing you said or saved is sent.
 - Apps JARVIS opens for you (YouTube, WhatsApp, Calendar…) follow their own privacy policies.
 
 ## Learn my routines (optional, off by default)
@@ -115,7 +118,8 @@ opens no apps, and doesn't tell Gemini your usage habits. The phone stays locked
 Each permission is asked when a feature first needs it and can be refused: microphone (talking,
 hands-free), contacts, calendar, notification access, display over other apps (floating orb),
 Accessibility (voice navigation and phone control), and phone calls (only to start a call you
-confirmed by voice on a locked phone; Settings → Lock screen). You can turn any off in Android Settings at
+confirmed by voice on a locked phone; Settings → Lock screen), and, in the GitHub APK, "Install unknown
+apps" (only to install an update you tapped). You can turn any off in Android Settings at
 any time. Uninstalling JARVIS deletes everything it kept on the phone.
 
 ## Contact

@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.shilex.android.BuildConfig
 import app.shilex.android.Branding
 import app.shilex.android.assistant.AssistantViewModel
 import app.shilex.android.data.Settings as AppSettings
@@ -217,6 +218,7 @@ fun SettingsScreen(assistant: AssistantViewModel) {
 
         Section("About") {
             InfoRow(Branding.ASSISTANT_NAME, "Version ${versionName(context)}")
+            if (BuildConfig.SELF_UPDATE) UpdateRow()
         }
         SupportSection()
         Spacer(Modifier.height(8.dp))

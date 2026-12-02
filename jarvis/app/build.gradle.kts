@@ -15,20 +15,24 @@ android {
         applicationId = "com.veer.jarvis"
         minSdk = 29
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.2.1"
+        // The release workflow passes a number that grows with every build (VEER_VERSION_CODE);
+        // Android only updates to a higher one.
+        val buildNumber = System.getenv("VEER_VERSION_CODE")?.toIntOrNull()
+        versionCode = buildNumber ?: 3
+        versionName = if (buildNumber == null) "0.2.1" else "0.2.1.$buildNumber"
         // Phones only (ONNX Runtime ships native code per CPU type).
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
-    // The release key never enters the repo: scripts/android_release.py passes its path and
-    // password (from the macOS Keychain) as environment variables. Without them the release
-    // build is unsigned. Android installs an update only if it is signed with this same key.
+    // The release key never enters the repo: the "VEER Jarvis APK" workflow rebuilds it from a
+    // repository secret and passes its path and password as environment variables. Without them
+    // the release build is unsigned. Android installs an update only if it is signed with this same key.
     val releaseKeystore = System.getenv("SHILEX_KEYSTORE")
     signingConfigs {
         if (releaseKeystore != null) {
             create("release") {
                 storeFile = file(releaseKeystore)
+                storeType = "pkcs12"
                 storePassword = System.getenv("SHILEX_KEYSTORE_PASSWORD")
                 keyAlias = "jarvis"
                 keyPassword = System.getenv("SHILEX_KEYSTORE_PASSWORD")
@@ -54,6 +58,7 @@ android {
             buildConfigField("boolean", "ADS", "false")
             buildConfigField("boolean", "PLAY_BILLING", "false")
             buildConfigField("boolean", "AI_SCREEN_CONTROL", "true")
+            buildConfigField("boolean", "SELF_UPDATE", "true")
             buildConfigField("String", "STORE", "\"github\"")
         }
         create("play") {
@@ -61,6 +66,7 @@ android {
             buildConfigField("boolean", "ADS", "true")
             buildConfigField("boolean", "PLAY_BILLING", "true")
             buildConfigField("boolean", "AI_SCREEN_CONTROL", "false")
+            buildConfigField("boolean", "SELF_UPDATE", "false")
             buildConfigField("String", "STORE", "\"play\"")
             // Where purchases are verified (your backend, see server/); empty = the pass can't be bought yet.
             buildConfigField("String", "VERIFY_PUBLIC_KEY", "\"${providers.gradleProperty("PURCHASE_VERIFY_PUBLIC_KEY").orNull ?: ""}\"")

@@ -2,13 +2,14 @@ name: VEER Jarvis APK
 
 on:
   push:
+    branches: ["**"]
     paths:
       - "jarvis/**"
       - ".github/workflows/jarvis-android.yml"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -37,3 +38,42 @@ jobs:
           name: VEER-Jarvis-apk
           path: jarvis/app/build/outputs/apk/github/debug/*.apk
           if-no-files-found: error
+
+      # Release: signed with the same VEER key every time, so the phone updates the app in place
+      # (data and permissions stay). Needs two repository secrets; without them this is skipped.
+      - name: Check signing secrets
+        id: keys
+        env:
+          KEYSTORE_B64: ${{ secrets.VEER_JARVIS_KEYSTORE_BASE64 }}
+          KEYSTORE_PW: ${{ secrets.VEER_JARVIS_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PW" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::VEER_JARVIS_KEYSTORE_BASE64 / VEER_JARVIS_KEYSTORE_PASSWORD secrets are not set, so no signed release was published."
+          fi
+      - name: Build signed release APK
+        if: steps.keys.outputs.present == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.VEER_JARVIS_KEYSTORE_BASE64 }}
+          SHILEX_KEYSTORE_PASSWORD: ${{ secrets.VEER_JARVIS_KEYSTORE_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/veer-jarvis.p12"
+          export SHILEX_KEYSTORE="$RUNNER_TEMP/veer-jarvis.p12"
+          # Always higher than the first test builds (3), and grows with every run.
+          export VEER_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
+          gradle -p jarvis --no-daemon :app:assembleGithubRelease
+          cp jarvis/app/build/outputs/apk/github/release/*.apk "$RUNNER_TEMP/VEER-Jarvis.apk"
+          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$RUNNER_TEMP/VEER-Jarvis.apk" | head -3
+          echo "VEER_VERSION_CODE=$VEER_VERSION_CODE" >> "$GITHUB_ENV"
+          rm -f "$RUNNER_TEMP/veer-jarvis.p12"
+      - name: Publish release
+        if: steps.keys.outputs.present == 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "jarvis-v$VEER_VERSION_CODE" "$RUNNER_TEMP/VEER-Jarvis.apk" \
+            --target "$GITHUB_SHA" \
+            --title "VEER Jarvis build $VEER_VERSION_CODE" \
+            --notes "Signed build $VEER_VERSION_CODE. Install once; after that the app updates itself (Settings > About > App update)."

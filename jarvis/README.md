@@ -1,6 +1,8 @@
 > **VEER build.** This folder is a modified copy of "JARVIS for Android" by h4harshill,
 > under the GNU GPL v3 or later (see [LICENSE](LICENSE) and [NOTICE](NOTICE)).
-> The APK is built by the "VEER Jarvis APK" GitHub workflow with Gradle 8.14.3.
+> The APK is built by the "VEER Jarvis APK" GitHub workflow with Gradle 8.14.3. Every change
+> to this folder on `main` is published as a signed release (`jarvis-v<number>`), and the app
+> updates itself from there (Settings → About → App update).
 
 # JARVIS for Android
 
