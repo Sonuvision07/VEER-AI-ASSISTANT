@@ -1,4 +1,4 @@
-const STATES = new Set(["pending_approval", "queued", "running", "completed", "failed", "cancelled", "expired"]);
+export class TaskHistoryQueryError extends Error {\n  constructor(message) { super(message); this.status = 400; }\n}\n\nconst STATES = new Set(["pending_approval", "queued", "running", "completed", "failed", "cancelled", "expired"]);
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 50;
 const MAX_OFFSET = 10000;
@@ -7,14 +7,14 @@ export function parseTaskHistoryQuery(query = {}) {
   const rawLimit = query.limit === undefined ? DEFAULT_LIMIT : Number(query.limit);
   const rawOffset = query.offset === undefined ? 0 : Number(query.offset);
   if (!Number.isInteger(rawLimit) || rawLimit < 1 || rawLimit > MAX_LIMIT) {
-    throw new Error("limit must be an integer between 1 and 50");
+    throw new TaskHistoryQueryError("limit must be an integer between 1 and 50");
   }
   if (!Number.isInteger(rawOffset) || rawOffset < 0 || rawOffset > MAX_OFFSET) {
-    throw new Error("offset must be an integer between 0 and 10000");
+    throw new TaskHistoryQueryError("offset must be an integer between 0 and 10000");
   }
   const state = query.state === undefined ? null : query.state;
   if (state !== null && (typeof state !== "string" || !STATES.has(state))) {
-    throw new Error("Invalid task state filter");
+    throw new TaskHistoryQueryError("Invalid task state filter");
   }
   return { limit: rawLimit, offset: rawOffset, state };
 }
