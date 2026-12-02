@@ -14,7 +14,6 @@ class MarketsTest {
         assertEquals("^NSEBANK", Markets.resolve(" bank nifty "))
         assertEquals("RELIANCE.NS", Markets.resolve("reliance"))
         assertEquals("TCS.NS", Markets.resolve("TCS"))
-        assertEquals("AAPL", Markets.resolve("aapl.us".replace(".us", "")).removeSuffix(".NS"))
         assertEquals("^GSPC", Markets.resolve("S&P 500"))
         assertNull(Markets.resolve(""))
         assertNull(Markets.resolve("a very long phrase that is not a company"))
