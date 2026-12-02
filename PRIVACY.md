@@ -82,6 +82,7 @@ collection and resets the Analytics data on the phone.
 
 - **Open-Meteo** gets the city name when you ask about the weather.
 - **Photos (Photos permission):** only when you ask about a photo ("what is this?"), JARVIS reads your newest picture and sends a shrunken copy to Gemini with your key for that one question. Nothing is kept.
+- **Yahoo Finance:** when you ask for a market report (or have the morning report on), the share names on your list are sent to Yahoo Finance, which sees the usual connection details such as your IP address.
 - **GitHub (GitHub APK only):** when the app is opened it asks GitHub whether a newer build
   exists, and downloads it only when you tap Update. GitHub sees the usual connection details,
   such as your IP address; nothing you said or saved is sent.

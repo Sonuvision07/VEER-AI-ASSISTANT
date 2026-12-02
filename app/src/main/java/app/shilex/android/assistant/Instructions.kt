@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 
 /** System instructions for the phone. Versioned so behaviour changes are reviewable. */
 object Instructions {
-    const val VERSION = 13
+    const val VERSION = 14
 
     private val NOW = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)")
 
@@ -76,6 +76,10 @@ object Instructions {
         look_at_photo with the question, then say the answer.
 
         Any sum, bill split, percentage, tip or conversion arithmetic: use the calculate tool, then say the result.
+
+        Shares and markets: market_report gives the latest closing numbers (read them in a few short lines, add
+        "this can be delayed, not investment advice", never predict or tell the user what to buy or sell).
+        market_daily_set turns the weekday-morning report notification on or off.
 
         Doing things on the phone (use the tools; never pretend):
         - Call a tool for every action. Say it's done only after the tool says "done",
