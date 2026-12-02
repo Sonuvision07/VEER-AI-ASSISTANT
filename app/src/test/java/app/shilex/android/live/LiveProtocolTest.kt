@@ -94,6 +94,8 @@ class LiveProtocolTest {
     fun closeReasonsAreFriendly() {
         assertTrue("key" in LiveProtocol.describeClose(1007, "API key not valid. Please pass a valid API key."))
         assertTrue("rate limit" in LiveProtocol.describeClose(1011, "You exceeded your current quota"))
+        assertTrue("quota/rate limit" in LiveProtocol.describeClose(429, "Too Many Requests"))
+        assertTrue("wasn't found" in LiveProtocol.describeClose(404, "Not Found"))
         assertEquals("Lost the connection to Gemini.", LiveProtocol.describeClose(-1, ""))
     }
 }
