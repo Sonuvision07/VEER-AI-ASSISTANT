@@ -244,10 +244,10 @@ class VoiceService : Service() {
 
         @Volatile private var instance: VoiceService? = null
 
-        fun wakeWordWanted(context: Context): Boolean =
-            Settings(context).let { it.wakeWord || it.handsFree } &&
-                WakeEngine.available(context) &&
-                ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        /** Background wake-word and hands-free listening are intentionally disabled.
+         *  Voice starts only from an explicit mic tap or Android's explicit ASSIST gesture.
+         */
+        fun wakeWordWanted(context: Context): Boolean = false
 
         /**
          * Starts the service, or updates it if it's already running. A fresh start must
