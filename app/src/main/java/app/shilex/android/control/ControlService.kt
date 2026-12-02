@@ -2,18 +2,13 @@ package app.shilex.android.control
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
-import android.graphics.Bitmap
 import android.graphics.Path
 import android.graphics.Rect
-import android.os.Build
 import android.os.Bundle
-import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import app.shilex.android.Diag
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
 
 /**
  * JARVIS's phone control (Android Accessibility). It only acts when a tool asks, never on
@@ -263,33 +258,6 @@ class ControlService : AccessibilityService() {
         val x = metrics.widthPixels / 2f
         val (from, to) = if (down) metrics.heightPixels * 0.7f to metrics.heightPixels * 0.3f else metrics.heightPixels * 0.3f to metrics.heightPixels * 0.7f
         return swipe(x, from, x, to)
-    }
-
-    /**
-     * The screen as a software bitmap, or null when Android refuses: before Android 11, or a
-     * protected window (banking, payments and password screens come back as an error).
-     */
-    suspend fun screenshot(): Bitmap? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
-        return suspendCancellableCoroutine { done ->
-            takeScreenshot(
-                Display.DEFAULT_DISPLAY,
-                mainExecutor,
-                object : TakeScreenshotCallback {
-                    override fun onSuccess(result: ScreenshotResult) {
-                        val shot = result.hardwareBuffer.use { buffer ->
-                            Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)?.copy(Bitmap.Config.ARGB_8888, false)
-                        }
-                        done.resume(shot)
-                    }
-
-                    override fun onFailure(errorCode: Int) {
-                        Diag.w("control: screenshot refused ($errorCode)")
-                        done.resume(null)
-                    }
-                },
-            )
-        }
     }
 
     /**
