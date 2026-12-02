@@ -25,6 +25,15 @@ class MemoryCommandUtilsTest {
     @Test fun parsesDeleteCommand() {
         assertEquals(MemoryCommand.Delete("Call Mom"), parseMemoryCommand("Forget memory: Call Mom"))
     }
+    @Test fun parsesSearchCommand() {
+        assertEquals(MemoryCommand.Search("gym"), parseMemoryCommand("Search memory: gym"))
+    }
+    @Test fun searchFindsCaseInsensitivePartialMatches() {
+        assertEquals(listOf("Gym at 7 AM"), searchMemories(notes, "gYm"))
+    }
+    @Test fun searchDoesNotExposeAssistantNameMetadata() {
+        assertEquals(emptyList<String>(), searchMemories(listOf("VEER_ASSISTANT_NAME: Friday"), "Friday"))
+    }
     @Test fun ordinaryChatIsNotSavedAutomatically() {
         assertNull(parseMemoryCommand("I went to the gym today"))
     }
