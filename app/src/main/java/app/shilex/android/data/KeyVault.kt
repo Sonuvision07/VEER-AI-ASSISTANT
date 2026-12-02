@@ -24,7 +24,10 @@ class KeyVault(context: Context) {
     }
 
     fun write(name: String, value: String) {
-        prefs.edit().putString(name, encrypt(value)).apply()
+        // Commit ciphertext before callers remove any legacy plaintext copy.
+        check(prefs.edit().putString(name, encrypt(value)).commit()) {
+            "Could not persist encrypted vault data"
+        }
     }
 
     fun remove(name: String) {
@@ -69,6 +72,7 @@ class KeyVault(context: Context) {
 
     companion object {
         const val GEMINI_KEY = "gemini_api_key"
+        const val CLOUD_API_TOKEN = "veer_cloud_api_token"
         private const val KEYSTORE = "AndroidKeyStore"
         private const val ALIAS = "shilex_vault"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"

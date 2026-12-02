@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Phone control: reads windows and performs taps / gestures only when a tool asks. -->
+<!--
+  Screen control is an explicit, user-enabled feature. Minimize passive collection:
+  no screenshot capability and no content-change event stream. Screen content is
+  fetched only in response to a user-requested screen tool.
+-->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeViewScrolled"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeViewScrolled"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows|flagIncludeNotImportantViews"
+    android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows"
     android:canPerformGestures="true"
     android:canRetrieveWindowContent="true"
-    android:canTakeScreenshot="true"
+    android:canTakeScreenshot="false"
     android:description="@string/control_description"
     android:notificationTimeout="200"
     android:summary="@string/control_description" />

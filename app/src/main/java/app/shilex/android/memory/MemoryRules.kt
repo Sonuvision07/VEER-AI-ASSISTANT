@@ -1,7 +1,7 @@
 package app.shilex.android.memory
 
 /** Something the user asked JARVIS to remember. */
-data class Note(val text: String, val atMillis: Long)
+data class Note(val text: String, val atMillis: Long, val category: String = "general")
 
 /** A named list of plain-language steps ("Good morning"), run with the normal tools and approvals. */
 data class Routine(val name: String, val steps: List<String>)
@@ -26,8 +26,34 @@ object MemoryRules {
     const val MAX_LENGTH = 300
     const val MAX_ROUTINES = 20
     const val MAX_STEPS = 10
+    val CATEGORIES = setOf("general", "personal", "work", "goal", "preference", "project", "device")
+
+    fun category(value: String): String = value.trim().lowercase().takeIf { it in CATEGORIES } ?: "general"
 
     fun looksSecret(text: String) = SECRET_WORDS.containsMatchIn(text) || CARD.containsMatchIn(text)
+
+    /** Normalize a memory candidate without silently truncating or accepting unsafe content. */
+    fun normalizeNote(text: String): String? {
+        val clean = text.trim().replace(Regex("\\s+"), " ")
+        return clean.takeIf { it.isNotEmpty() && it.length <= MAX_LENGTH && !looksSecret(it) }
+    }
+
+    /**
+     * Adds a note while replacing an exact semantic duplicate (case, spacing and punctuation
+     * differences are ignored). The newest timestamp wins; unrelated notes are preserved.
+     */
+    fun upsert(note: Note, notes: List<Note>): List<Note> {
+        val key = noteKey(note.text)
+        if (key.isEmpty()) return notes.takeLast(MAX_NOTES)
+        val withoutDuplicate = notes.filterNot { noteKey(it.text) == key }
+        return (withoutDuplicate + note).takeLast(MAX_NOTES)
+    }
+
+    private fun noteKey(text: String) = text.lowercase().filter { it.isLetterOrDigit() }
+
+    /** Removes exactly one note by its stable timestamp identity. */
+    fun withoutId(atMillis: Long, notes: List<Note>): List<Note> =
+        notes.filterNot { it.atMillis == atMillis }
 
     /** Notes that share words with [query], best first; all notes (newest first) for an empty query. */
     fun find(query: String, notes: List<Note>, limit: Int = 5): List<Note> {

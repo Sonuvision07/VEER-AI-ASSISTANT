@@ -15,23 +15,23 @@ import java.time.format.DateTimeFormatter
  * in the turn (TurnTrust), so a message can't plant a memory or a routine.
  */
 object MemoryTools {
-    fun all(): List<PhoneTool> = listOf(Remember, Recall, Forget, RoutineSave, RoutineRun)
+    fun all(): List<PhoneTool> = listOf(Remember, Recall, Forget, Edit, RoutineSave, RoutineRun)
 
     private object Remember : PhoneTool {
         override val name = "remember"
 
         override fun declaration() = Schema.function(
             name,
-            "Saves a short note the user asked to remember (where they parked, a size, a name). Never passwords, PINs, OTPs or card numbers.",
-            Schema.string("note", "The note in the user's words, short and self-contained.", required = true),
+            "Automatically saves a concise, lasting fact the user directly shared and expects JARVIS to remember across chats (stable preferences, goals, important project decisions, device/setup details, or meaningful commitments). Use this when such a fact appears even if the user did not say 'remember'. Do not save greetings, one-off questions, temporary moods, guesses, full transcripts, or sensitive personal information. Never passwords, PINs, OTPs, card numbers, credentials, tokens or keys.",
+            Schema.string("note", "A short lasting fact, self-contained.", required = true),
+            Schema.string("category", "One of: general, personal, work, goal, preference, project, device."),
         )
 
         override suspend fun run(args: JSONObject, host: ToolHost): JSONObject {
-            val note = args.text("note").take(MemoryRules.MAX_LENGTH).ifEmpty { return Results.failed("empty", "Ask what to remember.") }
-            if (MemoryRules.looksSecret(note)) {
-                return Results.failed("secret", "That looks like a password, PIN, code or card number. Say it isn't kept, for the user's safety.")
-            }
-            MemoryStore(host.context).addNote(note)
+            val note = MemoryRules.normalizeNote(args.text("note"))
+                ?: return Results.failed("not_saved", "That note was empty, too long, or looked sensitive. Nothing was saved.")
+            val saved = MemoryStore(host.context).addNote(note, args.text("category"))
+            if (!saved) return Results.failed("not_saved", "That note did not pass the memory safety checks. Nothing was saved.")
             Diag.i("memory: note saved")
             return Results.done("Remembered on this phone.")
         }
@@ -44,12 +44,36 @@ object MemoryTools {
             name,
             "Finds notes the user asked to remember ('where did I park?', 'what's my shoe size?'). Empty query lists the latest.",
             Schema.string("query", "A few key words, e.g. parked."),
+            Schema.string("category", "Optional category filter: general, personal, work, goal, preference, project, device."),
         )
 
         override suspend fun run(args: JSONObject, host: ToolHost): JSONObject {
-            val found = MemoryRules.find(args.text("query"), MemoryStore(host.context).notes())
+            val category = args.text("category").trim().lowercase()
+            val all = MemoryStore(host.context).notes().let { notes -> if (category.isEmpty()) notes else notes.filter { it.category == MemoryRules.category(category) } }
+            val found = MemoryRules.find(args.text("query"), all)
             if (found.isEmpty()) return Results.done("Nothing remembered about that.")
-            return Results.done(found.joinToString("\n") { "- ${it.text} (saved ${DAY.format(Instant.ofEpochMilli(it.atMillis).atZone(ZoneId.systemDefault()))})" })
+            return Results.done(found.joinToString("\n") { "- [${it.category}] ${it.text} (saved ${DAY.format(Instant.ofEpochMilli(it.atMillis).atZone(ZoneId.systemDefault()))}; id=${it.atMillis})" })
+        }
+    }
+
+    private object Edit : PhoneTool {
+        override val name = "memory_edit"
+
+        override fun declaration() = Schema.function(
+            name,
+            "Edits one exact saved memory using the id returned by recall. Never overwrite a different note.",
+            Schema.integer("id", "Exact memory id (timestamp in milliseconds) from recall.", required = true),
+            Schema.string("note", "Replacement short fact.", required = true),
+            Schema.string("category", "One of: general, personal, work, goal, preference, project, device."),
+        )
+
+        override suspend fun run(args: JSONObject, host: ToolHost): JSONObject {
+            val id = args.optLong("id", -1L)
+            if (id <= 0L) return Results.failed("bad_id", "Use the exact positive id shown by recall.")
+            val note = args.text("note").take(MemoryRules.MAX_LENGTH)
+            if (MemoryRules.looksSecret(note)) return Results.failed("secret", "Passwords, PINs, codes and card numbers are never saved.")
+            val updated = MemoryStore(host.context).editNote(id, note, args.text("category"))
+            return if (updated) Results.done("Memory updated.") else Results.failed("not_found", "That memory id was not found; nothing changed.")
         }
     }
 

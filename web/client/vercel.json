@@ -1,0 +1,24 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/cloud-task-status",
+      "destination": "/api/cloud/control?route=status"
+    },
+    {
+      "source": "/api/cloud-task-history",
+      "destination": "/api/cloud/control?route=history"
+    },
+    {
+      "source": "/api/cloud-pair",
+      "destination": "/api/cloud/control?route=pair"
+    },
+    {
+      "source": "/api/cloud-pairing-code",
+      "destination": "/api/cloud/control?route=pairing-code"
+    },
+    {
+      "source": "/api/cloud-device-revoke",
+      "destination": "/api/cloud/control?route=revoke"
+    }
+  ]
+}

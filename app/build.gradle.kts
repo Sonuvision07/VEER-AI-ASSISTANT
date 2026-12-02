@@ -12,6 +12,8 @@ android {
     compileSdk = 36
 
     defaultConfig {
+        val cloudApiBaseUrl = providers.gradleProperty("VEER_CLOUD_API_BASE_URL").orNull ?: ""
+        buildConfigField("String", "CLOUD_API_BASE_URL", "\"$cloudApiBaseUrl\"")
         applicationId = "com.veer.jarvis"
         minSdk = 29
         targetSdk = 36

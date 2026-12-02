@@ -42,16 +42,16 @@ class Settings(context: Context) {
 
     /** Listen on the phone for the wake phrase between sessions (debug builds only for now). */
     var wakeWord: Boolean
-        get() = prefs.getBoolean("wake_word", false)
-        set(value) = prefs.edit().putBoolean("wake_word", value).apply()
+        get() = false
+        set(@Suppress("UNUSED_PARAMETER") value) { prefs.edit().putBoolean("wake_word", false).apply() }
 
     /**
      * Hands-free mode (opt-in): the wake word stays on in every app, phone navigation by voice
      * ("show numbers", "go back") runs on the phone, and listening comes back after each command.
      */
     var handsFree: Boolean
-        get() = prefs.getBoolean("hands_free", false)
-        set(value) = prefs.edit().putBoolean("hands_free", value).apply()
+        get() = false
+        set(@Suppress("UNUSED_PARAMETER") value) { prefs.edit().putBoolean("hands_free", false).apply() }
 
     /** Usage statistics: null = not asked yet (off), then the user's answer. Never content. */
     var analyticsConsent: Boolean?

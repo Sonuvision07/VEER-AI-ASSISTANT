@@ -7,8 +7,6 @@ import app.shilex.android.control.ActionGate
 import app.shilex.android.control.ControlRules
 import app.shilex.android.control.ControlService
 import app.shilex.android.control.ScreenText
-import app.shilex.android.control.SightAim
-import app.shilex.android.data.KeyVault
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 
@@ -18,7 +16,7 @@ import org.json.JSONObject
  * Allow on JARVIS's own card; money, password and settings apps are never touched.
  */
 object ScreenTools {
-    fun all(): List<PhoneTool> = listOf(UiRead, UiClick, UiTapSeen, UiType, UiScroll, UiKey, HandToUser)
+    fun all(): List<PhoneTool> = listOf(UiRead, UiClick, UiType, UiScroll, UiKey, HandToUser)
 
     /** The control service, or the tool result explaining why it can't be used. */
     private fun control(): Pair<ControlService?, JSONObject?> {
@@ -33,13 +31,11 @@ object ScreenTools {
         return service to null
     }
 
-    /** Reads the screen after an action, so the model sees the result without another call. */
+    /** Never fetch screen contents as a side effect of an action; user must request and approve ui_read. */
     private suspend fun afterAction(service: ControlService, did: String): JSONObject {
         service.overlay.showActive()
         delay(SETTLE_MS)
-        val snap = service.snapshot() ?: return Results.done("$did The screen couldn't be read.")
-        if (snap.blocked) return Results.done("$did Now in ${snap.appLabel}, which ${Branding.ASSISTANT_NAME} doesn't read.")
-        return Results.done("$did Screen now:\n" + ScreenText.describe(snap.appLabel, snap.elements, snap.more))
+        return Results.done("$did If you want me to inspect the result, ask me to read the screen.")
     }
 
     private fun blocked(app: String) = Results.failed(
@@ -65,6 +61,10 @@ object ScreenTools {
         override suspend fun run(args: JSONObject, host: ToolHost): JSONObject {
             val (service, problem) = control()
             service ?: return problem!!
+            val appName = service.foregroundPackage().ifEmpty { "the current app" }
+            if (!service.overlay.confirm("Allow VEER to read visible screen content in $appName?")) {
+                return Results.failed("cancelled", "The user did not approve screen reading. Do not retry without a new request.")
+            }
             val snap = service.snapshot() ?: return Results.failed("no_screen", "The screen couldn't be read.")
             if (snap.packageName == host.context.packageName) {
                 return Results.failed(
@@ -113,10 +113,14 @@ object ScreenTools {
         }
 
         /** (node, null) when found, (null, question) when several labels match, null when none. */
-        private fun target(service: ControlService, args: JSONObject): Pair<AccessibilityNodeInfo?, JSONObject?>? {
+        private suspend fun target(service: ControlService, args: JSONObject): Pair<AccessibilityNodeInfo?, JSONObject?>? {
             val number = args.optInt("number", 0)
             if (number > 0) return service.node(number)?.let { it to null }
             val label = args.text("label")
+            val appName = service.foregroundPackage().ifEmpty { "the current app" }
+            if (!service.overlay.confirm("Allow VEER to inspect $appName to find that control?")) {
+                return null to Results.failed("cancelled", "The user did not approve screen reading.")
+            }
             val snap = service.snapshot() ?: return null
             if (snap.blocked) return null to blocked(snap.appLabel)
             val matches = ScreenText.find(snap.elements, label)
@@ -154,68 +158,6 @@ object ScreenTools {
         }
     }
 
-    /**
-     * Click-by-sight: for buttons ui_read can't name (games, image-only buttons, canvases).
-     * The tap's risk is the worst of what the model asked for, what Gemini saw there and the
-     * control Android reports at that point, so a mislabelled Send still asks for Allow.
-     */
-    private object UiTapSeen : PhoneTool {
-        override val name = "ui_tap_seen"
-
-        override fun declaration() = Schema.function(
-            name,
-            "Taps something by looking at the screen. Only when ui_read doesn't list it (image buttons, " +
-                "games). Sends a screenshot to Gemini. Send, call, delete and similar taps show Allow first; pay is refused.",
-            Schema.string("target", "What to tap, as seen: e.g. \"the red play button in the middle\".", required = true),
-        )
-
-        override suspend fun run(args: JSONObject, host: ToolHost): JSONObject {
-            val (service, problem) = control()
-            service ?: return problem!!
-            val target = args.text("target").ifEmpty { return Results.failed("no_target", "Say what to tap.") }
-            val pkg = service.foregroundPackage()
-            if (pkg == host.context.packageName) return Results.failed("own_screen", "That's ${Branding.ASSISTANT_NAME} itself.")
-            if (ControlRules.blocked(pkg)) return blocked("this app")
-            val key = KeyVault(host.context).read(KeyVault.GEMINI_KEY)
-                ?: return Results.failed("no_key", "Looking at the screen needs the Gemini key.")
-            val shot = service.screenshot() ?: return Results.failed(
-                "no_sight",
-                "This screen can't be looked at (protected, or Android older than 11). The user taps this part.",
-            )
-            val seen = when (val found = SightAim(host.http, key).locate(shot, target)) {
-                is SightAim.Outcome.Found -> found
-                SightAim.Outcome.NotFound -> return Results.failed("not_seen", "Couldn't see \"$target\" on screen. Say what you see instead.")
-                is SightAim.Outcome.Failed -> return Results.failed("sight_failed", found.message)
-            }
-            val node = service.nodeAt(seen.x, seen.y)
-            val there = node?.packageName?.toString().orEmpty()
-            if (there == host.context.packageName) return Results.failed("own_screen", "That spot is ${Branding.ASSISTANT_NAME}'s own button.")
-            if (ControlRules.blocked(there)) return blocked("this app")
-            val label = node?.let(service::labelOf).orEmpty()
-            val risk = listOf(
-                ControlRules.clickRisk(target, ""),
-                ControlRules.clickRisk(seen.sees, ""),
-                ControlRules.clickRisk(label, node?.viewIdResourceName.orEmpty()),
-            ).maxBy { it.ordinal }
-            val name = ScreenText.shorten(label.ifEmpty { seen.sees }.ifEmpty { target })
-            if (risk == ControlRules.Risk.Money) return payment(name)
-            var approval: ActionGate.Approval? = null
-            val seenLabel = listOf(target, seen.sees).joinToString(" ")
-            if (risk != ControlRules.Risk.Safe) {
-                val gateKey = ActionGate.key(there.ifEmpty { pkg }, listOf(seenLabel, label).joinToString(" "), node?.viewIdResourceName.orEmpty())
-                approval = service.overlay.approve("Tap \"$name\"", gateKey)
-                    ?: return Results.failed("cancelled", "The user didn't allow it. Don't try again unless they ask.")
-            }
-            if (!service.tapAt(seen.x, seen.y, seenLabel, approval)) return Results.failed("tap_failed", "The tap didn't go through.")
-            return afterAction(service, "Tapped \"$name\" (by sight).")
-        }
-    }
-
-    /**
-     * Secure-screen handover: the steps JARVIS must not do (paying, a PIN, a password, an OTP,
-     * a banking or UPI app) go to the user with a "Your turn" card; after Done, JARVIS reads
-     * the screen again and carries on with the rest of the task.
-     */
     private object HandToUser : PhoneTool {
         override val name = "hand_to_user"
 
@@ -238,7 +180,13 @@ object ScreenTools {
             if (pkg == host.context.packageName || ControlRules.blocked(pkg)) {
                 return Results.done("The user tapped Done. The screen now is one ${Branding.ASSISTANT_NAME} doesn't read; ask what's next if unsure.")
             }
-            return afterAction(service, "The user tapped Done.")
+            val appName = service.foregroundPackage().ifEmpty { "the current app" }
+            if (!service.overlay.confirm("Allow VEER to read visible screen content in $appName after your step?")) {
+                return Results.done("The user tapped Done. Screen content was not read; ask the user to request a screen read if they want VEER to continue.")
+            }
+            val snap = service.snapshot() ?: return Results.done("The user tapped Done, but the screen couldn't be read.")
+            if (snap.blocked) return Results.done("The user tapped Done. The screen is in a protected app.")
+            return Results.done("The user tapped Done. Screen now:\n" + ScreenText.describe(snap.appLabel, snap.elements, snap.more))
         }
     }
 

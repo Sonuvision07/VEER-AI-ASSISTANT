@@ -5,9 +5,6 @@ import android.net.Uri
 import app.shilex.android.control.ControlRules
 import app.shilex.android.control.ControlService
 import app.shilex.android.control.ScreenText
-import app.shilex.android.control.SightAim
-import app.shilex.android.data.KeyVault
-import kotlinx.coroutines.delay
 import org.json.JSONObject
 
 /**
@@ -23,41 +20,6 @@ object BookingTools {
     /** Apps tried in order, matched by their name on the phone (no guessed package names). Paytm is a
      *  payments app, so it's only opened for the user, never controlled. */
     private val APPS = listOf("BookMyShow", "District", "Paytm")
-
-    /**
-     * Ticket apps search in the city they're set to, so a wrong city gives the wrong cinemas.
-     * When the asked-for city isn't on the app's screen, the phone changes it: it finds the
-     * city name at the top by sight, taps it, and searches the new one. Null when it's right
-     * now; otherwise what the model should do.
-     */
-    private suspend fun setCity(control: ControlService, host: ToolHost, city: String): JSONObject? {
-        if (city.isBlank() || shows(control, city)) return null
-        val key = KeyVault(host.context).read(KeyVault.GEMINI_KEY)
-        val shot = control.screenshot()
-        val seen = if (key != null && shot != null) SightAim(host.http, key).locate(shot, CITY_TARGET) else null
-        if (seen is SightAim.Outcome.Found) {
-            val there = control.nodeAt(seen.x, seen.y)
-            val label = there?.let(control::labelOf).orEmpty()
-            if (ControlRules.clickRisk(label.ifEmpty { seen.sees }, "") == ControlRules.Risk.Safe && control.tapAt(seen.x, seen.y)) {
-                delay(CITY_MS)
-                InAppSearch.open(control, city)
-                delay(CITY_MS)
-                if (shows(control, city)) return null
-            }
-        }
-        val snap = control.snapshot() ?: return Results.failed("no_screen", "The screen couldn't be read.")
-        return Results.done(
-            "The app isn't set to $city and changing it didn't work. Change it yourself with ui_click / ui_type now (the city " +
-                "name is near the top), then call book_tickets again. Don't ask the user to do it. Screen now:\n" +
-                ScreenText.describe(snap.appLabel, snap.elements, snap.more),
-        )
-    }
-
-    private fun shows(control: ControlService, city: String): Boolean =
-        control.snapshot()?.elements?.any { city.lowercase() in it.label.lowercase() } == true
-
-    private const val CITY_TARGET = "the current city name near the top of the screen (tapping it changes the city)"
-    private const val CITY_MS = 1_500L
 
     private object BookTickets : PhoneTool {
         override val name = "book_tickets"
@@ -88,7 +50,6 @@ object BookingTools {
                     // The phone searches for the film itself; the model takes over from its page.
                     val opened = AppTools.openAndRead(host, intent, app, "Opened ${app.label}.")
                     if (opened?.optString("status") != "done") return opened ?: Results.failed("not_opened", "${app.label} didn't open.")
-                    setCity(control, host, request.city)?.let { return it }
                     val searched = InAppSearch.open(control, request.movie)
                     val snap = control.snapshot() ?: return Results.done("Opened ${app.label}. $searched ${request.plan(searched = true)}")
                     return Results.done(

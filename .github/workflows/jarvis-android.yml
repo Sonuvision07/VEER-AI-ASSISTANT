@@ -3,11 +3,8 @@ name: VEER Jarvis APK
 on:
   push:
     branches: ["**"]
-    paths:
-      - "app/**"
-      - "gradle/**"
-      - "*.kts"
-      - ".github/workflows/jarvis-android.yml"
+  pull_request:
+    branches: ["**"]
   workflow_dispatch:
 
 permissions:
@@ -37,7 +34,7 @@ jobs:
         run: gradle --no-daemon :app:assembleGithubDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: VEER-Jarvis-apk
+          name: VEER Jarvis APK
           path: app/build/outputs/apk/github/debug/*.apk
           if-no-files-found: error
 
@@ -63,7 +60,6 @@ jobs:
         run: |
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/veer-jarvis.p12"
           export SHILEX_KEYSTORE="$RUNNER_TEMP/veer-jarvis.p12"
-          # Always higher than the first test builds (3), and grows with every run.
           export VEER_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
           gradle --no-daemon :app:assembleGithubRelease
           cp app/build/outputs/apk/github/release/*.apk "$RUNNER_TEMP/VEER-Jarvis.apk"
@@ -71,7 +67,7 @@ jobs:
           echo "VEER_VERSION_CODE=$VEER_VERSION_CODE" >> "$GITHUB_ENV"
           rm -f "$RUNNER_TEMP/veer-jarvis.p12"
       - name: Publish release
-        if: steps.keys.outputs.present == 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+        if: steps.keys.outputs.present == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
