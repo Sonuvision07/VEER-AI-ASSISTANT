@@ -36,6 +36,15 @@ class MemoryStore(context: Context) {
         saveNotes(edited)
         return true
     }
+    /** Deletes one memory by its stable timestamp identity. */
+    fun deleteNote(atMillis: Long): Boolean {
+        val all = notes()
+        val remaining = all.filterNot { it.atMillis == atMillis }
+        if (remaining.size == all.size) return false
+        saveNotes(remaining)
+        return true
+    }
+
     /** Removes the notes matching [query] (all of them for "all"); returns how many. */
     fun forget(query: String): Int {
         val all = notes()
