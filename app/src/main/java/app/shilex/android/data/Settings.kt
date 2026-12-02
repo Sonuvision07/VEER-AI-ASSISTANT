@@ -118,7 +118,7 @@ class Settings(context: Context) {
     /** The floating orb over other apps (needs "Display over other apps"). */
     var floatingOrb: Boolean
         get() = prefs.getBoolean("floating_orb", false)
-        set(value) = prefs.edit().putInt("orb_x", value).apply()
+        set(value) = prefs.edit().putBoolean("floating_orb", value).apply()
 
     /** Where the user last left the floating orb, in screen pixels; -1 = not moved yet. */
     var orbX: Int
