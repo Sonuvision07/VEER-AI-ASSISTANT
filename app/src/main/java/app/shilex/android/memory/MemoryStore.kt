@@ -39,7 +39,7 @@ class MemoryStore(context: Context) {
     /** Deletes one memory by its stable timestamp identity. */
     fun deleteNote(atMillis: Long): Boolean {
         val all = notes()
-        val remaining = all.filterNot { it.atMillis == atMillis }
+        val remaining = MemoryRules.withoutId(atMillis, all)
         if (remaining.size == all.size) return false
         saveNotes(remaining)
         return true
