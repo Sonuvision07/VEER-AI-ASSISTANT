@@ -46,6 +46,22 @@ class MemoryRulesTest {
     }
 
     @Test
+    fun memoryCategoriesAreValidatedAndLegacyNotesDefaultToGeneral() {
+        assertEquals("work", MemoryRules.category("WORK"))
+        assertEquals("general", MemoryRules.category("unknown"))
+        assertEquals("general", Note("Legacy memory", 1L).category)
+    }
+
+    @Test
+    fun duplicateRefreshPreservesLatestCategory() {
+        val old = Note("I work as an electrician", 1L, "work")
+        val updated = Note("I work as an electrician!", 2L, "project")
+        val result = MemoryRules.upsert(updated, listOf(old))
+        assertEquals(1, result.size)
+        assertEquals("project", result.single().category)
+    }
+
+    @Test
     fun notesAreFoundByTheirWords() {
         assertEquals("Parked on level 2, pillar B7", MemoryRules.find("where did I park", notes).first().text)
         assertEquals("Shoe size is 9 UK", MemoryRules.find("shoe size", notes).first().text)
