@@ -32,6 +32,12 @@ object MemoryRules {
 
     fun looksSecret(text: String) = SECRET_WORDS.containsMatchIn(text) || CARD.containsMatchIn(text)
 
+    /** Normalize a memory candidate without silently truncating or accepting unsafe content. */
+    fun normalizeNote(text: String): String? {
+        val clean = text.trim().replace(Regex("\\s+"), " ")
+        return clean.takeIf { it.isNotEmpty() && it.length <= MAX_LENGTH && !looksSecret(it) }
+    }
+
     /**
      * Adds a note while replacing an exact semantic duplicate (case, spacing and punctuation
      * differences are ignored). The newest timestamp wins; unrelated notes are preserved.
