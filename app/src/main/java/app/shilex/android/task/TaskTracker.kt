@@ -50,7 +50,7 @@ object TaskTracker {
         persistence = store
         val saved = store.load()
         _history.value = saved.history
-        _current.value = saved.current?.let(::recoverAfterRestart)
+        _current.value = saved.current?.let(TaskPersistenceCodec::recoverAfterRestart)
         persist()
     }
 
@@ -136,13 +136,6 @@ object TaskTracker {
         persistence?.save(task, history)
     }
 
-    private fun recoverAfterRestart(task: Task): Task = when (task.state) {
-        TaskState.Completed, TaskState.Failed -> task.copy(detail = "")
-        else -> task.copy(
-            state = TaskState.WaitingForYou,
-            detail = "VEER restarted. Review this interrupted task; no action was replayed.",
-        )
-    }
 }
 
 /**
