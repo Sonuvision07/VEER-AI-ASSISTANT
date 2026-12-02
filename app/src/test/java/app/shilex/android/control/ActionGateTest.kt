@@ -85,7 +85,7 @@ class ActionGateTest {
         )
         assertNotEquals(
             ActionGate.key("com.example", "Send", "button"),
-            ActionGate.key("com.other", "Send", "button),
+            ActionGate.key("com.other", "Send", "button"),
         )
     }
 
