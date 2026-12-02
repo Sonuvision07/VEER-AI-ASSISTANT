@@ -1618,6 +1618,20 @@ fun VeerApp() {
                 attachedFileName = null
                 return
             }
+            is MemoryCommand.Search -> {
+                val matches = searchMemories(memories, memoryCommand.query)
+                val reply = if (matches.isEmpty()) {
+                    "Boss, '" + memoryCommand.query + "' se milti hui koi saved memory nahi mili."
+                } else {
+                    "Boss, '" + memoryCommand.query + "' ke search results (" + matches.size + "):\n" +
+                        matches.mapIndexed { index, item -> (index + 1).toString() + ". " + item.removePrefix("USER_CONFIRMED: ") }.joinToString("\n")
+                }
+                addReply(reply)
+                attachedImageBase64 = null
+                attachedText = null
+                attachedFileName = null
+                return
+            }
             MemoryCommand.ListAll -> {
                 val saved = memories.filterNot { it.startsWith("VEER_ASSISTANT_NAME:") }
                 val reply = if (saved.isEmpty()) {
