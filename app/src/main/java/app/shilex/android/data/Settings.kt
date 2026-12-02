@@ -14,7 +14,9 @@ class Settings(context: Context) {
         set(value) = prefs.edit().putString("model", value).apply()
 
     var voice: String
-        get() = prefs.getString("voice", "Puck") ?: "Puck"
+        // Aoede: a warm, breezy female Gemini voice. "Puck" was the old male default; it is
+        // replaced unless the user picked another voice themselves.
+        get() = prefs.getString("voice", DEFAULT_VOICE)?.takeUnless { it == "Puck" } ?: DEFAULT_VOICE
         set(value) = prefs.edit().putString("voice", value).apply()
 
     /** "auto", "hinglish" or a language code (assistant/Languages), as on desktop. Old values
@@ -144,6 +146,7 @@ class Settings(context: Context) {
     val speechLanguages: List<String> = listOf("en-IN", "hi-IN")
 
     companion object {
+        const val DEFAULT_VOICE = "Aoede"
         const val DEFAULT_MODEL = "gemini-3.1-flash-live-preview"
     }
 }

@@ -26,6 +26,7 @@ class ReplyVoice(private val context: Context, private val main: Handler, privat
         tts = TextToSpeech(context) { status ->
             ready = status == TextToSpeech.SUCCESS
             tts?.language = Locale("en", "IN")
+            tts?.setPitch(1.2f) // a lighter, friendlier voice for the phone's own speech
             tts?.setAudioAttributes(
                 AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build(),
             )
