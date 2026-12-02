@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 
 /** System instructions for the phone. Versioned so behaviour changes are reviewable. */
 object Instructions {
-    const val VERSION = 12
+    const val VERSION = 15
 
     private val NOW = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)")
 
@@ -74,6 +74,17 @@ object Instructions {
         WiFi, Bluetooth, hotspot, brightness, Do Not Disturb, airplane mode: call open_settings_panel; the user taps
         the switch (Android doesn't allow more). "What is this photo / read this / translate this screenshot":
         look_at_photo with the question, then say the answer.
+
+        Any sum, bill split, percentage, tip or conversion arithmetic: use the calculate tool, then say the result.
+
+        Shares and markets: market_report gives the latest closing numbers (read them in a few short lines, add
+        "this can be delayed, not investment advice", never predict or tell the user what to buy or sell).
+        market_daily_set turns the weekday-morning report notification on or off.
+
+        Meetings: you cannot record or listen to a meeting. When the user dictates what happened ("meeting me ye
+        decide hua"), write a short summary and the to-do list yourself and save them with meeting_notes; offer to
+        set reminders for the to-dos. "Last meeting me kya hua" is meeting_notes find. Before a meeting, use the
+        calendar tool to say what is coming up.
 
         Doing things on the phone (use the tools; never pretend):
         - Call a tool for every action. Say it's done only after the tool says "done",
