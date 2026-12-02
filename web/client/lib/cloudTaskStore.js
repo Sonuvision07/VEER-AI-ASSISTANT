@@ -38,6 +38,19 @@ export function authenticate(req) {
   }
   return process.env.VEER_CLOUD_OWNER_ID || "primary";
 }
+export async function authenticateCloudRequest(req, sql) {
+  try { return authenticate(req); } catch (error) {
+    if (error?.status !== 401) throw error;
+  }
+  const match = /^Bearer ([A-Za-z0-9_-]{40,50})$/.exec(req.headers?.authorization || "");
+  if (!match) throw new CloudTaskError("Valid cloud bearer authentication required", 401);
+  const tokenHash = createHash("sha256").update(match[1], "utf8").digest("hex");
+  const rows = await sql`SELECT device_id,owner FROM veer_cloud_devices
+    WHERE token_hash=${tokenHash} AND revoked_at IS NULL LIMIT 1`;
+  if (!rows.length) throw new CloudTaskError("Invalid or revoked device credential", 401);
+  await sql`UPDATE veer_cloud_devices SET last_used_at=NOW() WHERE device_id=${rows[0].device_id}`;
+  return rows[0].owner;
+}
 export function getDatabase() {
   const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
   if (!url) throw new CloudTaskError("Cloud database is not configured", 503);
@@ -137,7 +150,8 @@ export async function handleCloud(req, res, action) {
   setCors(req, res);
   if (req.method === "OPTIONS") { res.statusCode = 204; return res.end(); }
   try {
-    const owner = authenticate(req), sql = getDatabase();
+    const sql = getDatabase();
+    const owner = await authenticateCloudRequest(req, sql);
     await ensureCloudSchema(sql);
     if (action === "create" && req.method === "POST") {
       const saved = await createTask(sql, owner, parsePayload(req));
