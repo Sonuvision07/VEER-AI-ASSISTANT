@@ -15,7 +15,7 @@ test("pairing code and device name inputs are validated", () => {
   assert.throws(() => validatePairingCode("123456"), /Invalid or expired/);
   assert.throws(() => validatePairingCode({}), /Invalid or expired/);
   assert.equal(normalizeDeviceName("  VEER Android  "), "VEER Android");
-  assert.equal(normalizeDeviceName("VEER\\u0000Android"), "VEERAndroid");
+  assert.equal(normalizeDeviceName("VEER\u0000Android"), "VEERAndroid");
   assert.throws(() => normalizeDeviceName("  "), /required/);
   assert.equal(normalizeDeviceName("x".repeat(80)).length, 48);
 });
