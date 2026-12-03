@@ -11,6 +11,11 @@ import app.shilex.android.Diag
 class UpdateReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        // An older session being cleaned up reports "aborted" too; it must not spoil the current one.
+        if (!Updater.isCurrent(intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1))) {
+            Diag.i("update: ignored an answer about an older session")
+            return
+        }
         val reason = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
         Diag.i("update: installer status $status ${Diag.clean(reason)}")
         when (status) {

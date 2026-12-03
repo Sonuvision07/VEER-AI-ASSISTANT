@@ -51,6 +51,11 @@ object Updater {
     private var checkedAt: Long? = null
     private var installing: Update? = null
 
+    /** The install session this app started last; answers about any other session are old news. */
+    @Volatile private var session = -1
+
+    fun isCurrent(id: Int) = id == session
+
     /** Called when the app comes to the front; asks GitHub at most every half hour. */
     fun checkIfDue() {
         val last = checkedAt
@@ -118,6 +123,7 @@ object Updater {
             if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
         val id = installer.createSession(params)
+        session = id
         try {
             installer.openSession(id).use { session ->
                 http.newCall(Request.Builder().url(update.url).build()).execute().use { response ->
@@ -153,7 +159,8 @@ object Updater {
     fun installFailed(status: Int, reason: String? = null) {
         mutable.value = UpdateState.Failed(
             when (status) {
-                PackageInstaller.STATUS_FAILURE_ABORTED -> "Update cancelled."
+                PackageInstaller.STATUS_FAILURE_ABORTED ->
+                    "Android stopped the update. If you didn't cancel it, close other floating bubbles or overlays and try again, or tap Browser."
                 PackageInstaller.STATUS_FAILURE_INVALID -> "Android says the downloaded file is not a valid app."
                 PackageInstaller.STATUS_FAILURE_STORAGE -> "Not enough free space on the phone."
                 PackageInstaller.STATUS_FAILURE_BLOCKED -> "The phone blocked the update (check Play Protect)."
