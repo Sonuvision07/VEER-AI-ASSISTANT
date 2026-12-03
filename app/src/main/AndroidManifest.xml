@@ -141,6 +141,16 @@
             android:name=".reminders.Reminders$ReminderReceiver"
             android:exported="false" />
         <receiver
+            android:name=".calendar.MeetingAlerts$AlertReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".calendar.MeetingAlerts$BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+        <receiver
             android:name=".market.MarketDaily$MarketReceiver"
             android:exported="false" />
         <receiver

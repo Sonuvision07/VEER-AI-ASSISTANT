@@ -131,3 +131,6 @@ any time. Uninstalling JARVIS deletes everything it kept on the phone.
 
 Questions or deletion requests: open an issue at github.com/h4harshill/jarvis-android, or write
 to the contact address on the Play Store listing.
+
+## Meeting heads-up
+If you turn it on, the calendar is read on this phone to show a notification 10 minutes before an event. Event details are not sent anywhere for this.

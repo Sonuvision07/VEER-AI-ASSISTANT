@@ -3,6 +3,9 @@ package app.shilex.android.ui
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.shilex.android.BuildConfig
 import app.shilex.android.Branding
 import app.shilex.android.assistant.ChatMemory
+import app.shilex.android.calendar.MeetingAlerts
 import app.shilex.android.assistant.AssistantViewModel
 import app.shilex.android.data.Settings as AppSettings
 import app.shilex.android.memory.MemoryStore
@@ -147,6 +151,29 @@ fun SettingsScreen(assistant: AssistantViewModel) {
                     "phone; Gemini gets a short summary only when you ask, with codes hidden.",
             ) {
                 TextButton(onClick = { open(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }) { Text(if (notifyOn) "Change" else "Turn on") }
+            }
+        }
+
+        Section("Meeting heads-up") {
+            val alerts = remember { MeetingAlerts(context) }
+            var alertsOn by remember { mutableStateOf(alerts.enabled) }
+            val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+                val ok = granted[Manifest.permission.READ_CALENDAR] == true
+                alerts.setEnabled(ok)
+                alertsOn = ok
+            }
+            SwitchRow(
+                "Tell me before meetings",
+                "A notification 10 minutes before each calendar event. Needs calendar access and notifications; " +
+                    "the calendar is read on this phone only.",
+                alertsOn,
+            ) { on ->
+                if (on) {
+                    ask.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.POST_NOTIFICATIONS))
+                } else {
+                    alerts.setEnabled(false)
+                    alertsOn = false
+                }
             }
         }
 

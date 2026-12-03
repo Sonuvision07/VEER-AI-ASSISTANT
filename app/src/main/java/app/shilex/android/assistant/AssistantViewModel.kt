@@ -27,6 +27,11 @@ import kotlinx.coroutines.flow.asStateFlow
 class AssistantViewModel(app: Application) : AndroidViewModel(app) {
     private val session = VoiceSession.get(app)
 
+    init {
+        // Re-arm the meeting heads-up whenever the app opens (cheap; does nothing when it is off).
+        runCatching { app.shilex.android.calendar.MeetingAlerts(app).schedule() }
+    }
+
     val state: StateFlow<UiState> = session.state
     val level: StateFlow<Float> = session.level
     val task: StateFlow<Task?> = TaskTracker.current
