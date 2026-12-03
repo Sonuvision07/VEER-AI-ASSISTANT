@@ -85,6 +85,7 @@ collection and resets the Analytics data on the phone.
 - **Yahoo Finance:** when you ask for a market report (or have the morning report on), the share names on your list are sent to Yahoo Finance, which sees the usual connection details such as your IP address.
 - **Web pages:** when you give a link to summarise, the page is fetched from your phone (the site sees your IP address); its text then goes to Gemini with your question. Lists are kept only on your phone.
 - **Past chats (on by default, Settings → Remember our chats):** the words of your chats are kept in a private file on your phone (at most 80 short lines) and, when a new chat starts, the recent ones go to Gemini with your key so it remembers. Not used while the phone is locked. Turn it off or press Forget chats to stop and delete.
+- **What it knows about you:** lasting facts you tell it (name, family, likes) are kept on your phone (at most 40 short lines) and sent to Gemini with your key at the start of each chat. Not used while the phone is locked. See and delete them in Settings → Privacy.
 - **GitHub (GitHub APK only):** when the app is opened it asks GitHub whether a newer build
   exists, and downloads it only when you tap Update. GitHub sees the usual connection details,
   such as your IP address; nothing you said or saved is sent.
