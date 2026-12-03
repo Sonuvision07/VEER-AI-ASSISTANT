@@ -116,6 +116,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("onboarded", false)
         set(value) = prefs.edit().putBoolean("onboarded", value).apply()
 
+    /** Keeping past chats on the phone and giving Gemini the recent ones at the start of each session. */
+    var chatMemory: Boolean
+        get() = prefs.getBoolean("chat_memory", true)
+        set(value) = prefs.edit().putBoolean("chat_memory", value).apply()
+
     /** The floating orb over other apps (needs "Display over other apps"). */
     var floatingOrb: Boolean
         get() = prefs.getBoolean("floating_orb", false)
