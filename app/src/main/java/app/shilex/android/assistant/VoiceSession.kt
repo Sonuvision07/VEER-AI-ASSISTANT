@@ -256,6 +256,7 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
                 java.time.ZonedDateTime.now(),
                 if (settings.learning) Habits.get(app).summaryUnlessLocked(app, java.time.LocalTime.now().hour) else "",
                 if (settings.chatMemory) ChatMemory.get(app).recentUnlessLocked() else "",
+                app.shilex.android.memory.ProfileStore.get(app).blockUnlessLocked(),
             ),
             voice = settings.voice,
             languages = settings.speechLanguages,

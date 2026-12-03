@@ -232,6 +232,19 @@ fun SettingsScreen(assistant: AssistantViewModel) {
                     TextButton(onClick = { chats.clear().also { chatLines = 0 } }) { Text("Forget chats") }
                 }
             }
+            val profile = remember { app.shilex.android.memory.ProfileStore.get(context) }
+            var facts by remember { mutableStateOf(profile.facts()) }
+            LifecycleResumeEffect(Unit) {
+                facts = profile.facts()
+                onPauseOrDispose { }
+            }
+            InfoRow(
+                "What ${Branding.ASSISTANT_NAME} knows about you",
+                if (facts.isEmpty()) "Nothing yet. Tell it about yourself (\"my name is ...\") and it remembers for every chat."
+                else facts.joinToString("\n") { "• $it" },
+            ) {
+                if (facts.isNotEmpty()) TextButton(onClick = { profile.remove("all"); facts = emptyList() }) { Text("Forget all") }
+            }
             val memory = remember { MemoryStore(context) }
             var notes by remember { mutableStateOf(memory.notes().size) }
             LifecycleResumeEffect(Unit) {
