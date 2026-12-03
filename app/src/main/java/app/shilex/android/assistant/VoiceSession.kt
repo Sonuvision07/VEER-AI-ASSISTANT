@@ -63,6 +63,20 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
     private val wave = WaveStop(app) { interrupt("a wave") }
     private val talkOver = TalkOver(speaker)
     private val transcript = Transcript()
+
+    /** Id of the last transcript line already written to the kept chat history. */
+    private var savedUpTo = -1L
+
+    /** Writes the finished lines since the last save to the phone's chat history (if the user allows it). */
+    private fun saveChat() {
+        if (!settings.chatMemory) return
+        val fresh = transcript.snapshot().filter { it.id > savedUpTo && it.text.isNotBlank() }
+        if (fresh.isEmpty()) return
+        savedUpTo = fresh.last().id
+        val now = System.currentTimeMillis()
+        val said = fresh.map { Said(it.fromUser, it.text, now) }
+        scope.launch(Dispatchers.IO) { ChatMemory.get(app).append(said) }
+    }
     private val tools = ToolRunner(
         app,
         http,
@@ -184,6 +198,7 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
         client.close()
         speaker.flush()
         transcript.endTurn()
+        saveChat()
         _state.update { it.copy(phase = Phase.Off) }
         _level.value = 0f
     }
@@ -240,6 +255,7 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
                 settings.replyLanguage,
                 java.time.ZonedDateTime.now(),
                 if (settings.learning) Habits.get(app).summaryUnlessLocked(app, java.time.LocalTime.now().hour) else "",
+                if (settings.chatMemory) ChatMemory.get(app).recentUnlessLocked() else "",
             ),
             voice = settings.voice,
             languages = settings.speechLanguages,
@@ -298,12 +314,14 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
                 replyStarted = false
                 speaker.flush()
                 transcript.endTurn()
+                saveChat()
             }
             LiveEvent.TurnComplete -> {
                 speaker.endReply()
                 logTurnEnd()
                 droppingReply = false
                 transcript.endTurn()
+                saveChat()
                 scope.launch {
                     while (speaker.isAudible(tailMs = 0)) delay(100)
                     wave.watch(false)

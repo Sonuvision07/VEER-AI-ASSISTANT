@@ -84,6 +84,7 @@ collection and resets the Analytics data on the phone.
 - **Photos (Photos permission):** only when you ask about a photo ("what is this?"), JARVIS reads your newest picture and sends a shrunken copy to Gemini with your key for that one question. Nothing is kept.
 - **Yahoo Finance:** when you ask for a market report (or have the morning report on), the share names on your list are sent to Yahoo Finance, which sees the usual connection details such as your IP address.
 - **Web pages:** when you give a link to summarise, the page is fetched from your phone (the site sees your IP address); its text then goes to Gemini with your question. Lists are kept only on your phone.
+- **Past chats (on by default, Settings → Remember our chats):** the words of your chats are kept in a private file on your phone (at most 80 short lines) and, when a new chat starts, the recent ones go to Gemini with your key so it remembers. Not used while the phone is locked. Turn it off or press Forget chats to stop and delete.
 - **GitHub (GitHub APK only):** when the app is opened it asks GitHub whether a newer build
   exists, and downloads it only when you tap Update. GitHub sees the usual connection details,
   such as your IP address; nothing you said or saved is sent.
