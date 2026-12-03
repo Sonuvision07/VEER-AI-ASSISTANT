@@ -78,6 +78,21 @@ class ActionGateTest {
 
 
     @Test
+    fun oversizedAccessibilityTargetsAreRefusedBeforeApprovalOrHashing() {
+        val tooLongLabel = "x".repeat(513)
+        val tooLongViewId = "v".repeat(513)
+        assertEquals(Reason.InvalidTarget, tap(tooLongLabel).reason)
+        assertEquals(
+            Reason.InvalidTarget,
+            ActionGate.tap("com.example", own, "Send", tooLongViewId, false, false, null, 1_000).reason,
+        )
+        assertEquals(
+            Reason.InvalidTarget,
+            ActionGate.tap("p".repeat(257), own, "Send", "", false, false, null, 1_000).reason,
+        )
+    }
+
+    @Test
     fun approvalKeyDoesNotHaveDelimiterCollisions() {
         assertNotEquals(
             ActionGate.key("com.example|other", "Send", "button"),
