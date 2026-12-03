@@ -150,17 +150,18 @@ object Updater {
         mutable.value = UpdateState.UpToDate
     }
 
-    fun installFailed(status: Int) {
+    fun installFailed(status: Int, reason: String? = null) {
         mutable.value = UpdateState.Failed(
             when (status) {
                 PackageInstaller.STATUS_FAILURE_ABORTED -> "Update cancelled."
+                PackageInstaller.STATUS_FAILURE_INVALID -> "Android says the downloaded file is not a valid app."
                 PackageInstaller.STATUS_FAILURE_STORAGE -> "Not enough free space on the phone."
                 PackageInstaller.STATUS_FAILURE_BLOCKED -> "The phone blocked the update (check Play Protect)."
                 PackageInstaller.STATUS_FAILURE_CONFLICT,
                 PackageInstaller.STATUS_FAILURE_INCOMPATIBLE,
                 -> "Android refused it: this build has a different signing key or doesn't fit this phone."
                 else -> "Android couldn't install it (code $status)."
-            },
+            } + (reason?.takeIf { it.isNotBlank() }?.let { " Android said: ${it.take(160)}" } ?: ""),
             installing,
         )
     }

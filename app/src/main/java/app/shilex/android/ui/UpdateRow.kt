@@ -1,5 +1,7 @@
 package app.shilex.android.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -50,9 +52,21 @@ fun UpdateRow() {
             UpdateState.Idle, UpdateState.UpToDate -> TextButton(onClick = { Updater.check() }) { Text("Check") }
             is UpdateState.Available -> TextButton(onClick = { Updater.install(context, s.update) }) { Text("Update") }
             is UpdateState.Confirm -> TextButton(onClick = { runCatching { context.startActivity(s.screen) } }) { Text("Install") }
-            is UpdateState.Failed -> TextButton(
-                onClick = { s.update?.let { Updater.install(context, it) } ?: Updater.check() },
-            ) { Text("Retry") }
+            is UpdateState.Failed -> {
+                TextButton(onClick = { s.update?.let { Updater.install(context, it) } ?: Updater.check() }) { Text("Retry") }
+                // Plan B: the browser downloads the same file and Android installs it over this app.
+                s.update?.let { u ->
+                    TextButton(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(u.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                )
+                            }
+                        },
+                    ) { Text("Browser") }
+                }
+            }
             UpdateState.Checking, UpdateState.Installing, is UpdateState.Downloading -> Unit
         }
     }
