@@ -11,7 +11,8 @@ import app.shilex.android.Diag
 class UpdateReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
-        Diag.i("update: installer status $status")
+        val reason = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+        Diag.i("update: installer status $status ${Diag.clean(reason)}")
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 val screen = if (Build.VERSION.SDK_INT >= 33) {
@@ -23,7 +24,7 @@ class UpdateReceiver : BroadcastReceiver() {
                 if (screen != null) Updater.needsConfirm(screen) else Updater.installFailed(status)
             }
             PackageInstaller.STATUS_SUCCESS -> Updater.installed()
-            else -> Updater.installFailed(status)
+            else -> Updater.installFailed(status, reason)
         }
     }
 }
