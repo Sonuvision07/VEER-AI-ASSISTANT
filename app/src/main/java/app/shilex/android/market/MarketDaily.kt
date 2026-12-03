@@ -53,16 +53,19 @@ class MarketDaily(private val context: Context) {
             val quotes = mutableListOf<Quote>()
             val missing = mutableListOf<String>()
             list.forEach { symbol ->
-                val quote = try {
-                    val request = Request.Builder()
-                        .url("https://query1.finance.yahoo.com/v8/finance/chart/${java.net.URLEncoder.encode(symbol, "UTF-8")}?range=5d&interval=1d")
-                        .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
-                        .build()
-                    client.newCall(request).execute().use { r -> if (r.isSuccessful) Markets.parseQuote(r.body?.string().orEmpty()) else null }
-                } catch (e: IOException) {
-                    null
-                } catch (e: org.json.JSONException) {
-                    null
+                // Two Yahoo hosts: if one is blocked or busy the other usually answers.
+                val quote = listOf("query1", "query2").firstNotNullOfOrNull { host ->
+                    try {
+                        val request = Request.Builder()
+                            .url("https://$host.finance.yahoo.com/v8/finance/chart/${java.net.URLEncoder.encode(symbol, "UTF-8")}?range=5d&interval=1d")
+                            .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
+                            .build()
+                        client.newCall(request).execute().use { r -> if (r.isSuccessful) Markets.parseQuote(r.body?.string().orEmpty()) else null }
+                    } catch (e: IOException) {
+                        null
+                    } catch (e: org.json.JSONException) {
+                        null
+                    }
                 }
                 if (quote != null) quotes += quote else missing += Markets.nameOf(symbol, "")
             }
