@@ -16,7 +16,7 @@ object ActionGate {
     enum class Verdict { Allow, NeedsApproval, Refuse }
 
     /** Why a refusal happened, for the spoken reply. */
-    enum class Reason { None, Locked, ProtectedApp, Password, Payment, Risky, Ad }
+    enum class Reason { None, Locked, ProtectedApp, Password, Payment, Risky, Ad, InvalidTarget }
 
     data class Decision(val verdict: Verdict, val reason: Reason, val risk: ControlRules.Risk = ControlRules.Risk.Safe)
 
@@ -69,6 +69,11 @@ object ActionGate {
         adNearby: Boolean = false,
     ): Decision {
         if (locked) return Decision(Verdict.Refuse, Reason.Locked)
+        // Accessibility labels and IDs come from other apps. Bound them before hashing or
+        // retaining an approval identity; never truncate because truncation could collide.
+        if (packageName.length > MAX_PACKAGE || label.length > MAX_LABEL || viewId.length > MAX_VIEW_ID) {
+            return Decision(Verdict.Refuse, Reason.InvalidTarget)
+        }
         if (packageName == ownPackage || ControlRules.blocked(packageName)) return Decision(Verdict.Refuse, Reason.ProtectedApp)
         if (password) return Decision(Verdict.Refuse, Reason.Password)
         // Never tap an ad (or the controls inside one), by number or by AI: an automated tap on
@@ -137,6 +142,7 @@ object ActionGate {
         Reason.Password -> "That's a password, PIN or code field. I never type or read those; a trusted person needs to fill it."
         Reason.Payment -> "That's a payment button. I never press those; a trusted person needs to do it."
         Reason.Ad -> "That's an ad. I never tap ads. Say skip ad, or pick another number."
+        Reason.InvalidTarget -> "That screen control has an invalid or unusually large identity. I won't operate it."
         Reason.Risky -> when (decision.risk) {
             ControlRules.Risk.Destructive -> "That button deletes or removes something."
             else -> "That button sends, calls, books or shares something."
@@ -165,6 +171,9 @@ object ActionGate {
     )
     private val SKIP = Regex("^skip( ad| ads)?( ▸| ►)?$", RegexOption.IGNORE_CASE)
 
+    private const val MAX_PACKAGE = 256
+    private const val MAX_LABEL = 512
+    private const val MAX_VIEW_ID = 512
     private const val APPROVAL_MS = 60_000L
     private val SECRET_FIELD = Regex("password|passcode|\\bpin\\b|otp|one.time|cvv|verification code|पासवर्ड|पिन", RegexOption.IGNORE_CASE)
 }
