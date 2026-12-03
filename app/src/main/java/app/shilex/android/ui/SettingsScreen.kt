@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.shilex.android.BuildConfig
 import app.shilex.android.Branding
+import app.shilex.android.assistant.ChatMemory
 import app.shilex.android.assistant.AssistantViewModel
 import app.shilex.android.data.Settings as AppSettings
 import app.shilex.android.memory.MemoryStore
@@ -210,6 +211,27 @@ fun SettingsScreen(assistant: AssistantViewModel) {
                     "Nothing is recorded. The diagnostic log keeps timings and states, never your words.",
             )
             InfoRow("Standby", "Between requests only the wake word runs; Gemini is disconnected.")
+            var chatOn by remember { mutableStateOf(prefs.chatMemory) }
+            val chats = remember { ChatMemory.get(context) }
+            var chatLines by remember { mutableStateOf(chats.count()) }
+            LifecycleResumeEffect(Unit) {
+                chatLines = chats.count()
+                onPauseOrDispose { }
+            }
+            SwitchRow(
+                "Remember our chats",
+                "${Branding.ASSISTANT_NAME} keeps what you both said (kept on this phone, $chatLines line(s)) and gives the recent part to Gemini " +
+                    "at the start of each chat, so a new chat carries on where the last one stopped. Not kept while the phone is locked.",
+                chatOn,
+            ) { on ->
+                chatOn = on
+                prefs.chatMemory = on
+            }
+            if (chatLines > 0) {
+                InfoRow("Past chats", "Delete the saved conversation from this phone.") {
+                    TextButton(onClick = { chats.clear().also { chatLines = 0 } }) { Text("Forget chats") }
+                }
+            }
             val memory = remember { MemoryStore(context) }
             var notes by remember { mutableStateOf(memory.notes().size) }
             LifecycleResumeEffect(Unit) {
