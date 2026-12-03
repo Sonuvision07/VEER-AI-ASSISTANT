@@ -152,5 +152,5 @@ object FloatingOrb {
         context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    private const val ORB_DP = 64
+    private const val ORB_DP = 44
 }
