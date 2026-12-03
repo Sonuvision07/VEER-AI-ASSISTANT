@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.shilex.android.BuildConfig
 import app.shilex.android.Branding
 import app.shilex.android.assistant.ChatMemory
+import app.shilex.android.briefing.MorningBrief
 import app.shilex.android.calendar.MeetingAlerts
 import app.shilex.android.assistant.AssistantViewModel
 import app.shilex.android.data.Settings as AppSettings
@@ -151,6 +152,27 @@ fun SettingsScreen(assistant: AssistantViewModel) {
                     "phone; Gemini gets a short summary only when you ask, with codes hidden.",
             ) {
                 TextButton(onClick = { open(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }) { Text(if (notifyOn) "Change" else "Turn on") }
+            }
+        }
+
+        Section("Morning briefing") {
+            val brief = remember { MorningBrief(context) }
+            var briefOn by remember { mutableStateOf(brief.enabled) }
+            var briefHour by remember { mutableStateOf(brief.hour) }
+            SwitchRow(
+                "Daily briefing",
+                "Every day at $briefHour:00 a notification with today's calendar, reminders and to-do list, read on this phone only. " +
+                    "Or just say \"good morning\" to ${Branding.ASSISTANT_NAME}.",
+                briefOn,
+            ) {
+                briefOn = it
+                brief.configure(it, briefHour)
+            }
+            InfoRow("Briefing time", "$briefHour:00") {
+                TextButton(onClick = {
+                    briefHour = if (briefHour >= 10) 5 else briefHour + 1
+                    brief.configure(briefOn, briefHour)
+                }) { Text("Change") }
             }
         }
 

@@ -63,6 +63,8 @@ object Capabilities {
         Capability("meeting_notes", "Meeting notes", Risk.Low),
         Capability("market_report", "Market report", Risk.Low),
         Capability("market_daily_set", "Morning market report", Risk.Low),
+        Capability("day_brief", "Today's summary", Risk.Medium),
+        Capability("briefing_daily_set", "Morning briefing", Risk.Low),
         Capability("calculate", "Calculate", Risk.Low),
         Capability("open_settings_panel", "Open a settings panel", Risk.Low),
         Capability("look_at_photo", "Look at a photo", Risk.Medium),

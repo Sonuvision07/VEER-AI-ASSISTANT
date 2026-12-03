@@ -134,3 +134,6 @@ to the contact address on the Play Store listing.
 
 ## Meeting heads-up
 If you turn it on, the calendar is read on this phone to show a notification 10 minutes before an event. Event details are not sent anywhere for this.
+
+## Morning briefing
+If you turn it on, today's calendar, your reminders and your to-do list are read on this phone to show a notification. When you ask for a briefing by voice, that summary goes to Gemini like any other answer.

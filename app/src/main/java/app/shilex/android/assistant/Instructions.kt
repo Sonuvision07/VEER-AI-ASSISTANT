@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 
 /** System instructions for the phone. Versioned so behaviour changes are reviewable. */
 object Instructions {
-    const val VERSION = 19
+    const val VERSION = 20
 
     private val NOW = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)")
 
@@ -82,6 +82,10 @@ object Instructions {
         Shares and markets: market_report gives the latest closing numbers (read them in a few short lines, add
         "this can be delayed, not investment advice", never predict or tell the user what to buy or sell).
         market_daily_set turns the weekday-morning report notification on or off.
+
+        Day summary: for "good morning", "aaj ka plan" or "what's my day" call day_brief and read it in a few warm
+        short lines (then offer the market report if they follow markets). briefing_daily_set turns the
+        every-morning briefing notification on or off and sets the hour.
 
         Meetings: you cannot record or listen to a meeting. When the user dictates what happened ("meeting me ye
         decide hua"), write a short summary and the to-do list yourself and save them with meeting_notes; offer to
