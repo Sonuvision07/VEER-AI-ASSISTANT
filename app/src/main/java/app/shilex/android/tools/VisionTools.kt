@@ -31,6 +31,19 @@ object VisionParse {
         return size
     }
 
+    /** A fast text+picture model from a models list (JSON from the models endpoint), or null. */
+    fun pickModel(json: String): String? {
+        val models = JSONObject(json).optJSONArray("models") ?: return null
+        val names = (0 until models.length()).map { models.getJSONObject(it) }
+            .filter { m ->
+                val methods = m.optJSONArray("supportedGenerationMethods")
+                methods != null && (0 until methods.length()).any { methods.getString(it) == "generateContent" }
+            }
+            .map { it.optString("name").removePrefix("models/") }
+            .filter { n -> "flash" in n && listOf("image", "live", "tts", "audio", "embed", "robotics", "computer").none { it in n } }
+        return names.sortedDescending().firstOrNull()
+    }
+
     /** The text of a generateContent answer, or null. */
     fun text(json: String): String? {
         val candidates = JSONObject(json).optJSONArray("candidates") ?: return null
@@ -50,7 +63,8 @@ object VisionParse {
 object VisionTools {
     fun all(): List<PhoneTool> = listOf(LookAtPhoto)
 
-    private const val API = "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent"
+    private const val BASE = "https://generativelanguage.googleapis.com/v1beta"
+    private const val FIRST_MODEL = "gemini-flash-latest"
     private const val MAX_SIDE = 1024
 
     private val PERMISSION =
@@ -112,8 +126,21 @@ object VisionTools {
                 .put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", Base64.encodeToString(jpeg, Base64.NO_WRAP))))
             val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", parts)))
                 .toString().toRequestBody("application/json".toMediaType())
-            val request = Request.Builder().url(API).header("x-goog-api-key", key).post(body).build()
-            host.http.newBuilder().readTimeout(java.time.Duration.ofSeconds(60)).build().newCall(request).execute().use { r ->
+            val client = host.http.newBuilder().readTimeout(java.time.Duration.ofSeconds(60)).build()
+            fun call(model: String) = client.newCall(
+                Request.Builder().url("$BASE/models/$model:generateContent").header("x-goog-api-key", key).post(body).build(),
+            ).execute()
+            var response = call(FIRST_MODEL)
+            if (response.code == 404) {
+                // That name isn't offered to this key: use the best fast model it does list.
+                response.close()
+                val listed = client.newCall(Request.Builder().url("$BASE/models?pageSize=200").header("x-goog-api-key", key).build())
+                    .execute().use { l -> if (l.isSuccessful) l.body?.string().orEmpty() else "" }
+                val model = if (listed.isEmpty()) null else VisionParse.pickModel(listed)
+                    ?: throw IOException("This Gemini key has no model that can look at pictures.")
+                response = call(model ?: throw IOException("Gemini couldn't list its models. Try again in a minute."))
+            }
+            response.use { r ->
                 if (!r.isSuccessful) {
                     throw IOException(
                         when (r.code) {

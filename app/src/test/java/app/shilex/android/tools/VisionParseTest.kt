@@ -21,6 +21,21 @@ class VisionParseTest {
     }
 
     @Test
+    fun picksAFastTextModelThatCanGenerate() {
+        fun m(name: String, vararg methods: String) = "{\"name\":\"models/$name\",\"supportedGenerationMethods\":[${methods.joinToString(",") { "\"$it\"" }}]}"
+        val json = "{\"models\":[" + listOf(
+            m("gemini-3-flash", "generateContent"),
+            m("gemini-3.8-flash", "generateContent"),
+            m("gemini-3.8-flash-image", "generateContent"),
+            m("gemini-live-flash", "bidiGenerateContent"),
+            m("gemini-3.8-pro", "generateContent"),
+            m("gemini-3.8-flash-tts", "generateContent"),
+        ).joinToString(",") + "]}"
+        assertEquals("gemini-3.8-flash", VisionParse.pickModel(json))
+        assertNull(VisionParse.pickModel("{}"))
+    }
+
+    @Test
     fun noTextIsNull() {
         assertNull(VisionParse.text("""{"candidates":[{"content":{"parts":[{"text":" "}]}}]}"""))
         assertNull(VisionParse.text("""{"promptFeedback":{"blockReason":"SAFETY"}}"""))
