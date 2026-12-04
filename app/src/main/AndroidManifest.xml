@@ -161,6 +161,16 @@
             </intent-filter>
         </receiver>
         <receiver
+            android:name=".telegram.TelegramDaily$TelegramReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".telegram.TelegramDaily$BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+        <receiver
             android:name=".market.MarketDaily$MarketReceiver"
             android:exported="false" />
         <receiver

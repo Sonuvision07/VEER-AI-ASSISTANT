@@ -137,3 +137,6 @@ If you turn it on, the calendar is read on this phone to show a notification 10 
 
 ## Morning briefing
 If you turn it on, today's calendar, your reminders and your to-do list are read on this phone to show a notification. When you ask for a briefing by voice, that summary goes to Gemini like any other answer.
+
+## Telegram
+If you add your own bot token, it is stored encrypted on this phone. The phone talks to Telegram directly to post what you queued and to copy posts from the chats you chose. Nothing goes through our servers. Videos are sent from your phone to Telegram only when posted.

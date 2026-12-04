@@ -360,7 +360,7 @@ class ToolRunner(
 
     companion object {
         /** Tools that take the user's words as content (a message, typed text). */
-        private val DICTATION_TOOLS = setOf("reply_prepare", "reply_send", "whatsapp_send", "sms_send", "email_compose", "ui_type")
+        private val DICTATION_TOOLS = setOf("reply_prepare", "reply_send", "whatsapp_send", "sms_send", "email_compose", "ui_type", "telegram_post", "telegram_queue_add")
         private const val DICTATION_MS = 60_000L
         private val CHAT_STOPS = setOf("band karo", "ban karo", "bandh karo", "band kar do", "bas", "bas karo", "stop", "stop it", "bye", "that s all", "thats all", "goodbye")
 

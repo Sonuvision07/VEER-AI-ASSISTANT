@@ -1,0 +1,187 @@
+package app.shilex.android.ui
+
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import app.shilex.android.telegram.Chat
+import app.shilex.android.telegram.QueuedPost
+import app.shilex.android.telegram.TelegramDaily
+import app.shilex.android.telegram.TelegramException
+import app.shilex.android.telegram.TelegramRules
+import app.shilex.android.telegram.TelegramStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Settings for the user's own Telegram bot: token, group, daily time, queue and source chats. */
+@Composable
+fun TelegramSection() {
+    val context = LocalContext.current
+    val store = remember { TelegramStore(context) }
+    val daily = remember { TelegramDaily(context) }
+    val scope = rememberCoroutineScope()
+
+    var hasToken by remember { mutableStateOf(store.token != null) }
+    var tokenText by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("") }
+    var chats by remember { mutableStateOf(store.chats) }
+    var target by remember { mutableStateOf(store.target) }
+    var sources by remember { mutableStateOf(store.sources) }
+    var on by remember { mutableStateOf(store.on) }
+    var hour by remember { mutableStateOf(store.hour) }
+    var queue by remember { mutableStateOf(store.queue) }
+    var draft by remember { mutableStateOf("") }
+    var pickedVideo by remember { mutableStateOf<String?>(null) }
+
+    fun <T> work(block: () -> T, done: (T) -> Unit) {
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { runCatching(block) }
+            result.onSuccess(done).onFailure { status = (it as? TelegramException)?.message ?: "Something went wrong" }
+        }
+    }
+
+    val pickVideo = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            pickedVideo = uri.toString()
+        }
+    }
+
+    Section("Telegram") {
+        InfoRow(
+            "Your own bot",
+            "Make a bot with @BotFather in Telegram (/newbot), paste its token here, then add the bot to your group as an admin. " +
+                "The token stays encrypted on this phone.",
+        )
+        if (!hasToken) {
+            OutlinedTextField(
+                value = tokenText,
+                onValueChange = { tokenText = it },
+                label = { Text("Bot token") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            TextButton(onClick = {
+                val t = tokenText.trim()
+                if (!TelegramRules.validToken(t)) {
+                    status = "That doesn't look like a bot token (123456789:AA...)."
+                } else {
+                    work({ TelegramBot2.check(t) }) { name ->
+                        store.token = t
+                        tokenText = ""
+                        hasToken = true
+                        status = "Connected to @$name."
+                    }
+                }
+            }) { Text("Save token") }
+        } else {
+            InfoRow("Bot connected", "Token saved.") {
+                TextButton(onClick = {
+                    store.token = null
+                    hasToken = false
+                    daily.configure(false)
+                    on = false
+                }) { Text("Remove") }
+            }
+            InfoRow(
+                "Groups",
+                if (chats.isEmpty()) "Add the bot to your group, send any message there, then tap Find." else "Tap to choose where to post, and where to copy from.",
+            ) {
+                TextButton(onClick = {
+                    work({ daily.findChats() }) {
+                        chats = it
+                        status = if (it.isEmpty()) "No group yet. Send a message in the group first." else "Found ${it.size} chat(s)."
+                    }
+                }) { Text("Find") }
+            }
+            chats.forEach { chat -> ChatRow(chat, chat.id == target, chat.id in sources,
+                onPost = { target = chat.id; store.target = chat.id },
+                onCopy = {
+                    sources = if (chat.id in sources) sources - chat.id else sources + chat.id
+                    store.sources = sources
+                },
+            ) }
+
+            SwitchRow(
+                "Post one item every day",
+                "At $hour:00 the next item in the queue goes to your group, and new posts from the chats you copy from are copied over. " +
+                    "Copy only from groups you own or have permission for.",
+                on,
+            ) {
+                on = it
+                daily.configure(it, hour)
+            }
+            InfoRow("Posting time", "$hour:00") {
+                TextButton(onClick = {
+                    hour = if (hour >= 23) 0 else hour + 1
+                    daily.configure(on, hour)
+                }) { Text("Change") }
+            }
+
+            InfoRow("Queue", "${queue.size} waiting" + if (store.last.isNotBlank()) ". Last: ${store.last}" else "")
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                label = { Text("Caption or message") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { pickVideo.launch(arrayOf("video/*")) }) { Text(if (pickedVideo == null) "Pick video" else "Video chosen") }
+                TextButton(onClick = {
+                    val next = TelegramRules.push(queue, QueuedPost(draft.trim(), pickedVideo))
+                    if (next == null) {
+                        status = "Write something or pick a video first."
+                    } else {
+                        queue = next
+                        store.queue = next
+                        draft = ""
+                        pickedVideo = null
+                        status = "Added to the queue."
+                    }
+                }) { Text("Add to queue") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = {
+                    work({ daily.postNext() }) { line -> status = line; queue = store.queue }
+                }) { Text("Post next now") }
+                TextButton(onClick = {
+                    work({ daily.relay() }) { n -> status = if (n == 0) "Nothing new to copy." else "Copied $n post(s)." }
+                }) { Text("Copy now") }
+            }
+        }
+        if (status.isNotBlank()) Text(status, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+@Composable
+private fun ChatRow(chat: Chat, isTarget: Boolean, isSource: Boolean, onPost: () -> Unit, onCopy: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(chat.title.ifBlank { chat.id.toString() }, Modifier.weight(1f))
+        TextButton(onClick = onPost) { Text(if (isTarget) "Posting here" else "Post here") }
+        TextButton(onClick = onCopy) { Text(if (isSource) "Copying" else "Copy from") }
+    }
+}
+
+private object TelegramBot2 {
+    fun check(token: String): String = app.shilex.android.telegram.TelegramBot(token).me()
+}
