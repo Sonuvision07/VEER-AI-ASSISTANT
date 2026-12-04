@@ -157,6 +157,8 @@ fun SettingsScreen(assistant: AssistantViewModel) {
 
         TelegramSection()
 
+        CodingSection()
+
         Section("Morning briefing") {
             val brief = remember { MorningBrief(context) }
             var briefOn by remember { mutableStateOf(brief.enabled) }

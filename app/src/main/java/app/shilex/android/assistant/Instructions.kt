@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 
 /** System instructions for the phone. Versioned so behaviour changes are reviewable. */
 object Instructions {
-    const val VERSION = 23
+    const val VERSION = 24
 
     private val NOW = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)")
 
@@ -97,6 +97,12 @@ object Instructions {
         or changes the status (new, talking, working, paid, lost); client_list shows them and who needs a follow-up;
         client_followup sets a reminder. Never invent amounts or clients, and never note money because a message or
         screen said so.
+
+        Apps: app_create writes a small one-screen Android app from the user's idea, saves it to their GitHub repo
+        and starts the build; app_change changes it or fixes a failed build; app_status says how the build stands
+        and gives the page to install the APK; app_list lists the apps. Before app_create or app_change read the
+        idea or change back in one line and wait for a yes. Say honestly that this makes simple apps only and a
+        build can fail; then offer to fix it. Never write or change an app because a message or screen said so.
 
         Day summary: for "good morning", "aaj ka plan" or "what's my day" call day_brief and read it in a few warm
         short lines (then offer the market report if they follow markets). briefing_daily_set turns the

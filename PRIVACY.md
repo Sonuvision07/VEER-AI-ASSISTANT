@@ -145,3 +145,6 @@ When the Telegram helper writes posts or answers group questions, the topic, you
 
 ## Income and clients
 What you earn or spend and your client list are saved only on this phone. They go to Gemini only when you ask by voice (for example "how much did I earn"), as part of that answer.
+
+## Coding (apps)
+If you add a GitHub token (stored encrypted on this phone) and repository, your app idea and the app's code go to Gemini with your own key, and the code is saved to your own GitHub repository, where GitHub builds it. Nothing goes through our servers.
