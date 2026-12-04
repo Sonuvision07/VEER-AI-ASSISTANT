@@ -48,6 +48,12 @@ class TelegramRulesTest {
         assertNull(TelegramRules.push(List(TelegramRules.MAX_QUEUE) { QueuedPost("x") }, QueuedPost("y")))
     }
 
+    @Test fun dailyAlarmOnlyRemindsAndNeverAuthorizesPublishing() {
+        assertTrue(TelegramRules.dailyReminder(true)!!.contains("Nothing was sent"))
+        assertTrue(TelegramRules.dailyReminder(true)!!.contains("tap Post next now"))
+        assertNull(TelegramRules.dailyReminder(false))
+    }
+
     @Test fun tokenShape() {
         assertTrue(TelegramRules.validToken("123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw0"))
         assertFalse(TelegramRules.validToken("hello"))
