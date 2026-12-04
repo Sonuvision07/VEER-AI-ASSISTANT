@@ -124,8 +124,7 @@ fun TelegramSection() {
 
             SwitchRow(
                 "Daily posting reminder",
-                "At $hour:00 the next item in the queue goes to your group, and new posts from the chats you copy from are copied over. " +
-                    "Copy only from groups you own or have permission for.",
+                "At $hour:00 VEER reminds you that a post is queued. Nothing is sent automatically; open this screen and tap Post next now to review and publish. Copying from source chats also happens only when you tap Copy now.",
                 on,
             ) {
                 on = it
