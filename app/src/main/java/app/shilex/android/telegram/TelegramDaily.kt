@@ -78,19 +78,10 @@ class TelegramDaily(private val context: Context) {
     }
 
     internal fun fire() {
-        schedule() // tomorrow's, before anything can fail
-        if (!store.on) return
-        store.last = try {
-            val copied = relay()
-            val posted = postNext()
-            (if (copied > 0) "Copied $copied post(s). " else "") + posted
-        } catch (e: TelegramException) {
-            Diag.w("telegram: ${Diag.clean(e.message)}")
-            "Failed: ${e.message}"
-        } catch (e: Exception) {
-            Diag.w("telegram: ${Diag.clean(e.message)}")
-            "Failed: ${e.javaClass.simpleName}"
-        }
+        schedule()
+        TelegramRules.dailyReminder(store.on)?.let { store.last = it }
+        // Background alarms never publish or relay. Public content requires a fresh
+        // foreground user action; the queue remains untouched until then.
     }
 
     private fun pending(): PendingIntent = PendingIntent.getBroadcast(
