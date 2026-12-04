@@ -195,7 +195,7 @@ fun TelegramSection() {
                     work({ daily.postNext() }) { line -> status = line; queue = store.queue }
                 }) { Text("Post next now") }
                 TextButton(onClick = {
-                    work({ daily.relay() }) { n -> status = if (n == 0) "Nothing new to copy." else "Copied $n post(s)." }
+                    work({ daily.process() }) { note -> status = if (note.isEmpty()) "Nothing new." else "Done: $note." }
                 }) { Text("Copy now") }
             }
         }

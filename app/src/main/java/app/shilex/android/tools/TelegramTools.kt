@@ -91,8 +91,8 @@ object TelegramTools {
             notReady(store)?.let { return it }
             if (store.sources.isEmpty()) return Results.failed("no_sources", "No source chat is chosen. Tell the user to pick one in Settings → Telegram.")
             return try {
-                val n = withContext(Dispatchers.IO) { TelegramDaily(host.context).relay() }
-                Results.done(if (n == 0) "Nothing new to copy." else "Copied $n post(s).")
+                val note = withContext(Dispatchers.IO) { TelegramDaily(host.context).process() }
+                Results.done(if (note.isEmpty()) "Nothing new to copy." else "Done: $note.")
             } catch (e: TelegramException) {
                 Results.failed("telegram", e.message.orEmpty())
             }
