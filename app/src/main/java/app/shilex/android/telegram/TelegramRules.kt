@@ -77,4 +77,7 @@ object TelegramRules {
     fun validToken(token: String): Boolean = Regex("^\\d{5,}:[A-Za-z0-9_-]{30,}$").matches(token.trim())
 
     fun caption(text: String): String = text.take(MAX_CAPTION)
+
+    /** Background alarms may remind, but never publish without a fresh foreground tap. */
+    fun dailyReminder(enabled: Boolean): String? = if (enabled) "Reminder: a Telegram post is queued. Nothing was sent. Open Settings → Telegram and tap Post next now to review and publish it." else null
 }
