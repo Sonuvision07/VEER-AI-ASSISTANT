@@ -123,7 +123,7 @@ fun TelegramSection() {
             ) }
 
             SwitchRow(
-                "Post one item every day",
+                "Daily posting reminder",
                 "At $hour:00 the next item in the queue goes to your group, and new posts from the chats you copy from are copied over. " +
                     "Copy only from groups you own or have permission for.",
                 on,
