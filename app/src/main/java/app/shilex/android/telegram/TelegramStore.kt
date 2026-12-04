@@ -13,9 +13,45 @@ class TelegramStore(context: Context) {
         get() = vault.read(TOKEN)
         set(value) = if (value.isNullOrBlank()) vault.remove(TOKEN) else vault.write(TOKEN, value.trim())
 
-    var target: Long
-        get() = prefs.getLong("target", 0)
-        set(v) = prefs.edit().putLong("target", v).apply()
+    /** Every group a post goes to. (An older single "target" is carried over.) */
+    var targets: Set<Long>
+        get() = prefs.getStringSet("targets", null)?.mapNotNull { it.toLongOrNull() }?.toSet()
+            ?: prefs.getLong("target", 0).takeIf { it != 0L }?.let { setOf(it) }.orEmpty()
+        set(v) = prefs.edit().putStringSet("targets", v.map { it.toString() }.toSet()).apply()
+
+    var topic: String
+        get() = prefs.getString("topic", "").orEmpty()
+        set(v) = prefs.edit().putString("topic", v.trim()).apply()
+
+    var language: String
+        get() = prefs.getString("language", "Hinglish").orEmpty()
+        set(v) = prefs.edit().putString("language", v.trim()).apply()
+
+    /** Jarvis writes posts itself when the queue is empty. */
+    var auto: Boolean
+        get() = prefs.getBoolean("auto", false)
+        set(v) = prefs.edit().putBoolean("auto", v).apply()
+
+    /** Welcome new members, delete links from non-admins, answer from the FAQ when addressed. */
+    var manage: Boolean
+        get() = prefs.getBoolean("manage", false)
+        set(v) = prefs.edit().putBoolean("manage", v).apply()
+
+    var welcome: String
+        get() = prefs.getString("welcome", "").orEmpty()
+        set(v) = prefs.edit().putString("welcome", v.trim()).apply()
+
+    var faq: String
+        get() = prefs.getString("faq", "").orEmpty()
+        set(v) = prefs.edit().putString("faq", v.trim()).apply()
+
+    var botName: String
+        get() = prefs.getString("bot_name", "").orEmpty()
+        set(v) = prefs.edit().putString("bot_name", v).apply()
+
+    var recent: List<String>
+        get() = prefs.getString("recent", "").orEmpty().split("\u0001").filter { it.isNotBlank() }
+        set(v) = prefs.edit().putString("recent", v.takeLast(10).joinToString("\u0001")).apply()
 
     var on: Boolean
         get() = prefs.getBoolean("on", false)

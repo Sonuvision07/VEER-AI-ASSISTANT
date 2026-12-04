@@ -11,11 +11,11 @@ import org.json.JSONObject
 
 /** The user's own Telegram bot: queue posts, post now, copy from source groups, and check how it stands. */
 object TelegramTools {
-    fun all(): List<PhoneTool> = listOf(TelegramStatus, TelegramQueueAdd, TelegramPost, TelegramRelay)
+    fun all(): List<PhoneTool> = listOf(TelegramStatus, TelegramQueueAdd, TelegramPost, TelegramRelay, TelegramWrite)
 
     private fun notReady(store: TelegramStore): JSONObject? = when {
         store.token == null -> Results.failed("no_token", "Telegram isn't set up. Tell the user to add the bot token in Settings → Telegram.")
-        store.target == 0L -> Results.failed("no_group", "No group is chosen. Tell the user to pick one in Settings → Telegram.")
+        store.targets.isEmpty() -> Results.failed("no_group", "No group is chosen. Tell the user to pick one in Settings → Telegram.")
         else -> null
     }
 
@@ -28,8 +28,8 @@ object TelegramTools {
             val s = TelegramStore(host.context)
             val setup = when {
                 s.token == null -> "No bot token yet."
-                s.target == 0L -> "No group chosen yet."
-                else -> "Group: ${s.nameOf(s.target)}."
+                s.targets.isEmpty() -> "No group chosen yet."
+                else -> "Posting to: ${s.targets.joinToString { s.nameOf(it) }}."
             }
             return Results.done(
                 "$setup Daily posting ${if (s.on) "on at %d:00".format(s.hour) else "off"}. ${s.queue.size} post(s) queued. " +
@@ -64,7 +64,7 @@ object TelegramTools {
 
         override fun declaration() = Schema.function(
             name,
-            "Posts a text message to the user's Telegram group right now. Read the text back and wait for a yes first.",
+            "Posts a text message to all of the user's chosen Telegram groups right now. Read the text back and wait for a yes first.",
             Schema.string("text", "Exactly what to post.", required = true),
         )
 
@@ -73,8 +73,8 @@ object TelegramTools {
             notReady(store)?.let { return it }
             val text = args.text("text").ifEmpty { return Results.failed("no_text", "Ask what to post.") }
             return try {
-                withContext(Dispatchers.IO) { TelegramDaily(host.context).postText(text) }
-                Results.done("Posted to ${store.nameOf(store.target)}.")
+                val n = withContext(Dispatchers.IO) { TelegramDaily(host.context).postText(text) }
+                Results.done("Posted to $n group(s).")
             } catch (e: TelegramException) {
                 Results.failed("telegram", e.message.orEmpty())
             }
@@ -93,6 +93,28 @@ object TelegramTools {
             return try {
                 val n = withContext(Dispatchers.IO) { TelegramDaily(host.context).relay() }
                 Results.done(if (n == 0) "Nothing new to copy." else "Copied $n post(s).")
+            } catch (e: TelegramException) {
+                Results.failed("telegram", e.message.orEmpty())
+            }
+        }
+    }
+
+    private object TelegramWrite : PhoneTool {
+        override val name = "telegram_write_posts"
+
+        override fun declaration() = Schema.function(
+            name,
+            "Has Gemini write new posts for the user's Telegram groups (about the topic set in Settings) and puts them in the queue. They are not posted until their turn.",
+            Schema.integer("count", "How many posts, 1 to 10; default 5."),
+        )
+
+        override suspend fun run(args: JSONObject, host: ToolHost): JSONObject {
+            val store = TelegramStore(host.context)
+            if (store.topic.isEmpty()) return Results.failed("no_topic", "No topic is set. Ask the user what the groups are about, and tell them to type it in Settings → Telegram.")
+            val count = (if (args.has("count")) args.optInt("count", 5) else 5).coerceIn(1, 10)
+            return try {
+                val n = withContext(Dispatchers.IO) { TelegramDaily(host.context).writePosts(count) }
+                Results.done("Wrote $n post(s) and queued them. ${store.queue.size} waiting.")
             } catch (e: TelegramException) {
                 Results.failed("telegram", e.message.orEmpty())
             }

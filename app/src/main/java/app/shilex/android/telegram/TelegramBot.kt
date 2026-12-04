@@ -47,6 +47,19 @@ class TelegramBot(private val token: String, private val client: OkHttpClient = 
         form("sendMessage", "chat_id" to chat.toString(), "text" to text.take(TelegramRules.MAX_TEXT))
     }
 
+    fun reply(chat: Long, to: Long, text: String) {
+        form("sendMessage", "chat_id" to chat.toString(), "text" to text.take(TelegramRules.MAX_TEXT), "reply_to_message_id" to to.toString())
+    }
+
+    fun delete(chat: Long, message: Long) {
+        form("deleteMessage", "chat_id" to chat.toString(), "message_id" to message.toString())
+    }
+
+    fun isAdmin(chat: Long, user: Long): Boolean {
+        val status = form("getChatMember", "chat_id" to chat.toString(), "user_id" to user.toString()).optJSONObject("result")?.optString("status")
+        return status == "creator" || status == "administrator"
+    }
+
     fun copyMessage(to: Long, from: Long, messageId: Long) {
         form("copyMessage", "chat_id" to to.toString(), "from_chat_id" to from.toString(), "message_id" to messageId.toString())
     }

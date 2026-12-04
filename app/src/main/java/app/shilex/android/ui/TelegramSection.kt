@@ -44,13 +44,19 @@ fun TelegramSection() {
     var tokenText by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var chats by remember { mutableStateOf(store.chats) }
-    var target by remember { mutableStateOf(store.target) }
+    var targets by remember { mutableStateOf(store.targets) }
     var sources by remember { mutableStateOf(store.sources) }
     var on by remember { mutableStateOf(store.on) }
     var hour by remember { mutableStateOf(store.hour) }
     var queue by remember { mutableStateOf(store.queue) }
     var draft by remember { mutableStateOf("") }
     var pickedVideo by remember { mutableStateOf<String?>(null) }
+    var topic by remember { mutableStateOf(store.topic) }
+    var language by remember { mutableStateOf(store.language) }
+    var auto by remember { mutableStateOf(store.auto) }
+    var manage by remember { mutableStateOf(store.manage) }
+    var welcome by remember { mutableStateOf(store.welcome) }
+    var faq by remember { mutableStateOf(store.faq) }
 
     fun <T> work(block: () -> T, done: (T) -> Unit) {
         scope.launch {
@@ -105,7 +111,7 @@ fun TelegramSection() {
             }
             InfoRow(
                 "Groups",
-                if (chats.isEmpty()) "Add the bot to your group, send any message there, then tap Find." else "Tap to choose where to post, and where to copy from.",
+                if (chats.isEmpty()) "Add the bot to your group, send any message there, then tap Find." else "Choose every group to post to (you can pick several), and where to copy from.",
             ) {
                 TextButton(onClick = {
                     work({ daily.findChats() }) {
@@ -114,8 +120,11 @@ fun TelegramSection() {
                     }
                 }) { Text("Find") }
             }
-            chats.forEach { chat -> ChatRow(chat, chat.id == target, chat.id in sources,
-                onPost = { target = chat.id; store.target = chat.id },
+            chats.forEach { chat -> ChatRow(chat, chat.id in targets, chat.id in sources,
+                onPost = {
+                    targets = if (chat.id in targets) targets - chat.id else targets + chat.id
+                    store.targets = targets
+                },
                 onCopy = {
                     sources = if (chat.id in sources) sources - chat.id else sources + chat.id
                     store.sources = sources
@@ -136,6 +145,28 @@ fun TelegramSection() {
                     daily.configure(on, hour)
                 }) { Text("Change") }
             }
+
+
+            InfoRow("Content", "What the groups are about and in which language. Jarvis writes posts from this.")
+            OutlinedTextField(value = topic, onValueChange = { topic = it; store.topic = it }, label = { Text("Topic (e.g. cricket news, fitness tips)") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = language, onValueChange = { language = it; store.language = it }, label = { Text("Language (Hindi, Hinglish, English)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            SwitchRow(
+                "Write posts by itself",
+                "When the queue is empty, Gemini writes 7 new posts about your topic. You can still add your own.",
+                auto,
+            ) { auto = it; store.auto = it }
+            TextButton(onClick = {
+                work({ daily.writePosts(5) }) { n -> status = "Wrote $n post(s)."; queue = store.queue }
+            }) { Text("Write 5 posts now") }
+
+            SwitchRow(
+                "Group manager",
+                "Every ~10 minutes: welcome new members, delete links sent by non-admins, and answer questions from the FAQ when someone writes @yourbot. " +
+                    "The bot must be an admin who can delete messages. Android may delay this when the phone sleeps.",
+                manage,
+            ) { manage = it; store.manage = it; daily.schedulePoll() }
+            OutlinedTextField(value = welcome, onValueChange = { welcome = it; store.welcome = it }, label = { Text("Welcome message ({name} = member)") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = faq, onValueChange = { faq = it; store.faq = it }, label = { Text("FAQ: what the bot may answer from") }, modifier = Modifier.fillMaxWidth())
 
             InfoRow("Queue", "${queue.size} waiting" + if (store.last.isNotBlank()) ". Last: ${store.last}" else "")
             OutlinedTextField(
@@ -176,8 +207,8 @@ fun TelegramSection() {
 private fun ChatRow(chat: Chat, isTarget: Boolean, isSource: Boolean, onPost: () -> Unit, onCopy: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(chat.title.ifBlank { chat.id.toString() }, Modifier.weight(1f))
-        TextButton(onClick = onPost) { Text(if (isTarget) "Posting here" else "Post here") }
-        TextButton(onClick = onCopy) { Text(if (isSource) "Copying" else "Copy from") }
+        TextButton(onClick = onPost) { Text(if (isTarget) "Posting ✓" else "Post here") }
+        TextButton(onClick = onCopy) { Text(if (isSource) "Copying ✓" else "Copy from") }
     }
 }
 

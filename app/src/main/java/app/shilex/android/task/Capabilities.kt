@@ -66,6 +66,7 @@ object Capabilities {
         Capability("telegram_status", "Telegram status", Risk.Low),
         Capability("telegram_queue_add", "Queue a Telegram post", Risk.Medium),
         Capability("telegram_post", "Post to Telegram", Risk.High),
+        Capability("telegram_write_posts", "Write Telegram posts", Risk.Medium),
         Capability("telegram_relay", "Copy posts to Telegram", Risk.Medium),
         Capability("day_brief", "Today's summary", Risk.Medium),
         Capability("briefing_daily_set", "Morning briefing", Risk.Low),

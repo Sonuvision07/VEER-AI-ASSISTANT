@@ -140,3 +140,5 @@ If you turn it on, today's calendar, your reminders and your to-do list are read
 
 ## Telegram
 If you add your own bot token, it is stored encrypted on this phone. The phone talks to Telegram directly to post what you queued and to copy posts from the chats you chose. Nothing goes through our servers. Videos are sent from your phone to Telegram only when posted.
+
+When the Telegram helper writes posts or answers group questions, the topic, your FAQ text and the question go to Gemini with your own key. Group messages are read only from groups your bot was added to.
