@@ -42,7 +42,7 @@ class CodeRulesTest {
 
     @Test fun workflowHasInputAndGuard() {
         assertTrue(CodeRules.WORKFLOW.contains("workflow_dispatch"))
-        assertTrue(CodeRules.WORKFLOW.contains("run-name: Build \${'$'}{{ inputs.project }}"))
+        assertTrue(CodeRules.WORKFLOW.contains("run-name: Build " + "$" + "{{ inputs.project }}"))
         assertTrue(CodeRules.WORKFLOW.contains("grep -Eq"))
         assertTrue(CodeRules.WORKFLOW.contains("gh release create"))
     }
