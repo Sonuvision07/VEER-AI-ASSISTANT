@@ -31,6 +31,7 @@ object Briefing {
         events: List<CalEvent>,
         reminders: List<Reminder>,
         lists: Map<String, List<String>>,
+        money: String = "",
     ): String = buildString {
         val day: LocalDate = now.toLocalDate()
         append(greeting(now)).append(".\n")
@@ -63,6 +64,7 @@ object Briefing {
             todo.take(MAX_TODO).forEach { append("- ").append(short(it)).append('\n') }
             if (todo.size > MAX_TODO) append("- …and ${todo.size - MAX_TODO} more\n")
         }
+        if (money.isNotBlank()) append(money).append('\n')
     }.trimEnd()
 
     private fun short(text: String): String {

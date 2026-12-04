@@ -54,7 +54,11 @@ class MorningBrief(private val context: Context) {
             emptyList()
         }
         val lists = Lists.decode(context.getSharedPreferences("lists", Context.MODE_PRIVATE).getString("all", null))
-        return Briefing.build(now, events, Reminders(context).all(), lists)
+        val store = app.shilex.android.money.MoneyStore(context)
+        val money = app.shilex.android.money.Ledger.briefingLine(store.entries, LocalDate.now())
+        val stale = app.shilex.android.money.Clients.stale(store.clients, LocalDate.now()).take(3)
+        val followUp = if (stale.isEmpty()) "" else "Follow up: " + stale.joinToString { it.name } + "."
+        return Briefing.build(now, events, Reminders(context).all(), lists, listOf(money, followUp).filter { it.isNotEmpty() }.joinToString("\n"))
     }
 
     internal fun fire() {
