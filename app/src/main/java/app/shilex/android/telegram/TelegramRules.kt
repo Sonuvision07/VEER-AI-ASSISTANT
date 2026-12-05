@@ -79,7 +79,7 @@ object TelegramRules {
     fun caption(text: String): String = text.take(MAX_CAPTION)
 
     /** Background alarms may remind, but never publish without a fresh foreground tap. */
-    fun dailyReminder(enabled: Boolean): String? = if (enabled) "Reminder: a Telegram post is queued. Nothing was sent. Open Settings → Telegram and tap Post next now to review and publish it." else null
+    fun dailyReminder(enabled: Boolean): String? = if (enabled) "Reminder: a Telegram post is queued. Nothing was sent or copied. Open Settings → Telegram and tap Post next now to review and publish it." else null
 
     data class Member(val chat: Long, val name: String)
     data class Link(val chat: Long, val message: Long, val sender: Long)

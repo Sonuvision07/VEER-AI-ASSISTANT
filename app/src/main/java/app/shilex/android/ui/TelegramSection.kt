@@ -54,7 +54,8 @@ fun TelegramSection() {
     var topic by remember { mutableStateOf(store.topic) }
     var language by remember { mutableStateOf(store.language) }
     var auto by remember { mutableStateOf(store.auto) }
-    var manage by remember { mutableStateOf(store.manage) }
+    var manage by remember { mutableStateOf(false) }
+    store.manage = false
     var welcome by remember { mutableStateOf(store.welcome) }
     var faq by remember { mutableStateOf(store.faq) }
 
@@ -160,11 +161,10 @@ fun TelegramSection() {
             }) { Text("Write 5 posts now") }
 
             SwitchRow(
-                "Group manager",
-                "Every ~10 minutes: welcome new members, delete links sent by non-admins, and answer questions from the FAQ when someone writes @yourbot. " +
-                    "The bot must be an admin who can delete messages. Android may delay this when the phone sleeps.",
-                manage,
-            ) { manage = it; store.manage = it; daily.schedulePoll() }
+                "Group manager (paused for safety)",
+                "Automatic welcomes, replies and message deletion are disabled. They will return only with per-action preview and approval.",
+                false,
+            ) { manage = false; store.manage = false; daily.schedulePoll() }
             OutlinedTextField(value = welcome, onValueChange = { welcome = it; store.welcome = it }, label = { Text("Welcome message ({name} = member)") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = faq, onValueChange = { faq = it; store.faq = it }, label = { Text("FAQ: what the bot may answer from") }, modifier = Modifier.fillMaxWidth())
 
@@ -195,8 +195,8 @@ fun TelegramSection() {
                     work({ daily.postNext() }) { line -> status = line; queue = store.queue }
                 }) { Text("Post next now") }
                 TextButton(onClick = {
-                    work({ daily.process() }) { note -> status = if (note.isEmpty()) "Nothing new." else "Done: $note." }
-                }) { Text("Copy now") }
+                    work({ daily.process() }) { note -> status = note }
+                }) { Text("Copy now (paused)") }
             }
         }
         if (status.isNotBlank()) Text(status, modifier = Modifier.padding(top = 4.dp))
