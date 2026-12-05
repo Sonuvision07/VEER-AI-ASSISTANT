@@ -154,3 +154,6 @@ When you ask for a video, your idea, the script text, picture descriptions and t
 
 ## Video editor
 Editing happens on this phone. If you turn on auto captions, only the sound of the clip is sent to Gemini with your own key; the picture is never sent. Results are saved in Movies/VEER.
+
+## Safety check-up
+The scam check and the phone check-up run on this phone. When you read out a message for the scam check, the message goes to Gemini like any other thing you say. The check-up lists only apps that have an icon and never sends that list anywhere except in the answer you ask for.

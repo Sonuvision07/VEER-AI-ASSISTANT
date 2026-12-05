@@ -79,6 +79,8 @@ object Capabilities {
         Capability("app_status", "App build status", Risk.Medium),
         Capability("app_list", "List my apps", Risk.Low),
         Capability("video_edit", "Edit a video", Risk.Medium),
+        Capability("scam_check", "Check a message for scams", Risk.Low),
+        Capability("security_check", "Phone safety check-up", Risk.Medium),
         Capability("short_make", "Make a Short video", Risk.Medium),
         Capability("day_brief", "Today's summary", Risk.Medium),
         Capability("briefing_daily_set", "Morning briefing", Risk.Low),
