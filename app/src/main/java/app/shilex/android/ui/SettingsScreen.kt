@@ -130,6 +130,8 @@ fun SettingsScreen(assistant: AssistantViewModel) {
 
         LockScreenSection()
 
+        Section("My voice") { MyVoiceRows(context, prefs) }
+
         Section("Floating orb") {
             var orbOn by remember { mutableStateOf(prefs.floatingOrb && FloatingOrb.allowed(context)) }
             LifecycleResumeEffect(Unit) {
@@ -380,3 +382,71 @@ private fun engineText(engine: String?) = when (engine) {
 
 private fun versionName(context: android.content.Context): String =
     runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
+
+
+private val VOICE_LINES = listOf(
+    "Hello Jarvis, aaj mausam kaisa hai? Kal subah meeting kitne baje hai?",
+    "Mere liye ek reminder lagao, aur batao aaj ka din kaisa rahega.",
+    "Ek, do, teen, chaar, paanch. Mera naam aur meri aawaz yaad rakho.",
+)
+
+@Composable
+private fun MyVoiceRows(context: android.content.Context, prefs: AppSettings) {
+    var saved by remember { mutableStateOf(prefs.voicePrint != null) }
+    var only by remember { mutableStateOf(prefs.onlyMyVoice) }
+    var note by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+
+    fun record() {
+        busy = true
+        note = "Bol rahe raho, 12 second... " + VOICE_LINES.joinToString(" ")
+        val pcm = java.io.ByteArrayOutputStream()
+        val mic = app.shilex.android.audio.MicRecorder { synchronized(pcm) { pcm.write(it) } }
+        if (!mic.start()) {
+            busy = false
+            note = "Mic busy hai. Jarvis ko band karke dobara try karo."
+            return
+        }
+        scope.launch {
+            kotlinx.coroutines.delay(12_000)
+            mic.stop()
+            val bytes = synchronized(pcm) { pcm.toByteArray() }
+            val shorts = ShortArray(bytes.size / 2) { ((bytes[2 * it].toInt() and 0xFF) or (bytes[2 * it + 1].toInt() shl 8)).toShort() }
+            val profile = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                app.shilex.android.voiceprint.VoicePrint.enroll(shorts)
+            }
+            busy = false
+            if (profile == null) {
+                note = "Aawaz saaf nahi mili. Phone ke paas, thoda zor se bolke dobara try karo."
+            } else {
+                prefs.voicePrint = profile.encode()
+                saved = true
+                note = "Aapki voice save ho gayi (sirf numbers, audio nahi)."
+            }
+        }
+    }
+
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) record() else note = "Mic ki permission chahiye."
+    }
+    InfoRow(
+        "Meri voice yaad karo",
+        if (saved) "Voice save hai. Dobara record karke badal sakte ho." else "12 second bolna hai. Sirf numbers phone me rehte hain, audio save ya upload nahi hota.",
+    ) {
+        TextButton(enabled = !busy, onClick = {
+            if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) record() else ask.launch(android.Manifest.permission.RECORD_AUDIO)
+        }) { Text(if (busy) "Sun raha hoon" else "Record") }
+    }
+    if (note.isNotBlank()) Text(note, style = MaterialTheme.typography.bodySmall)
+    InfoRow("Sirf meri voice", if (saved) "On rakhoge to doosre log bolenge to Jarvis nahi sunega. Ye pakka lock nahi hai." else "Pehle apni voice record karo.") {
+        androidx.compose.material3.Switch(checked = only && saved, enabled = saved, onCheckedChange = { only = it; prefs.onlyMyVoice = it })
+    }
+    if (saved) {
+        InfoRow("Meri voice hatao", "Saved voice-print delete ho jayega.") {
+            TextButton(onClick = { prefs.voicePrint = null; prefs.onlyMyVoice = false; saved = false; only = false; note = "" }) { Text("Delete") }
+        }
+    }
+}

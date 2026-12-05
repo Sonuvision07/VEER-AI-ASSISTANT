@@ -5,6 +5,8 @@ import android.content.Context
 import android.os.SystemClock
 import app.shilex.android.Diag
 import app.shilex.android.audio.MicRecorder
+import app.shilex.android.voiceprint.SpeakerGate
+import app.shilex.android.voiceprint.VoicePrint
 import app.shilex.android.audio.TalkOver
 import app.shilex.android.audio.WaveStop
 import app.shilex.android.audio.MusicPause
@@ -382,7 +384,22 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
         _level.value = loudness(level)
         if (level > loudest) loudest = level
         if (!replyStarted && level >= VOICE_LEVEL) voiceAt = SystemClock.elapsedRealtime()
-        client.sendAudio(pcm)
+        val gate = gateFor()
+        if (gate == null) client.sendAudio(pcm) else gate.feed(pcm).forEach(client::sendAudio)
+    }
+
+    private var gate: SpeakerGate? = null
+    private var gateKey: String? = null
+
+    /** The "only my voice" filter, or null when it is off or no voice is saved yet. */
+    private fun gateFor(): SpeakerGate? {
+        val saved = settings.voicePrint
+        if (!settings.onlyMyVoice || saved == null) return null
+        if (saved != gateKey) {
+            gateKey = saved
+            gate = VoicePrint.Profile.decode(saved)?.let { SpeakerGate(it) }
+        }
+        return gate
     }
 
     private fun logTurnEnd() {

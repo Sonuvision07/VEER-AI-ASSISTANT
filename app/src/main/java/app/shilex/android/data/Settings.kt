@@ -121,6 +121,16 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("chat_memory", true)
         set(value) = prefs.edit().putBoolean("chat_memory", value).apply()
 
+    /** The owner's voice-print (numbers only, never audio), kept on this phone. */
+    var voicePrint: String?
+        get() = prefs.getString("voice_print", null)
+        set(value) = prefs.edit().putString("voice_print", value).apply()
+
+    /** When on, only the owner's voice is passed on to Gemini. */
+    var onlyMyVoice: Boolean
+        get() = prefs.getBoolean("only_my_voice", false)
+        set(value) = prefs.edit().putBoolean("only_my_voice", value).apply()
+
     /** The floating orb over other apps (needs "Display over other apps"). */
     var floatingOrb: Boolean
         get() = prefs.getBoolean("floating_orb", false)
