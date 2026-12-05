@@ -35,7 +35,7 @@ import androidx.media3.transformer.Transformer
 import app.shilex.android.data.KeyVault
 import app.shilex.android.telegram.GeminiText
 import app.shilex.android.tools.ImageParse
-import com.google.common.collect.ImmutableList
+import androidx.media3.effect.TextureOverlay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -205,7 +205,7 @@ class VideoMaker(private val context: Context, private val voice: String) {
             setSpan(BackgroundColorSpan(0xAA000000.toInt()), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         val settings = OverlaySettings.Builder().setBackgroundFrameAnchor(0f, -0.35f).build()
-        return OverlayEffect(ImmutableList.of(TextOverlay.createStaticTextOverlay(span, settings)))
+        return OverlayEffect(listOf<TextureOverlay>(TextOverlay.createStaticTextOverlay(span, settings)))
     }
 
     private suspend fun compose(plan: Plan, images: List<File>, wav: File, audioUs: Long, out: File) {
