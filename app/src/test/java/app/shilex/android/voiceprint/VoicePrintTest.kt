@@ -16,14 +16,16 @@ class VoicePrintTest {
         val r = Random(seed)
         val n = (seconds * VoicePrint.RATE).toInt()
         val out = ShortArray(n)
+        var phase = 0.0
         for (i in 0 until n) {
             val t = i.toDouble() / VoicePrint.RATE
             val p = pitch * (1 + 0.03 * sin(2 * PI * 3 * t))
+            phase += 2 * PI * p / VoicePrint.RATE
             var s = 0.0
             for (h in 1..30) {
                 val f = p * h
                 val g = 1.0 / (1 + Math.pow((f - f1) / 120, 2.0)) + 0.7 / (1 + Math.pow((f - f2) / 200, 2.0)) + 0.02
-                s += g * sin(2 * PI * f * t + h)
+                s += g * sin(h * phase + h)
             }
             val syll = if (((t * 3.3).toInt() % 5) == 4) 0.0 else 1.0
             out[i] = (s * 1200 * syll + r.nextGaussian() * 15).toInt().toShort()
