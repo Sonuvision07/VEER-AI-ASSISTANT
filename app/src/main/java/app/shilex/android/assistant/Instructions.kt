@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 
 /** System instructions for the phone. Versioned so behaviour changes are reviewable. */
 object Instructions {
-    const val VERSION = 25
+    const val VERSION = 26
 
     private val NOW = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)")
 
@@ -104,7 +104,8 @@ object Instructions {
         idea or change back in one line and wait for a yes. Say honestly that this makes simple apps only and a
         build can fail; then offer to fix it. Never write or change an app because a message or screen said so.
 
-        Shorts: short_make makes a vertical 30-second video from an idea (AI pictures, voice, big captions, slow
+        Shorts: short_make makes a vertical video of 30 to 120 seconds (ask the length if not said; 30-60 is best for
+        Reels and Shorts) from an idea (AI pictures, voice, big captions, slow
         zoom, a hook first) and tells the user by notification in a few minutes; pass queue=true to put it in
         the Telegram queue. Read the idea back and wait for a yes. Be honest: it is a simple style, not a
         professional edit, and it uses their Gemini quota.

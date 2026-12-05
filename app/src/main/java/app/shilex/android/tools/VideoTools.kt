@@ -15,6 +15,7 @@ import app.shilex.android.telegram.TelegramRules
 import app.shilex.android.telegram.TelegramStore
 import app.shilex.android.video.VideoException
 import app.shilex.android.video.VideoMaker
+import app.shilex.android.video.VideoRules
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -50,11 +51,11 @@ object VideoTools {
 
         override fun declaration() = Schema.function(
             name,
-            "Makes a vertical Short (about 30 seconds: AI pictures, voice, big captions, slow zoom) from an idea. " +
+            "Makes a vertical video (30 to 120 seconds: AI pictures, voice, big captions, slow zoom) from an idea. " +
                 "It runs in the background for a few minutes and the user gets a notification. Read the idea back and wait for a yes first.",
             Schema.string("idea", "What the video is about, in the user's words.", required = true),
             Schema.string("language", "Language of the captions and voice; default Hinglish."),
-            Schema.integer("scenes", "How many scenes, 3 to 8; default 5."),
+            Schema.integer("seconds", "Length in seconds, 30 to 120; default 45. Ask if the user did not say."),
             Schema.boolean("queue", "true to also add the finished video to the Telegram queue."),
         )
 
@@ -63,12 +64,12 @@ object VideoTools {
             if (!busy.compareAndSet(false, true)) return Results.failed("busy", "A video is already being made. Wait for its notification.")
             val context = host.context.applicationContext
             val language = args.text("language").ifEmpty { "Hinglish" }
-            val scenes = (if (args.has("scenes")) args.optInt("scenes", 5) else 5)
+            val seconds = VideoRules.seconds(if (args.has("seconds")) args.optInt("seconds", 45) else 45)
             val queue = args.optBoolean("queue", false)
             scope.launch {
                 try {
                     notify(context, "Making your Short", "Starting. Keep the app open for a few minutes.", ongoing = true)
-                    val (plan, uri) = VideoMaker(context, Settings(context).voice).make(idea, language, scenes) { notify(context, "Making your Short", it, ongoing = true) }
+                    val (plan, uri) = VideoMaker(context, Settings(context).voice).make(idea, language, seconds) { notify(context, "Making your Short", it, ongoing = true) }
                     if (queue) {
                         val store = TelegramStore(context)
                         TelegramRules.push(store.queue, QueuedPost(plan.title, uri.toString()))?.let { store.queue = it }
@@ -89,7 +90,7 @@ object VideoTools {
                     busy.set(false)
                 }
             }
-            return Results.done("Started. It takes a few minutes; a notification says when the Short is ready in Movies/VEER. Tell the user to keep the app open meanwhile.")
+            return Results.done("Started a ${seconds}-second video. It takes a few minutes (longer videos take longer); a notification says when the Short is ready in Movies/VEER. Tell the user to keep the app open meanwhile.")
         }
     }
 }

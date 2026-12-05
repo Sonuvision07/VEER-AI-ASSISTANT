@@ -11,16 +11,31 @@ data class Plan(val title: String, val scenes: List<Scene>)
 /** Pure parts of the Short maker (the plan, timing, captions, audio headers). Unit-tested. */
 object VideoRules {
     const val MIN_SCENES = 3
-    const val MAX_SCENES = 8
+    const val MAX_SCENES = 16
+    const val MIN_SECONDS = 30
+    const val MAX_SECONDS = 120
+    const val SCENE_SECONDS = 8
     const val MIN_SCENE_US = 1_500_000L
 
-    fun planPrompt(idea: String, language: String, scenes: Int): String =
-        "Plan a vertical Instagram Reel / YouTube Short, about 30 seconds, on this idea: $idea\n" +
-            "Language of captions and narration: ${language.ifBlank { "Hinglish" }}. Use exactly $scenes scenes.\n" +
+    fun seconds(asked: Int): Int = asked.coerceIn(MIN_SECONDS, MAX_SECONDS)
+
+    /** About one picture per eight seconds. */
+    fun scenesFor(seconds: Int): Int = ((seconds(seconds) + SCENE_SECONDS - 1) / SCENE_SECONDS).coerceIn(MIN_SCENES, MAX_SCENES)
+
+    fun planPrompt(idea: String, language: String, seconds: Int): String {
+        val total = seconds(seconds)
+        val scenes = scenesFor(total)
+        val words = (total / scenes * 2.2).toInt().coerceAtLeast(8)
+        return planText(idea, language, total, scenes, words)
+    }
+
+    private fun planText(idea: String, language: String, total: Int, scenes: Int, words: Int): String =
+        "Plan a vertical Instagram Reel / YouTube Short, about $total seconds when spoken, on this idea: $idea\n" +
+            "Language of captions and narration: ${language.ifBlank { "Hinglish" }}. Use exactly $scenes scenes, about $words spoken words each.\n" +
             "Style that works now: a strong hook in scene 1 (a question or surprising line), fast scenes, one short idea per scene, " +
             "a clear ending line. No music, no real people's names, no claims about money, health or results.\n" +
             "Answer with JSON only: {\"title\":\"...\",\"scenes\":[{\"caption\":\"3-7 words shown on screen\"," +
-            "\"narration\":\"1-2 short spoken sentences\",\"image\":\"a vivid picture description, vertical 9:16, no text in the picture\"}]}"
+            "\"narration\":\"about $words spoken words\",\"image\":\"a vivid picture description, vertical 9:16, no text in the picture\"}]}"
 
     /** Reads the model's JSON (maybe inside a code fence). Null when it can't be used. */
     fun parsePlan(answer: String): Plan? {

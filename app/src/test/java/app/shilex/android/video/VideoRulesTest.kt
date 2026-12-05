@@ -27,7 +27,16 @@ class VideoRulesTest {
         assertNull(VideoRules.parsePlan("{broken"))
     }
 
-    @Test fun capsSceneCount() = assertEquals(VideoRules.MAX_SCENES, VideoRules.parsePlan(plan(12))!!.scenes.size)
+    @Test fun lengthsMapToScenes() {
+        assertEquals(30, VideoRules.seconds(5))
+        assertEquals(120, VideoRules.seconds(900))
+        assertEquals(4, VideoRules.scenesFor(30))
+        assertEquals(8, VideoRules.scenesFor(60))
+        assertEquals(15, VideoRules.scenesFor(120))
+        assertTrue(VideoRules.planPrompt("x", "Hindi", 60).contains("exactly 8 scenes"))
+    }
+
+    @Test fun capsSceneCount() = assertEquals(VideoRules.MAX_SCENES, VideoRules.parsePlan(plan(20))!!.scenes.size)
 
     @Test fun wrapsCaptions() {
         assertEquals("Subah jaldi\nuthne ke 3\nfayde", VideoRules.wrap("Subah jaldi uthne ke 3 fayde", 12))
@@ -78,7 +87,7 @@ class VideoRulesTest {
           {"name":"models/gemini-2.5-flash-preview-tts","supportedGenerationMethods":["generateContent"]},
           {"name":"models/gemini-2.5-flash","supportedGenerationMethods":["generateContent"]}]}"""
         assertEquals("gemini-2.5-flash-preview-tts", VideoRules.pickTtsModel(json))
-        assertNotNull(VideoRules.planPrompt("x", "", 5))
+        assertNotNull(VideoRules.planPrompt("x", "", 45))
         assertNull(VideoRules.pickTtsModel("""{"models":[]}"""))
     }
 }

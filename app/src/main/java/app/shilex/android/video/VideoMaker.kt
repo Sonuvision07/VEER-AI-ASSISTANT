@@ -60,12 +60,12 @@ class VideoMaker(private val context: Context, private val voice: String) {
     private val work = File(context.cacheDir, "short").also { it.mkdirs() }
 
     /** Returns the saved video's Uri (in Movies/VEER). [progress] gets short status lines. */
-    suspend fun make(idea: String, language: String, scenes: Int, progress: (String) -> Unit): Pair<Plan, Uri> = withContext(Dispatchers.IO) {
+    suspend fun make(idea: String, language: String, seconds: Int, progress: (String) -> Unit): Pair<Plan, Uri> = withContext(Dispatchers.IO) {
         val key = vault.read(KeyVault.GEMINI_KEY) ?: throw VideoException("No Gemini key in the app yet")
         work.listFiles()?.forEach { it.delete() }
 
         progress("Writing the script")
-        val plan = VideoRules.parsePlan(GeminiText(vault, client).ask(VideoRules.planPrompt(idea, language, scenes.coerceIn(VideoRules.MIN_SCENES, VideoRules.MAX_SCENES))))
+        val plan = VideoRules.parsePlan(GeminiText(vault, client).ask(VideoRules.planPrompt(idea, language, seconds)))
             ?: throw VideoException("Gemini didn't write a usable plan. Try again with a clearer idea.")
 
         progress("Drawing ${plan.scenes.size} pictures")
