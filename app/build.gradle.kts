@@ -117,6 +117,10 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.okhttp)
+    // Makes the Shorts on the phone (Media3 Transformer, Apache 2.0).
+    implementation(libs.media3.transformer)
+    implementation(libs.media3.effect)
+    implementation(libs.media3.common)
     // On-device wake word (openWakeWord ONNX models), MIT licence.
     implementation(libs.onnxruntime.android)
     // Offline speech for local commands (Vosk, Apache 2.0); the model comes from fetchVoskModel.

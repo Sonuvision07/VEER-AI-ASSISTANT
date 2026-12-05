@@ -148,3 +148,6 @@ What you earn or spend and your client list are saved only on this phone. They g
 
 ## Coding (apps)
 If you add a GitHub token (stored encrypted on this phone) and repository, your app idea and the app's code go to Gemini with your own key, and the code is saved to your own GitHub repository, where GitHub builds it. Nothing goes through our servers.
+
+## Shorts
+When you ask for a video, your idea, the script text, picture descriptions and the narration go to Gemini with your own key. The video is made on this phone and saved in Movies/VEER.

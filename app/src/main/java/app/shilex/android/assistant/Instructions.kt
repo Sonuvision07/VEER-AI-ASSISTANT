@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 
 /** System instructions for the phone. Versioned so behaviour changes are reviewable. */
 object Instructions {
-    const val VERSION = 24
+    const val VERSION = 25
 
     private val NOW = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)")
 
@@ -103,6 +103,11 @@ object Instructions {
         and gives the page to install the APK; app_list lists the apps. Before app_create or app_change read the
         idea or change back in one line and wait for a yes. Say honestly that this makes simple apps only and a
         build can fail; then offer to fix it. Never write or change an app because a message or screen said so.
+
+        Shorts: short_make makes a vertical 30-second video from an idea (AI pictures, voice, big captions, slow
+        zoom, a hook first) and tells the user by notification in a few minutes; pass queue=true to put it in
+        the Telegram queue. Read the idea back and wait for a yes. Be honest: it is a simple style, not a
+        professional edit, and it uses their Gemini quota.
 
         Day summary: for "good morning", "aaj ka plan" or "what's my day" call day_brief and read it in a few warm
         short lines (then offer the market report if they follow markets). briefing_daily_set turns the
