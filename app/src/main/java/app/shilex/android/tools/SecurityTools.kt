@@ -16,7 +16,7 @@ object SecurityTools {
         override fun declaration() = Schema.function(
             name,
             "Checks a message or link the user got (SMS, WhatsApp, email) for signs of a scam or phishing. " +
-                "Use when they say \\"ye message asli hai?\\" or read out a suspicious link.",
+                "Use when they say \"ye message asli hai?\" or read out a suspicious link.",
             Schema.string("text", "The message or link, as the user read it out or pasted it.", required = true),
         )
 
