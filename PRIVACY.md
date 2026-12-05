@@ -151,3 +151,6 @@ If you add a GitHub token (stored encrypted on this phone) and repository, your 
 
 ## Shorts
 When you ask for a video, your idea, the script text, picture descriptions and the narration go to Gemini with your own key. The video is made on this phone and saved in Movies/VEER.
+
+## Video editor
+Editing happens on this phone. If you turn on auto captions, only the sound of the clip is sent to Gemini with your own key; the picture is never sent. Results are saved in Movies/VEER.

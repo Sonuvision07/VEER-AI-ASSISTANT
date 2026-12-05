@@ -16,6 +16,7 @@
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <!-- "What is this photo?": reads the newest picture only when asked; it goes to Gemini for that question. -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

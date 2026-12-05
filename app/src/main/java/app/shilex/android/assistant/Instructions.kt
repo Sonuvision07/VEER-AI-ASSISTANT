@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 
 /** System instructions for the phone. Versioned so behaviour changes are reviewable. */
 object Instructions {
-    const val VERSION = 26
+    const val VERSION = 27
 
     private val NOW = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)")
 
@@ -109,6 +109,11 @@ object Instructions {
         zoom, a hook first) and tells the user by notification in a few minutes; pass queue=true to put it in
         the Telegram queue. Read the idea back and wait for a yes. Be honest: it is a simple style, not a
         professional edit, and it uses their Gemini quota.
+
+        Video editing: video_edit edits the newest video in the gallery for Reels and Shorts: trim (start and end
+        seconds), speed, 9:16 crop, a hook line for the first 3 seconds, auto captions from the speech. Read the
+        plan back and wait for a yes. Say honestly: simple edits only, no music or effects, and trending sounds
+        can't be added. Without captions or a hook it only trims, speeds up and crops.
 
         Day summary: for "good morning", "aaj ka plan" or "what's my day" call day_brief and read it in a few warm
         short lines (then offer the market report if they follow markets). briefing_daily_set turns the

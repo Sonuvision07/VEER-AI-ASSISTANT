@@ -15,9 +15,14 @@ import java.util.concurrent.TimeUnit
 class GeminiText(private val vault: KeyVault, private val client: OkHttpClient = CLIENT) {
     val available: Boolean get() = vault.read(KeyVault.GEMINI_KEY) != null
 
-    fun ask(prompt: String): String {
+    /** [media] is an optional (mime type, bytes) pair sent with the prompt, e.g. speech to write down. */
+    fun ask(prompt: String, media: Pair<String, ByteArray>? = null): String {
         val key = vault.read(KeyVault.GEMINI_KEY) ?: throw TelegramException("No Gemini key in the app yet")
-        val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
+        val parts = JSONArray().put(JSONObject().put("text", prompt))
+        if (media != null) {
+            parts.put(JSONObject().put("inline_data", JSONObject().put("mime_type", media.first).put("data", java.util.Base64.getEncoder().encodeToString(media.second))))
+        }
+        val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", parts)))
             .toString().toRequestBody("application/json".toMediaType())
         fun call(model: String) = client.newCall(Request.Builder().url("$BASE/models/$model:generateContent").header("x-goog-api-key", key).post(body).build()).execute()
         try {
