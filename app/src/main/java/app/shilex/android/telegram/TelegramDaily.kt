@@ -44,11 +44,8 @@ class TelegramDaily(private val context: Context) {
 
     /** The group manager and the copy-from chats look at new messages every few minutes. */
     fun schedulePoll() {
-        if (store.token == null || (!store.manage && store.sources.isEmpty())) {
-            alarms.cancel(pending(POLL))
-            return
-        }
-        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + POLL_MS, pending(POLL))
+        // No periodic wakeups while background relay/moderation lacks per-action approval.
+        alarms.cancel(pending(POLL))
     }
 
     private fun bot(): TelegramBot = TelegramBot(store.token ?: throw TelegramException("No bot token yet"))
@@ -179,7 +176,6 @@ class TelegramDaily(private val context: Context) {
     companion object {
         private const val DAILY = "daily"
         private const val POLL = "poll"
-        private const val POLL_MS = 10 * 60 * 1000L
         private const val WRITE_BATCH = 7
         private const val MAX_ANSWERS = 5
     }
