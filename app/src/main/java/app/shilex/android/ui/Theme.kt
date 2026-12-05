@@ -54,6 +54,22 @@ private val IvoryLight = lightColorScheme(
     outline = c(0xDDD5C0), outlineVariant = c(0xEAE4D3), error = c(0xB3261E),
 )
 
+private val PearlLight = lightColorScheme(
+    primary = c(0x5B3FE0), onPrimary = Color.White, primaryContainer = c(0xE6E3FF), onPrimaryContainer = c(0x1E1566),
+    secondary = c(0x5A5F7A), tertiary = c(0xB0286B),
+    background = c(0xFBF8FF), onBackground = c(0x1B1730), surface = c(0xFBF8FF), onSurface = c(0x1B1730),
+    surfaceVariant = c(0xFFFFFF), onSurfaceVariant = c(0x6A6985), surfaceContainer = c(0xFFFFFF),
+    outline = c(0xDAD6F0), outlineVariant = c(0xEAE7F8), error = c(0xB3261E),
+)
+
+private val PearlDark = darkColorScheme(
+    primary = c(0xA9B8FF), onPrimary = c(0x15125A), primaryContainer = c(0x2A2780), onPrimaryContainer = c(0xDDE1FF),
+    secondary = c(0xB9BCD6), tertiary = c(0xFF8FC4),
+    background = c(0x0E0F1F), onBackground = c(0xE8E8F8), surface = c(0x0E0F1F), onSurface = c(0xE8E8F8),
+    surfaceVariant = c(0x171936), onSurfaceVariant = c(0xA3A5C6), surfaceContainer = c(0x131530),
+    outline = c(0x34376A), outlineVariant = c(0x252852), error = c(0xFF8A80),
+)
+
 /** The orb's own four colours for each look. */
 class OrbColors(val glow: Color, val body: Color, val light: Color, val deep: Color)
 
@@ -77,14 +93,14 @@ private val Corners = Shapes(
 )
 
 /** The two looks. */
-enum class LookName(val label: String) { Matrix("Matrix Green"), Ivory("Ivory Gold") }
+enum class LookName(val label: String) { Pearl("Pearl"), Matrix("Matrix Green"), Ivory("Ivory Gold") }
 
 /** Dark, light, or whatever the phone is set to. */
 enum class LookMode(val label: String) { System("Phone's setting"), Dark("Dark"), Light("Light") }
 
 /** Pure choice logic, unit-tested. */
 object LookRules {
-    fun name(text: String?): LookName = LookName.values().firstOrNull { it.name == text } ?: LookName.Matrix
+    fun name(text: String?): LookName = LookName.values().firstOrNull { it.name == text } ?: LookName.Pearl
     fun mode(text: String?): LookMode = LookMode.values().firstOrNull { it.name == text } ?: LookMode.System
     fun dark(mode: LookMode, systemDark: Boolean): Boolean = when (mode) {
         LookMode.System -> systemDark
@@ -95,7 +111,7 @@ object LookRules {
 
 /** The chosen look, kept on this phone; changing it redraws the app at once. */
 object LookState {
-    var name by mutableStateOf(LookName.Matrix)
+    var name by mutableStateOf(LookName.Pearl)
         private set
     var mode by mutableStateOf(LookMode.System)
         private set
@@ -121,6 +137,8 @@ object LookState {
 fun orbColors(): OrbColors {
     val dark = LookRules.dark(LookState.mode, isSystemInDarkTheme())
     return when (LookState.name) {
+        LookName.Pearl -> if (dark) OrbColors(Color(0xFF8FA6FF), Color(0xFF5B6BFF), Color(0xFFDDE1FF), Color(0xFF22248A))
+        else OrbColors(Color(0xFF7A5CFF), Color(0xFF6A8BFF), Color(0xFFC8D2FF), Color(0xFF3A2DB8))
         LookName.Matrix -> if (dark) OrbColors(Color(0xFF3DFF7A), Color(0xFF138A44), Color(0xFFB8FFCF), Color(0xFF063D1B))
         else OrbColors(Color(0xFF00A64A), Color(0xFF2FB866), Color(0xFF7FE3A5), Color(0xFF0B5A2A))
         LookName.Ivory -> if (dark) OrbColors(Color(0xFFE6B422), Color(0xFFC8962A), Color(0xFFFFE9A8), Color(0xFF6B4A00))
@@ -128,12 +146,13 @@ fun orbColors(): OrbColors {
     }
 }
 
-/** Follows the chosen look (Matrix Green or Ivory Gold) and mode (dark, light or the phone's setting). */
+/** Follows the chosen look (Pearl, Matrix Green or Ivory Gold) and mode (dark, light or the phone's setting). */
 @Composable
 fun ShilexTheme(content: @Composable () -> Unit) {
     LookState.load(LocalContext.current)
     val dark = LookRules.dark(LookState.mode, isSystemInDarkTheme())
     val scheme = when (LookState.name) {
+        LookName.Pearl -> if (dark) PearlDark else PearlLight
         LookName.Matrix -> if (dark) MatrixDark else MatrixLight
         LookName.Ivory -> if (dark) IvoryDark else IvoryLight
     }

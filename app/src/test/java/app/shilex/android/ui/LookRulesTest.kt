@@ -7,8 +7,9 @@ import org.junit.Test
 
 class LookRulesTest {
     @Test fun unknownNamesFallBack() {
-        assertEquals(LookName.Matrix, LookRules.name(null))
-        assertEquals(LookName.Matrix, LookRules.name("junk"))
+        assertEquals(LookName.Pearl, LookRules.name(null))
+        assertEquals(LookName.Pearl, LookRules.name("junk"))
+        assertEquals(LookName.Matrix, LookRules.name("Matrix"))
         assertEquals(LookName.Ivory, LookRules.name("Ivory"))
         assertEquals(LookMode.System, LookRules.mode("???"))
         assertEquals(LookMode.Light, LookRules.mode("Light"))

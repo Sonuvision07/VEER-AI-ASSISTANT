@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
@@ -160,8 +161,8 @@ fun SettingsScreen(assistant: AssistantViewModel) {
         Section("Look") {
             var name by remember { mutableStateOf(LookState.name) }
             var mode by remember { mutableStateOf(LookState.mode) }
-            InfoRow("Theme", "Matrix Green is black with green code light; Ivory Gold is warm cream and gold.")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            InfoRow("Theme", "Pearl is clean white and violet-blue; Matrix Green is black with green code light; Ivory Gold is warm cream and gold.")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                 LookName.values().forEach { option ->
                     FilterChip(
                         selected = name == option,
@@ -171,7 +172,7 @@ fun SettingsScreen(assistant: AssistantViewModel) {
                 }
             }
             InfoRow("Mode", "Dark, light, or follow the phone's setting.")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                 LookMode.values().forEach { option ->
                     FilterChip(
                         selected = mode == option,
