@@ -132,26 +132,8 @@ class VideoMaker(private val context: Context, private val voice: String) {
         return wav
     }
 
-    private fun geminiSpeech(key: String, text: String, out: File): Boolean {
-        val models = client.newCall(Request.Builder().url("$API/models?pageSize=200").header("x-goog-api-key", key).build()).execute()
-            .use { r -> if (r.isSuccessful) r.body?.string().orEmpty() else "" }
-        val model = VideoRules.pickTtsModel(models.ifEmpty { "{}" }) ?: return false
-        val config = JSONObject()
-            .put("responseModalities", JSONArray().put("AUDIO"))
-            .put(
-                "speechConfig",
-                JSONObject().put("voiceConfig", JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", voice))),
-            )
-        val body = JSONObject()
-            .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", "Say warmly and energetically: $text")))))
-            .put("generationConfig", config).toString().toRequestBody(JSON)
-        client.newCall(Request.Builder().url("$API/models/$model:generateContent").header("x-goog-api-key", key).post(body).build()).execute().use { r ->
-            if (!r.isSuccessful) return false
-            val audio = VideoRules.ttsAudio(r.body?.string().orEmpty()) ?: return false
-            out.writeBytes(VideoRules.wav(audio.pcm, audio.rate))
-            return true
-        }
-    }
+    private fun geminiSpeech(key: String, text: String, out: File): Boolean =
+        GeminiSpeech(client).speak(key, text, voice, out, "Say warmly and energetically")
 
     /** The phone's own speech engine, when Gemini's speech isn't available for this key. */
     private suspend fun systemSpeech(text: String, out: File) = withContext(Dispatchers.Main) {

@@ -40,6 +40,8 @@ import app.shilex.android.data.Settings as AppSettings
 import app.shilex.android.memory.MemoryStore
 import app.shilex.android.notify.NotificationWatch
 import app.shilex.android.orb.FloatingOrb
+import app.shilex.android.video.VoicePreview
+import kotlinx.coroutines.launch
 import app.shilex.android.wake.WakePhrase
 import app.shilex.android.wake.WakeWordModel
 
@@ -87,15 +89,25 @@ fun SettingsScreen(assistant: AssistantViewModel) {
         Section("Conversation") {
             LanguageRow(assistant.replyLanguage) { assistant.replyLanguage = it }
             var voice by remember { mutableStateOf(prefs.voice) }
+            var previewNote by remember { mutableStateOf("") }
+            val previewScope = androidx.compose.runtime.rememberCoroutineScope()
             InfoRow(
                 "Voice",
-                "$voice. Used from the next time ${Branding.ASSISTANT_NAME} starts talking. Tap Change to hear the next one.",
+                "$voice. Tap Hear it to listen, Next for another voice. Used from the next time ${Branding.ASSISTANT_NAME} starts talking.",
             ) {
-                TextButton(onClick = {
-                    voice = VOICES[(VOICES.indexOf(voice) + 1) % VOICES.size]
-                    prefs.voice = voice
-                }) { Text("Change") }
+                Row {
+                    TextButton(onClick = {
+                        voice = VOICES[(VOICES.indexOf(voice) + 1) % VOICES.size]
+                        prefs.voice = voice
+                        previewNote = ""
+                    }) { Text("Next") }
+                    TextButton(onClick = {
+                        previewNote = "Playing..."
+                        previewScope.launch { previewNote = VoicePreview.play(context, voice) ?: "" }
+                    }) { Text("Hear it") }
+                }
             }
+            if (previewNote.isNotBlank()) Text(previewNote, style = MaterialTheme.typography.bodySmall)
             var talkOn by remember { mutableStateOf(assistant.talkOver) }
             SwitchRow(
                 "Talk over ${Branding.ASSISTANT_NAME}",
@@ -354,7 +366,10 @@ fun SettingsScreen(assistant: AssistantViewModel) {
 }
 
 /** Gemini's female-sounding live voices, warmest first. */
-private val VOICES = listOf("Aoede", "Kore", "Leda", "Zephyr", "Despina", "Autonoe", "Callirrhoe", "Achernar", "Sulafat", "Vindemiatrix")
+private val VOICES = listOf(
+    "Aoede", "Kore", "Leda", "Zephyr", "Despina", "Autonoe", "Callirrhoe", "Achernar", "Sulafat", "Vindemiatrix",
+    "Gacrux", "Pulcherrima", "Laomedeia", "Erinome",
+)
 
 private fun engineText(engine: String?) = when (engine) {
     "on-device" -> "The phone's on-device recogniser. No internet needed."
