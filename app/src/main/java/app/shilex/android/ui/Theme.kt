@@ -9,49 +9,53 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import android.content.Context
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Dark = darkColorScheme(
-    primary = Color(0xFF4CD3EE),
-    onPrimary = Color(0xFF00222B),
-    primaryContainer = Color(0xFF0D3440),
-    onPrimaryContainer = Color(0xFFB8EEFA),
-    secondary = Color(0xFF9DB0C8),
-    tertiary = Color(0xFFFFB454),
-    background = Color(0xFF0A0E15),
-    onBackground = Color(0xFFE7ECF3),
-    surface = Color(0xFF0A0E15),
-    onSurface = Color(0xFFE7ECF3),
-    surfaceVariant = Color(0xFF151C28),
-    onSurfaceVariant = Color(0xFF8E9AAE),
-    surfaceContainer = Color(0xFF111723),
-    outline = Color(0xFF2A3445),
-    outlineVariant = Color(0xFF1F2836),
-    error = Color(0xFFFF8A80),
+private fun c(hex: Long) = Color(0xFF000000 or hex)
+
+private val MatrixDark = darkColorScheme(
+    primary = c(0x3DFF7A), onPrimary = c(0x00210B), primaryContainer = c(0x0A2A15), onPrimaryContainer = c(0xB8FFCF),
+    secondary = c(0x7FBF95), tertiary = c(0xFFD54F),
+    background = c(0x040B06), onBackground = c(0xDDF5E4), surface = c(0x040B06), onSurface = c(0xDDF5E4),
+    surfaceVariant = c(0x0A1A10), onSurfaceVariant = c(0x8DB39B), surfaceContainer = c(0x08140C),
+    outline = c(0x1D5A2F), outlineVariant = c(0x123A20), error = c(0xFF8A80),
 )
 
-private val Light = lightColorScheme(
-    primary = Color(0xFF00708A),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFD4F3FA),
-    onPrimaryContainer = Color(0xFF00313D),
-    secondary = Color(0xFF52627A),
-    tertiary = Color(0xFFA35F00),
-    background = Color(0xFFF5F7FA),
-    onBackground = Color(0xFF111722),
-    surface = Color(0xFFF5F7FA),
-    onSurface = Color(0xFF111722),
-    surfaceVariant = Color(0xFFFFFFFF),
-    onSurfaceVariant = Color(0xFF5B677A),
-    surfaceContainer = Color(0xFFFFFFFF),
-    outline = Color(0xFFD5DCE6),
-    outlineVariant = Color(0xFFE4E9F0),
-    error = Color(0xFFB3261E),
+private val MatrixLight = lightColorScheme(
+    primary = c(0x007A33), onPrimary = Color.White, primaryContainer = c(0xC9F5D8), onPrimaryContainer = c(0x00391A),
+    secondary = c(0x4A6B56), tertiary = c(0x8A6A00),
+    background = c(0xF2F8F4), onBackground = c(0x0E1A12), surface = c(0xF2F8F4), onSurface = c(0x0E1A12),
+    surfaceVariant = c(0xFFFFFF), onSurfaceVariant = c(0x55695B), surfaceContainer = c(0xFFFFFF),
+    outline = c(0xC5D8CC), outlineVariant = c(0xDCE9E0), error = c(0xB3261E),
 )
+
+private val IvoryDark = darkColorScheme(
+    primary = c(0xE6B422), onPrimary = c(0x2A1F00), primaryContainer = c(0x3D2F08), onPrimaryContainer = c(0xFFE9A8),
+    secondary = c(0xC9B88A), tertiary = c(0xFF9D2E),
+    background = c(0x100E0A), onBackground = c(0xF2EBDD), surface = c(0x100E0A), onSurface = c(0xF2EBDD),
+    surfaceVariant = c(0x1B1812), onSurfaceVariant = c(0xA39A85), surfaceContainer = c(0x16130E),
+    outline = c(0x3A3322), outlineVariant = c(0x28231A), error = c(0xFF8A80),
+)
+
+private val IvoryLight = lightColorScheme(
+    primary = c(0x9C7400), onPrimary = Color.White, primaryContainer = c(0xF6E7B5), onPrimaryContainer = c(0x3B2C00),
+    secondary = c(0x6B5E3A), tertiary = c(0x8A4B00),
+    background = c(0xF6F3EC), onBackground = c(0x1A1A1A), surface = c(0xF6F3EC), onSurface = c(0x1A1A1A),
+    surfaceVariant = c(0xFFFFFF), onSurfaceVariant = c(0x6E6554), surfaceContainer = c(0xFFFFFF),
+    outline = c(0xDDD5C0), outlineVariant = c(0xEAE4D3), error = c(0xB3261E),
+)
+
+/** The orb's own four colours for each look. */
+class OrbColors(val glow: Color, val body: Color, val light: Color, val deep: Color)
 
 private val Type = Typography(
     displaySmall = TextStyle(fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp),
@@ -72,15 +76,68 @@ private val Corners = Shapes(
     large = RoundedCornerShape(24.dp),
 )
 
-/** Follows the phone's light or dark setting. */
+/** The two looks. */
+enum class LookName(val label: String) { Matrix("Matrix Green"), Ivory("Ivory Gold") }
+
+/** Dark, light, or whatever the phone is set to. */
+enum class LookMode(val label: String) { System("Phone's setting"), Dark("Dark"), Light("Light") }
+
+/** Pure choice logic, unit-tested. */
+object LookRules {
+    fun name(text: String?): LookName = LookName.values().firstOrNull { it.name == text } ?: LookName.Matrix
+    fun mode(text: String?): LookMode = LookMode.values().firstOrNull { it.name == text } ?: LookMode.System
+    fun dark(mode: LookMode, systemDark: Boolean): Boolean = when (mode) {
+        LookMode.System -> systemDark
+        LookMode.Dark -> true
+        LookMode.Light -> false
+    }
+}
+
+/** The chosen look, kept on this phone; changing it redraws the app at once. */
+object LookState {
+    var name by mutableStateOf(LookName.Matrix)
+        private set
+    var mode by mutableStateOf(LookMode.System)
+        private set
+    private var loaded = false
+
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("look", Context.MODE_PRIVATE)
+
+    fun load(context: Context) {
+        if (loaded) return
+        loaded = true
+        name = LookRules.name(prefs(context).getString("name", null))
+        mode = LookRules.mode(prefs(context).getString("mode", null))
+    }
+
+    fun choose(context: Context, newName: LookName = name, newMode: LookMode = mode) {
+        name = newName
+        mode = newMode
+        prefs(context).edit().putString("name", newName.name).putString("mode", newMode.name).apply()
+    }
+}
+
+@Composable
+fun orbColors(): OrbColors {
+    val dark = LookRules.dark(LookState.mode, isSystemInDarkTheme())
+    return when (LookState.name) {
+        LookName.Matrix -> if (dark) OrbColors(Color(0xFF3DFF7A), Color(0xFF138A44), Color(0xFFB8FFCF), Color(0xFF063D1B))
+        else OrbColors(Color(0xFF00A64A), Color(0xFF2FB866), Color(0xFF7FE3A5), Color(0xFF0B5A2A))
+        LookName.Ivory -> if (dark) OrbColors(Color(0xFFE6B422), Color(0xFFC8962A), Color(0xFFFFE9A8), Color(0xFF6B4A00))
+        else OrbColors(Color(0xFFC9951A), Color(0xFFDDAE3A), Color(0xFFFFE9A8), Color(0xFF8A6200))
+    }
+}
+
+/** Follows the chosen look (Matrix Green or Ivory Gold) and mode (dark, light or the phone's setting). */
 @Composable
 fun ShilexTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) Dark else Light,
-        typography = Type,
-        shapes = Corners,
-        content = content,
-    )
+    LookState.load(LocalContext.current)
+    val dark = LookRules.dark(LookState.mode, isSystemInDarkTheme())
+    val scheme = when (LookState.name) {
+        LookName.Matrix -> if (dark) MatrixDark else MatrixLight
+        LookName.Ivory -> if (dark) IvoryDark else IvoryLight
+    }
+    MaterialTheme(colorScheme = scheme, typography = Type, shapes = Corners, content = content)
 }
 
 // Short names the screens use; they follow light and dark mode.

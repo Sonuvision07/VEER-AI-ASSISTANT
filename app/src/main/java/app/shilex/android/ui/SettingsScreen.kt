@@ -8,12 +8,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -152,6 +154,31 @@ fun SettingsScreen(assistant: AssistantViewModel) {
                     "phone; Gemini gets a short summary only when you ask, with codes hidden.",
             ) {
                 TextButton(onClick = { open(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }) { Text(if (notifyOn) "Change" else "Turn on") }
+            }
+        }
+
+        Section("Look") {
+            var name by remember { mutableStateOf(LookState.name) }
+            var mode by remember { mutableStateOf(LookState.mode) }
+            InfoRow("Theme", "Matrix Green is black with green code light; Ivory Gold is warm cream and gold.")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LookName.values().forEach { option ->
+                    FilterChip(
+                        selected = name == option,
+                        onClick = { name = option; LookState.choose(context, newName = option) },
+                        label = { Text(option.label) },
+                    )
+                }
+            }
+            InfoRow("Mode", "Dark, light, or follow the phone's setting.")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LookMode.values().forEach { option ->
+                    FilterChip(
+                        selected = mode == option,
+                        onClick = { mode = option; LookState.choose(context, newMode = option) },
+                        label = { Text(option.label) },
+                    )
+                }
             }
         }
 

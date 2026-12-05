@@ -1,15 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Placeholder mark: two rings. Real artwork comes with the rename. -->
+<!-- VEER Jarvis mark: a glowing green orb inside two rings, on a near-black green. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:strokeColor="#FF38D6F5"
-        android:strokeWidth="4"
-        android:pathData="M54,30a24,24 0 1,0 0.01,0z" />
+        android:strokeColor="#FF1D8A44"
+        android:strokeWidth="2.5"
+        android:pathData="M54,24a30,30 0 1,0 0.01,0z" />
     <path
-        android:fillColor="#FF38D6F5"
-        android:pathData="M54,44a10,10 0 1,0 0.01,0z" />
+        android:strokeColor="#FF3DFF7A"
+        android:strokeWidth="3.5"
+        android:pathData="M54,32a22,22 0 1,0 0.01,0z" />
+    <path
+        android:pathData="M54,40a14,14 0 1,0 0.01,0z">
+        <aapt:attr name="android:fillColor" xmlns:aapt="http://schemas.android.com/aapt">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="54"
+                android:gradientRadius="14">
+                <item android:color="#FFD4FFE1" android:offset="0.0" />
+                <item android:color="#FF3DFF7A" android:offset="0.55" />
+                <item android:color="#FF0B6B2A" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
 </vector>

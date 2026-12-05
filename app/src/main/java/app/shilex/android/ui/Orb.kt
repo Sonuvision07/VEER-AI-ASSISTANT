@@ -28,11 +28,6 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-private val Violet = Color(0xFF8B7CF6)
-private val Blue = Color(0xFF4F7BFF)
-private val Pink = Color(0xFFE879C6)
-private val Deep = Color(0xFF243B8F)
-
 /**
  * The assistant's presence: a soft, colour-shifting shape. Standby is one still frame (no
  * battery cost); listening breathes and swells with the voice [level] (0..1), thinking adds
@@ -41,7 +36,8 @@ private val Deep = Color(0xFF243B8F)
 @Composable
 fun Orb(phase: Phase, modifier: Modifier = Modifier, level: Float = 0f) {
     val accent = Accent
-    val highlight = if (isSystemInDarkTheme()) 0.30f else 0.55f
+    val pal = orbColors()
+    val highlight = if (LookRules.dark(LookState.mode, isSystemInDarkTheme())) 0.30f else 0.55f
     val energy by animateFloatAsState(
         when (phase) {
             Phase.Off -> 0f
@@ -63,7 +59,7 @@ fun Orb(phase: Phase, modifier: Modifier = Modifier, level: Float = 0f) {
             label = "t",
         ).value
     }
-    val lights = remember(accent) { listOf(accent, Violet, Pink) }
+    val lights = remember(accent) { listOf(accent, pal.light, pal.glow) }
     val path = remember { Path() }
 
     Canvas(modifier) {
@@ -98,7 +94,7 @@ fun Orb(phase: Phase, modifier: Modifier = Modifier, level: Float = 0f) {
 
         // Inside the shape, three coloured lights drift round each other, like a liquid.
         clipPath(path) {
-            drawCircle(Brush.radialGradient(listOf(Blue, Deep), c, base * 1.1f), radius = base * 1.2f, center = c)
+            drawCircle(Brush.radialGradient(listOf(pal.body, pal.deep), c, base * 1.1f), radius = base * 1.2f, center = c)
             lights.forEachIndexed { i, color ->
                 val angle = a * (i + 1) * if (i % 2 == 0) 1 else -1
                 val spot = Offset(c.x + base * 0.45f * cos(angle + i * 2.1f), c.y + base * 0.45f * sin(angle + i * 2.1f))
