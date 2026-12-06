@@ -19,6 +19,7 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import veer_mail
 from veer_pc_agent import default_app_dir, safe_path
 
 CONFIRM_SECONDS = 60
@@ -50,6 +51,9 @@ HELP = (
     "Send a file to this chat to save it in the PC's VEER workspace (inbox folder).\n"
     "/files [folder] - list the VEER workspace\n"
     "/get <file> - send a file from the VEER workspace\n"
+    "/mail - your 5 latest emails; /mailread <number> - read one\n"
+    "/reply <number> <your text> or /replyai <number> <what to say> - reply (you see it first, then /confirm)\n"
+    "/send <to> | <subject> | <body> or /sendai <to> | <what to write> - new mail (you see it first, then /confirm)\n"
     "/shutdown or /restart - then /confirm within 60 seconds, or /cancel\n"
     "/help"
 )
@@ -184,6 +188,7 @@ class Config:
     apps: dict = field(default_factory=lambda: dict(DEFAULT_APPS))
     gemini_key: str = ""
     allow_run: bool = False
+    mail: dict = field(default_factory=dict)
 
     @staticmethod
     def path(app_dir: Path | None = None) -> Path:
@@ -204,13 +209,15 @@ class Config:
             apps.update({str(k).lower(): str(v) for k, v in extra.items()})
         chat = data.get("chat_id")
         return cls(token, int(chat) if chat is not None else None, apps,
-                   str(data.get("gemini_key", "")), bool(data.get("allow_run", False)))
+                   str(data.get("gemini_key", "")), bool(data.get("allow_run", False)),
+                   data.get("mail") if isinstance(data.get("mail"), dict) else {})
 
     def save(self, app_dir: Path | None = None) -> None:
         p = self.path(app_dir)
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps({"token": self.token, "chat_id": self.chat_id, "apps": self.apps,
-                                   "gemini_key": self.gemini_key, "allow_run": self.allow_run}), encoding="utf-8")
+                                   "gemini_key": self.gemini_key, "allow_run": self.allow_run,
+                                   "mail": self.mail}), encoding="utf-8")
         try:
             os.chmod(p, 0o600)
         except OSError:
@@ -282,6 +289,8 @@ class Controller:
                 return [("text", "Use /run <PowerShell command>")]
             self.pending = Pending("run", self.clock() + CONFIRM_SECONDS, arg)
             return [("text", f"Run this on the PC?\n{arg}\n\nSend /confirm within {CONFIRM_SECONDS} seconds, or /cancel.")]
+        if name in ("mail", "mailread", "reply", "replyai", "send", "sendai"):
+            return self._mail(name, arg)
         if name == "files":
             return [("text", self._list(arg))]
         if name == "get":
@@ -293,6 +302,8 @@ class Controller:
             p, self.pending = self.pending, None
             if p is None or self.clock() > p.expires:
                 return [("text", "Nothing waiting to confirm.")]
+            if p.action == "mail_send":
+                return [("text", self.do("mail_send", p.arg) or "Sent.")]
             if p.action == "run":
                 return [("text", (self.do("run", p.arg) or "(no output)")[:3800])]
             self.do(p.action, "")
@@ -301,6 +312,37 @@ class Controller:
             self.pending = None
             return [("text", "Cancelled.")]
         return [("text", "I don't know that command. /help")]
+
+    def _mail(self, name: str, arg: str) -> list[tuple[str, object]]:
+        if not self.config.mail:
+            return [("text", 'Mail is off. Add "mail": {"address": "you@gmail.com", "app_password": "..."} to telegram.json on the PC.')]
+        if name == "mail":
+            return [("text", self.do("mail_list", "") or "No mail.")]
+        if name == "mailread":
+            return [("text", self.do("mail_read", arg.strip()) or "No such mail.")]
+        ai = name.endswith("ai")
+        if ai and not self.config.gemini_key:
+            return [("text", 'The AI version needs "gemini_key" in telegram.json.')]
+        if name in ("reply", "replyai"):
+            num, _, text = arg.partition(" ")
+            if not num.isdigit() or not text.strip():
+                return [("text", f"Use /{name} <mail number> <text>")]
+            request = {"kind": "reply", "n": int(num), "text": text.strip(), "ai": ai}
+        else:
+            parts = [p.strip() for p in arg.split("|")]
+            if ai and len(parts) == 2 and all(parts):
+                request = {"kind": "new", "to": parts[0], "text": parts[1], "ai": True}
+            elif not ai and len(parts) == 3 and all(parts):
+                request = {"kind": "new", "to": parts[0], "subject": parts[1], "text": parts[2], "ai": False}
+            else:
+                form = "<to> | <what to write>" if ai else "<to> | <subject> | <body>"
+                return [("text", f"Use /{name} {form}")]
+        result = self.do("mail_draft", json.dumps(request))
+        if result.startswith("ERR:"):
+            return [("text", result[4:].strip())]
+        self.pending = Pending("mail_send", self.clock() + CONFIRM_SECONDS, result)
+        return [("text", f"Send this mail?\n\n{veer_mail.show_draft(veer_mail.loads(result))}\n\n"
+                         f"Send /confirm within {CONFIRM_SECONDS} seconds, or /cancel.")]
 
     def _list(self, arg: str) -> str:
         try:
@@ -384,6 +426,8 @@ def real_action(kind: str, arg: str) -> str:
         done = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", arg],
                               capture_output=True, text=True, timeout=120, cwd=str(_workspace()))
         return (done.stdout + done.stderr).strip()
+    if kind.startswith("mail_"):
+        return mail_action(kind, arg)
     if kind == "shutdown":
         subprocess.run(["shutdown", "/s", "/t", "10"], timeout=10)
         return ""
@@ -410,6 +454,56 @@ def gemini_text(prompt: str) -> str:
         data = json.loads(r.read())
     parts = data["candidates"][0]["content"]["parts"]
     return "".join(p.get("text", "") for p in parts)
+
+
+_INBOX: list[dict] = []
+
+
+def mail_action(kind: str, arg: str) -> str:
+    try:
+        box = veer_mail.Mailbox(_CONFIG.mail if _CONFIG else {})
+        if kind == "mail_list":
+            _INBOX[:] = box.latest(5)
+            return "\n".join(veer_mail.short_line(i + 1, m) for i, m in enumerate(_INBOX))
+        if kind == "mail_read":
+            if not _INBOX:
+                _INBOX[:] = box.latest(5)
+            n = int(arg) if arg.isdigit() else 0
+            if not 1 <= n <= len(_INBOX):
+                return "Use /mail first, then /mailread 1"
+            m = _INBOX[n - 1]
+            return f"From: {m['from']}\nSubject: {m['subject']}\nDate: {m['date']}\n\n{m['body'][:3000]}"
+        if kind == "mail_draft":
+            req = json.loads(arg)
+            if req["kind"] == "reply":
+                if not _INBOX:
+                    _INBOX[:] = box.latest(5)
+                if not 1 <= req["n"] <= len(_INBOX):
+                    return "ERR: Use /mail first, then pick a number from the list"
+                orig = _INBOX[req["n"] - 1]
+                body = req["text"]
+                if req["ai"]:
+                    body = gemini_text(
+                        "Write a short, polite email reply body (no subject line, no placeholders, plain text, "
+                        "in the language of the original mail) that says: " + req["text"] +
+                        "\n\nOriginal mail from " + orig["from"] + ":\n" + orig["body"][:3000]).strip()
+                return veer_mail.dumps(veer_mail.draft_reply(orig, body))
+            if req["ai"]:
+                spec = extract_json(gemini_text(
+                    'Write an email. Answer with ONLY JSON: {"subject":"...","body":"..."}. Plain text, polite, no '
+                    "placeholders, in the language of the request. Request: " + req["text"]))
+                if not spec or "subject" not in spec or "body" not in spec:
+                    return "ERR: The AI could not write that. Try again with more detail."
+                return veer_mail.dumps(veer_mail.draft_new(req["to"], str(spec["subject"]), str(spec["body"])))
+            return veer_mail.dumps(veer_mail.draft_new(req["to"], req["subject"], req["text"]))
+        if kind == "mail_send":
+            box.send(veer_mail.loads(arg))
+            return "Sent."
+    except veer_mail.MailError as exc:
+        return f"ERR: {exc}" if kind == "mail_draft" else str(exc)
+    except Exception as exc:  # login, network
+        return f"ERR: Mail problem ({type(exc).__name__}). Check the address and app password." if kind == "mail_draft" else f"Mail problem ({type(exc).__name__}). Check the address and app password."
+    raise ValueError(kind)
 
 
 def safe_inbox_name(name: str) -> str:

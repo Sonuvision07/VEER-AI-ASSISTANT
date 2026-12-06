@@ -2,6 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import veer_mail
 from veer_telegram_pc import (Config, Controller, build_docx, build_xlsx, clean_sheet_name, extract_json,
                               parse_command, safe_inbox_name, valid_url)
 
@@ -12,6 +13,8 @@ class Fake:
 
     def __call__(self, kind, arg):
         self.calls.append((kind, arg))
+        if kind in ("mail_draft",) and hasattr(self, "answer"):
+            return self.answer
         return "shot.png" if kind == "screenshot" else "ok"
 
 
@@ -148,6 +151,48 @@ class TelegramPcTest(unittest.TestCase):
                 build_xlsx({"sheets": []}, x)
             with self.assertRaises(ValueError):
                 build_docx({}, w)
+
+    def test_mail_flow_needs_confirm(self):
+        tmp, c, fake, _ = make()
+        self.assertIn("Mail is off", c.handle(42, "/mail")[0][1])
+        c.config.mail = {"address": "a@b.co", "app_password": "x"}
+        draft = veer_mail.dumps(veer_mail.draft_new("x@y.com", "Hi", "Hello"))
+        fake.answer = draft
+        shown = c.handle(42, "/send x@y.com | Hi | Hello")[0][1]
+        self.assertIn("To: x@y.com", shown)
+        self.assertNotIn(("mail_send", draft), fake.calls)
+        c.handle(42, "/confirm")
+        self.assertIn(("mail_send", draft), fake.calls)
+        self.assertEqual(c.handle(999, "/mail"), [])
+        tmp.cleanup()
+
+    def test_mail_bad_input_and_ai_needs_key(self):
+        tmp, c, fake, _ = make()
+        c.config.mail = {"address": "a@b.co", "app_password": "x"}
+        self.assertIn("Use /send", c.handle(42, "/send x@y.com | only two")[0][1])
+        self.assertIn("gemini_key", c.handle(42, "/sendai x@y.com | say hi")[0][1])
+        self.assertIn("Use /reply", c.handle(42, "/reply abc hello")[0][1])
+        tmp.cleanup()
+
+    def test_mail_rules(self):
+        orig = {"from": "Raj <raj@x.com>", "reply_to": "Raj <raj@x.com>", "subject": "Meeting", "message_id": "<1@x>", "references": "", "body": "hi"}
+        d = veer_mail.draft_reply(orig, "Okay, 5pm.")
+        self.assertEqual((d["to"], d["subject"], d["in_reply_to"]), ("raj@x.com", "Re: Meeting", "<1@x>"))
+        self.assertEqual(veer_mail.draft_reply({**orig, "subject": "Re: Meeting"}, "ok")["subject"], "Re: Meeting")
+        with self.assertRaises(veer_mail.MailError):
+            veer_mail.draft_new("not-an-email", "s", "b")
+        with self.assertRaises(veer_mail.MailError):
+            veer_mail.draft_new("a@b.co", "  ", "b")
+        with self.assertRaises(veer_mail.MailError):
+            veer_mail.draft_new("a@b.co,b@c.co,c@d.co,d@e.co,e@f.co,f@g.co", "s", "b")
+        msg = veer_mail.build_message(veer_mail.draft_new("a@b.co", "Line1\r\nBcc: evil@x.com", "b"), "me@x.com")
+        self.assertNotIn("\n", msg["Subject"])
+        self.assertIsNone(msg["Bcc"])
+
+    def test_parse_message(self):
+        raw = b"From: A <a@b.co>\r\nSubject: =?utf-8?B?SGVsbG8=?=\r\nMessage-ID: <9@b>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nBody here"
+        m = veer_mail.parse_message("7", raw)
+        self.assertEqual((m["subject"], m["body"], m["uid"]), ("Hello", "Body here", "7"))
 
 
 if __name__ == "__main__":
