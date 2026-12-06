@@ -41,6 +41,7 @@ object Capabilities {
         Capability("reply_send", "Send a reply", Risk.High),
         Capability("remember", "Remember", Risk.Low),
         Capability("recall", "Look up a note", Risk.Low),
+        Capability("save_knowledge", "Save to the knowledge base", Risk.Low),
         Capability("forget", "Forget a note", Risk.Medium),
         Capability("routine_save", "Save a routine", Risk.Low),
         Capability("routine_run", "Run a routine", Risk.Low),

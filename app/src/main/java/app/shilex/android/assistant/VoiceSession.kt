@@ -5,6 +5,8 @@ import android.content.Context
 import android.os.SystemClock
 import app.shilex.android.Diag
 import app.shilex.android.audio.MicRecorder
+import app.shilex.android.memory.LearnRules
+import app.shilex.android.telegram.GeminiText
 import app.shilex.android.elevenlabs.ElevenOutput
 import app.shilex.android.voiceprint.SpeakerGate
 import app.shilex.android.voiceprint.VoicePrint
@@ -75,6 +77,24 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
     private var savedUpTo = -1L
 
     /** Writes the finished lines since the last save to the phone's chat history (if the user allows it). */
+    private var learnedUpTo = -1L
+
+    /** Opt-in: picks lasting facts out of what the user said this chat and adds them to the profile. */
+    private fun learnFromChat() {
+        if (!settings.learnFromChats) return
+        val said = transcript.snapshot().filter { it.fromUser && it.id > learnedUpTo && it.text.length > 8 }
+        if (said.size < 2) return
+        learnedUpTo = said.last().id
+        val lines = said.takeLast(30).map { it.text.take(300) }
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                val answer = GeminiText(vault).ask(LearnRules.prompt(lines))
+                val profile = ProfileStore.get(app)
+                LearnRules.parseFacts(answer).forEach { profile.add(it) }
+            }
+        }
+    }
+
     private fun saveChat() {
         if (!settings.chatMemory) return
         val fresh = transcript.snapshot().filter { it.id > savedUpTo && it.text.isNotBlank() }
@@ -208,6 +228,7 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
         eleven.cancel()
         transcript.endTurn()
         saveChat()
+        learnFromChat()
         _state.update { it.copy(phase = Phase.Off) }
         _level.value = 0f
     }

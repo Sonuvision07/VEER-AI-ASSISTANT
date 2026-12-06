@@ -121,6 +121,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("chat_memory", true)
         set(value) = prefs.edit().putBoolean("chat_memory", value).apply()
 
+    /** After a chat, pick lasting facts from what the user said and add them to their profile (off by default). */
+    var learnFromChats: Boolean
+        get() = prefs.getBoolean("learn_from_chats", false)
+        set(value) = prefs.edit().putBoolean("learn_from_chats", value).apply()
+
     /** Speak with the user's ElevenLabs voice instead of Gemini's. */
     var elevenOn: Boolean
         get() = prefs.getBoolean("eleven_on", false)
