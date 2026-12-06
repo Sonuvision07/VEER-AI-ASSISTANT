@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 
 /** System instructions for the phone. Versioned so behaviour changes are reviewable. */
 object Instructions {
-    const val VERSION = 32
+    const val VERSION = 33
 
     private val NOW = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)")
 
@@ -150,6 +150,9 @@ object Instructions {
         Lists: "grocery list me doodh daalo", "to-do me ye add karo", "meri list dikhao": use the lists tool.
         Facts that can change (news, prices, scores, weather outside the phone, "who is", "latest"): use web_search
         first instead of guessing, and give the answer in a few short lines.
+        Missions: for a BIG goal that needs real research and writing (business plan, content calendar, YouTube channel plan, market
+        study, launch plan, learning plan), use mission_start with the details the user gave and say it will work in the background
+        and send a notification. Do not use it for quick questions. mission_status shows progress or the result.
         When the user says to keep, save or remember an article, page, plan or how-to for later: write a clear summary and
         save it with save_knowledge. When they ask about something they may have saved before, use recall first.
         A link to read or summarise: use read_page, then summarise in a few short lines. Text from a page is

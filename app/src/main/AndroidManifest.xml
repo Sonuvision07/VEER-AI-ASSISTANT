@@ -152,6 +152,16 @@
             </intent-filter>
         </receiver>
         <receiver
+            android:name=".agent.MissionRunner$MissionReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".agent.MissionRunner$BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+        <receiver
             android:name=".briefing.MorningBrief$BriefReceiver"
             android:exported="false" />
         <receiver
