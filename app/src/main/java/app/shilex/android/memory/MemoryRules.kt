@@ -1,7 +1,10 @@
 package app.shilex.android.memory
 
 /** Something the user asked JARVIS to remember. */
-data class Note(val text: String, val atMillis: Long)
+data class Note(val text: String, val atMillis: Long, val vec: FloatArray? = null)
+
+/** A longer saved item (a summary of a page, a document) the user wants to ask about later. */
+data class Knowledge(val title: String, val text: String, val atMillis: Long, val vec: FloatArray? = null)
 
 /** A named list of plain-language steps ("Good morning"), run with the normal tools and approvals. */
 data class Routine(val name: String, val steps: List<String>)
@@ -40,6 +43,15 @@ object MemoryRules {
             .take(limit)
             .map { it.first }
     }
+
+    /** How many words of [query] appear (as prefixes either way) in [text]. */
+    fun overlap(query: String, text: String): Int {
+        val wanted = words(query)
+        return words(text).count { w -> wanted.any { q -> w.startsWith(q) || q.startsWith(w) } }
+    }
+
+    const val MAX_KNOWLEDGE = 60
+    const val MAX_KNOWLEDGE_TEXT = 2000
 
     /** "Good Morning!" and "good morning" are the same routine. */
     fun key(name: String) = name.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()

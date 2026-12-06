@@ -290,6 +290,12 @@ fun SettingsScreen(assistant: AssistantViewModel) {
                 learnOn = it
                 assistant.learning = it
             }
+            var learnChats by remember { mutableStateOf(prefs.learnFromChats) }
+            SwitchRow(
+                "Learn facts from my chats",
+                "Jab chat khatam hota hai, aapne jo apne baare me bola (naam, kaam, pasand) uski 3 tak lasting baatein Gemini se chhanti jati hain aur profile me judti hain. Passwords/codes nahi. Settings → Privacy me dekh ya mita sakte ho.",
+                learnChats,
+            ) { learnChats = it; prefs.learnFromChats = it }
             InfoRow("What it knows", learned) {
                 TextButton(onClick = {
                     assistant.forgetLearned()

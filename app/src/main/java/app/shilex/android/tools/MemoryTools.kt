@@ -1,7 +1,9 @@
 package app.shilex.android.tools
 
 import app.shilex.android.Diag
+import app.shilex.android.memory.Knowledge
 import app.shilex.android.memory.MemoryRules
+import app.shilex.android.memory.MemorySearch
 import app.shilex.android.memory.MemoryStore
 import app.shilex.android.memory.Routine
 import org.json.JSONObject
@@ -15,7 +17,7 @@ import java.time.format.DateTimeFormatter
  * in the turn (TurnTrust), so a message can't plant a memory or a routine.
  */
 object MemoryTools {
-    fun all(): List<PhoneTool> = listOf(Remember, Recall, Forget, RoutineSave, RoutineRun)
+    fun all(): List<PhoneTool> = listOf(Remember, Recall, Forget, SaveKnowledge, RoutineSave, RoutineRun)
 
     private object Remember : PhoneTool {
         override val name = "remember"
@@ -42,14 +44,17 @@ object MemoryTools {
 
         override fun declaration() = Schema.function(
             name,
-            "Finds notes the user asked to remember ('where did I park?', 'what's my shoe size?'). Empty query lists the latest.",
+            "Searches everything the user asked to remember (short notes and saved knowledge) by meaning, not just exact words. Finds notes the user asked to remember ('where did I park?', 'what's my shoe size?'). Empty query lists the latest.",
             Schema.string("query", "A few key words, e.g. parked."),
         )
 
         override suspend fun run(args: JSONObject, host: ToolHost): JSONObject {
-            val found = MemoryRules.find(args.text("query"), MemoryStore(host.context).notes())
+            val found = MemorySearch.search(host.context, args.text("query"))
             if (found.isEmpty()) return Results.done("Nothing remembered about that.")
-            return Results.done(found.joinToString("\n") { "- ${it.text} (saved ${DAY.format(Instant.ofEpochMilli(it.atMillis).atZone(ZoneId.systemDefault()))})" })
+            return Results.done(found.joinToString("\n") {
+                val day = DAY.format(Instant.ofEpochMilli(it.atMillis).atZone(ZoneId.systemDefault()))
+                if (it.title != null) "- [${it.title}] ${it.text} (saved $day)" else "- ${it.text} (saved $day)"
+            })
         }
     }
 
@@ -63,8 +68,31 @@ object MemoryTools {
         )
 
         override suspend fun run(args: JSONObject, host: ToolHost): JSONObject {
-            val gone = MemoryStore(host.context).forget(args.text("query"))
+            val store = MemoryStore(host.context)
+            val gone = store.forget(args.text("query")) + store.forgetKnowledge(args.text("query"))
             return if (gone == 0) Results.done("No note matched; nothing deleted.") else Results.done("Deleted $gone note(s).")
+        }
+    }
+
+    private object SaveKnowledge : PhoneTool {
+        override val name = "save_knowledge"
+
+        override fun declaration() = Schema.function(
+            name,
+            "Saves a longer item to the user's knowledge base so they can ask about it later: a summary of an article or page " +
+                "(after read_page), a how-to, a plan, notes from a document. Write a clear summary, not the raw text. Never secrets.",
+            Schema.string("title", "A short title, e.g. 'GST filing steps'.", required = true),
+            Schema.string("text", "The summary or content to keep, up to about 2000 characters.", required = true),
+        )
+
+        override suspend fun run(args: JSONObject, host: ToolHost): JSONObject {
+            val title = args.text("title").take(80).ifEmpty { return Results.failed("empty", "Give it a title.") }
+            val text = args.text("text").take(MemoryRules.MAX_KNOWLEDGE_TEXT).ifEmpty { return Results.failed("empty", "Nothing to save.") }
+            if (MemoryRules.looksSecret(title + " " + text)) {
+                return Results.failed("secret", "That looks like a password, PIN, code or card number. Say it isn't kept, for the user's safety.")
+            }
+            MemoryStore(host.context).addKnowledge(Knowledge(title, text, System.currentTimeMillis()))
+            return Results.done("Saved to the knowledge base on this phone.")
         }
     }
 
