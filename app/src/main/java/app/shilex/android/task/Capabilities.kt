@@ -62,6 +62,7 @@ object Capabilities {
         Capability("lists", "Lists", Risk.Low),
         Capability("read_page", "Read a web page", Risk.Medium),
         Capability("web_search", "Search the web", Risk.Medium),
+        Capability("payment_mode", "Payment mode", Risk.Low),
         Capability("self_check", "Check the assistant itself", Risk.Low),
         Capability("business_insights", "Business insights", Risk.Low),
         Capability("creator_pack", "Content ideas", Risk.Medium),

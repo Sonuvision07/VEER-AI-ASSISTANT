@@ -308,6 +308,24 @@ fun SettingsScreen(assistant: AssistantViewModel) {
             }
         }
 
+        Section("Payment mode") {
+            val mode = remember { app.shilex.android.payment.PaymentMode(context) }
+            var payOn by remember { mutableStateOf(mode.on) }
+            var payNote by remember { mutableStateOf("") }
+            SwitchRow(
+                "Payment mode",
+                "PhonePe jaise apps screen-reading aur floating apps se warning dete hain. On karne par orb aur screen control band ho jate hain. Payment ke baad off karo. Screen control dobara aapko Accessibility me on karna hota hai.",
+                payOn,
+            ) {
+                payOn = it
+                payNote = if (it) mode.enable() else mode.disable().let { (text, open) ->
+                    if (open) context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    text
+                }
+            }
+            if (payNote.isNotBlank()) Text(payNote, style = MaterialTheme.typography.bodySmall)
+        }
+
         Section("Permissions") {
             ControlCard(Modifier.padding(vertical = 8.dp), showWhenOn = true)
             InfoRow("Background running", if (batteryExempt) "Allowed. The phone won't stop the wake word." else "The phone may stop the wake word to save battery. Allow ${Branding.ASSISTANT_NAME} under Battery → Unrestricted.") {
