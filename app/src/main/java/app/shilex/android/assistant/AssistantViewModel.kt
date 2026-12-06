@@ -3,6 +3,7 @@ package app.shilex.android.assistant
 import android.app.Application
 import android.os.PowerManager
 import androidx.lifecycle.AndroidViewModel
+import app.shilex.android.agent.MissionRunner
 import app.shilex.android.calendar.MeetingAlerts
 import app.shilex.android.data.Settings
 import app.shilex.android.learn.Habits
@@ -31,7 +32,7 @@ class AssistantViewModel(app: Application) : AndroidViewModel(app) {
     init {
         // Re-arm the meeting heads-up whenever the app opens (cheap; does nothing when it is off).
         runCatching { MeetingAlerts(app).schedule() }
-        runCatching { app.shilex.android.agent.MissionRunner(app).rearm() }
+        runCatching { MissionRunner(app).rearm() }
     }
 
     val state: StateFlow<UiState> = session.state
