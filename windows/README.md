@@ -94,3 +94,5 @@ The PC agent also starts a small server on 127.0.0.1:8766 and prints a token. To
 3. In Jarvis: Settings -> My PC, paste that address and the token. Then say "PC pe screenshot lo", "PC lock karo", "PC pe Excel banao".
 
 It accepts the same commands as the Telegram bot, needs the token, and dangerous commands still wait for /confirm (Jarvis asks you first). The server is not reachable from the internet; only your own Tailscale devices can reach it.
+
+`/digest` asks the AI to pick the mails that matter among your 10 latest, which need a reply and which can be ignored (needs gemini_key and mail in telegram.json).
