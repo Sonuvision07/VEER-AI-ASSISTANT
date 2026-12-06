@@ -61,7 +61,7 @@ object VisionParse {
  * with the user's own key, only when they ask, and nothing is kept.
  */
 object VisionTools {
-    fun all(): List<PhoneTool> = listOf(LookAtPhoto)
+    fun all(): List<PhoneTool> = listOf(LookAtPhoto, CameraLook)
 
     private const val BASE = "https://generativelanguage.googleapis.com/v1beta"
     private const val FIRST_MODEL = "gemini-flash-latest"
@@ -70,7 +70,7 @@ object VisionTools {
     private val PERMISSION =
         if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE
 
-    private object LookAtPhoto : PhoneTool {
+    internal object LookAtPhoto : PhoneTool {
         override val name = "look_at_photo"
 
         override fun declaration() = Schema.function(
@@ -120,7 +120,7 @@ object VisionTools {
             return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
         }
 
-        private fun ask(host: ToolHost, key: String, question: String, jpeg: ByteArray): String? {
+        fun ask(host: ToolHost, key: String, question: String, jpeg: ByteArray): String? {
             val parts = JSONArray()
                 .put(JSONObject().put("text", question + " Answer briefly, in the language of the question."))
                 .put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", Base64.encodeToString(jpeg, Base64.NO_WRAP))))
@@ -152,6 +152,68 @@ object VisionTools {
                 }
                 return VisionParse.text(r.body?.string().orEmpty())
             }
+        }
+    }
+
+    /** Seconds the user gets to take the picture before giving up. */
+    private const val WAIT_MS = 90_000L
+
+    /** "Dekho ye kya hai": opens the camera, waits for the user's shot, then answers about it. */
+    private object CameraLook : PhoneTool {
+        override val name = "camera_look"
+
+        override fun declaration() = Schema.function(
+            name,
+            "Opens the phone camera so the user can take a picture of something right now (a product, a plant, a bill, a sign, a document) " +
+                "and then tells them what you see, answering their question. Use when they want you to look at something in front of them. " +
+                "Say you are opening the camera and they should take the photo.",
+            Schema.string("question", "What the user wants to know about it, e.g. what is this, read this, translate this.", required = true),
+        )
+
+        override suspend fun run(args: JSONObject, host: ToolHost): JSONObject {
+            val question = args.text("question").ifEmpty { "What is this? Answer briefly." }
+            val key = KeyVault(host.context).read(KeyVault.GEMINI_KEY)
+                ?: return Results.failed("no_key", "This needs the Gemini key. Ask the user to add it in Settings.")
+            val resolver = host.context.contentResolver
+            val values = android.content.ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "veer-look-" + System.currentTimeMillis() + ".jpg")
+                put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/VEER")
+            }
+            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                ?: return Results.failed("no_storage", "I couldn't prepare a place for the photo.")
+            val intent = android.content.Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+                .putExtra(MediaStore.EXTRA_OUTPUT, uri)
+                .addFlags(android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION or android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            return host.openApp(intent, "Camera", "The camera is opening. Tell the user to take the photo; you will answer right after.") {
+                val jpeg = withContext(Dispatchers.IO) { waitForShot(host, uri) }
+                if (jpeg == null) {
+                    runCatching { resolver.delete(uri, null, null) }
+                    "No photo was taken."
+                } else {
+                    val answer = runCatching { withContext(Dispatchers.IO) { LookAtPhoto.ask(host, key, question, jpeg) } }.getOrNull()
+                    "Photo answer: " + (answer ?: "Gemini couldn't look at the photo. Say so and offer to try again.")
+                }
+            }
+        }
+
+        /** Polls until the camera has written the picture, up to [WAIT_MS]; null if the user never took one. */
+        private suspend fun waitForShot(host: ToolHost, uri: android.net.Uri): ByteArray? {
+            val resolver = host.context.contentResolver
+            val started = android.os.SystemClock.elapsedRealtime()
+            while (android.os.SystemClock.elapsedRealtime() - started < WAIT_MS) {
+                kotlinx.coroutines.delay(1_500)
+                val size = runCatching { resolver.openFileDescriptor(uri, "r")?.use { it.statSize } }.getOrNull() ?: 0L
+                if (size <= 0L) continue
+                kotlinx.coroutines.delay(1_000) // the camera may still be writing
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                if (bounds.outWidth <= 0) continue
+                val options = BitmapFactory.Options().apply { inSampleSize = VisionParse.sampleSize(bounds.outWidth, bounds.outHeight, MAX_SIDE) }
+                val bitmap = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) } ?: continue
+                return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+            }
+            return null
         }
     }
 }
