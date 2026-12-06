@@ -131,6 +131,8 @@ fun SettingsScreen(assistant: AssistantViewModel) {
 
         LockScreenSection()
 
+        Section("Backup") { BackupRows2(context) }
+
         Section("My PC") { PcRows(context) }
 
         Section("Backup AI") { BackupRows(context) }
@@ -611,6 +613,35 @@ private fun PcRows(context: android.content.Context) {
         }) { Text("Jodo") }
     } else {
         TextButton(onClick = { vault.remove(app.shilex.android.data.KeyVault.PC_URL); vault.remove(app.shilex.android.data.KeyVault.PC_TOKEN); saved = false; note = "" }) { Text("PC hatao") }
+    }
+    if (note.isNotBlank()) Text(note, style = MaterialTheme.typography.bodySmall)
+}
+
+
+@Composable
+private fun BackupRows2(context: android.content.Context) {
+    var pass by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    val health = app.shilex.android.health.Backup
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val bytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+        val restored = bytes?.let { health.restore(context, it, pass.toCharArray()) }
+        note = if (restored == null) "Passphrase galat hai ya ye backup file nahi hai." else "Backup wapas aa gaya ($restored hisse). App band karke dobara kholo."
+    }
+    InfoRow(
+        "Backup aur restore",
+        "Notes, knowledge, profile, paisa, lists aur reminders ek encrypted file me. API keys aur tokens kabhi nahi jate. Passphrase yaad rakhna, uske bina file khulti nahi.",
+    )
+    androidx.compose.material3.OutlinedTextField(
+        value = pass, onValueChange = { pass = it }, singleLine = true, label = { Text("Passphrase (8+ akshar)") },
+        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
+    )
+    Row {
+        TextButton(enabled = pass.length >= 8, onClick = {
+            note = runCatching { "Saved: Downloads/VEER/" + health.export(context, pass.toCharArray()) }.getOrDefault("Backup nahi ban paya.")
+        }) { Text("Backup banao") }
+        TextButton(enabled = pass.length >= 8, onClick = { pick.launch(arrayOf("*/*")) }) { Text("Restore karo") }
     }
     if (note.isNotBlank()) Text(note, style = MaterialTheme.typography.bodySmall)
 }

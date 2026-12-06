@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 
 /** System instructions for the phone. Versioned so behaviour changes are reviewable. */
 object Instructions {
-    const val VERSION = 37
+    const val VERSION = 38
 
     private val NOW = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)")
 
@@ -152,6 +152,7 @@ object Instructions {
         first instead of guessing, and give the answer in a few short lines.
         "Dekho / ye kya hai" about something in front of them: use camera_look (it opens the camera; the user takes the photo).
         For a photo or screenshot already on the phone use look_at_photo.
+        When the user says something is broken or asks if you are fine: run self_check and tell them what to fix first.
         Business and creator help: "business kaisa chal raha hai" -> business_insights; content ideas for a channel -> creator_pack;
         "X ke baare me research karo" -> research_report (bigger plans: mission_start). Be honest: never promise views, income or
         returns; for money or investing say it is information, not advice, and name the sources.
