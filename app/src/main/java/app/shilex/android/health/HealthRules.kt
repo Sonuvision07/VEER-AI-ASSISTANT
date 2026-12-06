@@ -45,5 +45,5 @@ object HealthRules {
 
     /** The newest warnings (lines with " W ") from the diagnostic log text. */
     fun warnings(log: String, take: Int = 20): List<String> =
-        log.lineSequence().filter { it.length > 20 && it[18] == 'W' }.toList().takeLast(take).map { it.substring(20).take(120) }
+        log.lineSequence().filter { it.length > 21 && it[19] == 'W' }.toList().takeLast(take).map { it.substring(21).take(120) }
 }
