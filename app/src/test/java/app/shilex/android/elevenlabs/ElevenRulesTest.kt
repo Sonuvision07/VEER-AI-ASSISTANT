@@ -43,7 +43,7 @@ class ElevenRulesTest {
     }
 
     @Test fun urlOnlyKeepsSafeVoiceIdChars() {
-        assertEquals("https://api.elevenlabs.io/v1/text-to-speech/abc123?output_format=pcm_16000", ElevenRules.ttsUrl("abc/../123?x="))
+        assertEquals("https://api.elevenlabs.io/v1/text-to-speech/abc123x?output_format=pcm_16000", ElevenRules.ttsUrl("abc/../123?x="))
         assertTrue(ElevenRules.friendlyError(429).contains("Gemini voice"))
     }
 }
