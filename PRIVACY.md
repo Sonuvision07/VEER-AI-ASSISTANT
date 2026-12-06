@@ -152,6 +152,10 @@ If you add your own bot token, it is stored encrypted on this phone. The phone t
 
 When the Telegram helper writes posts or answers group questions, the topic, your FAQ text and the question go to Gemini with your own key. Group messages are read only from groups your bot was added to.
 
+"Find my phone" (off until you turn it on): the phone looks at private messages sent to your bot about every 3 minutes. Only the chat that paired with your one-time code can make the phone ring (/ring, /stopring); the bot then replies with the battery level. Nothing about the phone's location is read or sent.
+
+Updates: with "update by itself" on, the phone asks GitHub for a new build about every 6 hours, also when the app is closed. Only the app version is compared; nothing about you is sent.
+
 ## Income and clients
 What you earn or spend and your client list are saved only on this phone. They go to Gemini only when you ask by voice (for example "how much did I earn"), as part of that answer.
 

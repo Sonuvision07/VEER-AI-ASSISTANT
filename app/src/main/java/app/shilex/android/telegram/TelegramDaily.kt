@@ -44,11 +44,13 @@ class TelegramDaily(private val context: Context) {
 
     /** The group manager and the copy-from chats look at new messages every few minutes. */
     fun schedulePoll() {
-        if (store.token == null || (!store.manage && store.sources.isEmpty())) {
+        if (store.token == null || (!store.manage && store.sources.isEmpty() && !store.ring)) {
             alarms.cancel(pending(POLL))
             return
         }
-        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + POLL_MS, pending(POLL))
+        // Find my phone needs a quicker look than the group manager.
+        if (store.ring) arm(System.currentTimeMillis() + RING_POLL_MS, pending(POLL))
+        else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + POLL_MS, pending(POLL))
     }
 
     private fun bot(): TelegramBot = TelegramBot(store.token ?: throw TelegramException("No bot token yet"))
@@ -116,7 +118,7 @@ class TelegramDaily(private val context: Context) {
     /** One look at new messages: copy from sources, and run the group manager. Returns a short result. */
     fun process(): String {
         val sources = store.sources
-        if (sources.isEmpty() && !store.manage) return ""
+        if (sources.isEmpty() && !store.manage && !store.ring) return ""
         val bot = bot()
         val groups = store.targets
         val updates = bot.updates(store.offset)
@@ -128,9 +130,35 @@ class TelegramDaily(private val context: Context) {
         }
         val notes = mutableListOf<String>()
         if (store.manage && groups.isNotEmpty()) notes += manage(bot, updates, groups)
+        if (store.ring) notes += findPhone(bot, updates)
         TelegramRules.lastUpdateId(updates)?.let { store.offset = it + 1 }
         if (copied > 0) notes += "copied $copied"
         return notes.joinToString(", ")
+    }
+
+    /** /pair CODE, /ring and /stopring from the owner's private chat. */
+    private fun findPhone(bot: TelegramBot, updates: org.json.JSONArray): List<String> {
+        val notes = mutableListOf<String>()
+        FindRules.commands(updates, store.ringOwner.takeIf { it != 0L }, store.ringCode.ifBlank { null }, System.currentTimeMillis() / 1000).forEach { c ->
+            when (c.kind) {
+                FindKind.Pair -> {
+                    store.ringOwner = c.chat
+                    store.ringCode = ""
+                    runCatching { bot.sendMessage(c.chat, "Pair ho gaya. Ab /ring bhejo to phone bajega, /stopring se band.") }
+                    notes += "paired"
+                }
+                FindKind.Ring -> {
+                    Ringer.ring(context)
+                    runCatching { bot.sendMessage(c.chat, "Phone baj raha hai (battery ${Ringer.battery(context)}%). Band karne ke liye /stopring.") }
+                    notes += "ringing"
+                }
+                FindKind.Stop -> {
+                    Ringer.stop(context)
+                    runCatching { bot.sendMessage(c.chat, "Band kar diya.") }
+                }
+            }
+        }
+        return notes
     }
 
     private fun manage(bot: TelegramBot, updates: org.json.JSONArray, groups: Set<Long>): List<String> {
@@ -195,6 +223,7 @@ class TelegramDaily(private val context: Context) {
         private const val DAILY = "daily"
         private const val POLL = "poll"
         private const val POLL_MS = 10 * 60 * 1000L
+        private const val RING_POLL_MS = 3 * 60 * 1000L
         private const val WRITE_BATCH = 7
         private const val MAX_ANSWERS = 5
     }

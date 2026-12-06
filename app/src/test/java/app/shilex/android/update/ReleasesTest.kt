@@ -97,4 +97,11 @@ class AutoUpdateTest {
         org.junit.Assert.assertFalse(AutoUpdate.shouldDownload(autoOn = true, canInstall = true, metered = true))
         org.junit.Assert.assertTrue(AutoUpdate.notificationText(Update(1215, "https://x", 1, null)).contains("1215"))
     }
+
+    @org.junit.Test fun backgroundLookFollowsTheSwitch() {
+        org.junit.Assert.assertTrue(AutoUpdate.shouldCheckInBackground(true))
+        org.junit.Assert.assertFalse(AutoUpdate.shouldCheckInBackground(false))
+        org.junit.Assert.assertTrue(AutoUpdate.BACKGROUND_EVERY_MS >= 60 * 60 * 1000L)
+        org.junit.Assert.assertTrue(AutoUpdate.foundText(Update(1220, "https://x", 1, null)).contains("1220"))
+    }
 }

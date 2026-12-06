@@ -63,17 +63,59 @@ object Updater {
     /** "Update by itself" (default on): download a new build as soon as it is found, on Wi-Fi. */
     fun autoOn(context: Context) = prefs(context).getBoolean("auto", true)
 
-    fun setAuto(context: Context, on: Boolean) = prefs(context).edit().putBoolean("auto", on).apply()
+    fun setAuto(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean("auto", on).apply()
+        scheduleBackground(context)
+    }
+
+    private fun backgroundIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
+        context, 7701, Intent(context, UpdateCheckReceiver::class.java),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    /** Arms (or cancels) the next look for a new build, so it happens even when the app is closed. */
+    fun scheduleBackground(context: Context) {
+        if (!BuildConfig.SELF_UPDATE) return
+        val app = context.applicationContext
+        val alarms = app.getSystemService(android.app.AlarmManager::class.java)
+        if (!AutoUpdate.shouldCheckInBackground(autoOn(app))) {
+            alarms.cancel(backgroundIntent(app))
+            return
+        }
+        alarms.setAndAllowWhileIdle(
+            android.app.AlarmManager.RTC_WAKEUP,
+            System.currentTimeMillis() + AutoUpdate.BACKGROUND_EVERY_MS,
+            backgroundIntent(app),
+        )
+    }
+
+    /** The alarm went off: look, download on Wi-Fi if found, then arm the next look. Blocking, off the main thread. */
+    internal fun backgroundCheck(context: Context) {
+        val app = context.applicationContext
+        appContext = app
+        scheduleBackground(app)
+        if (!BuildConfig.SELF_UPDATE || !autoOn(app)) return
+        check(fromBackground = true)
+        // The check runs on its own thread; wait (briefly) so a quick download isn't cut off.
+        val end = SystemClock.elapsedRealtime() + 50_000
+        while (SystemClock.elapsedRealtime() < end) {
+            val s = mutable.value
+            if (s !is UpdateState.Checking && s !is UpdateState.Downloading) break
+            Thread.sleep(500)
+        }
+    }
+
 
     /** Called when the app comes to the front; asks GitHub at most every half hour. */
     fun checkIfDue(context: Context) {
         appContext = context.applicationContext
+        scheduleBackground(context)
         val last = checkedAt
         if (last == null || SystemClock.elapsedRealtime() - last >= CHECK_EVERY_MS) check()
     }
 
     @Synchronized
-    fun check() {
+    fun check(fromBackground: Boolean = false) {
         if (!BuildConfig.SELF_UPDATE) return
         val now = mutable.value
         if (now !is UpdateState.Idle && now !is UpdateState.UpToDate && now !is UpdateState.Failed) return
@@ -87,7 +129,9 @@ object Updater {
                     response.body?.string().orEmpty()
                 }
                 val found = Releases.newest(body, BuildConfig.VERSION_CODE.toLong())
-                if (found == null) UpdateState.UpToDate else UpdateState.Available(found).also { autoDownload(found) }
+                if (found == null) UpdateState.UpToDate else UpdateState.Available(found).also {
+                    if (!autoDownload(found) && fromBackground) notifyFound(found)
+                }
             } catch (e: Exception) {
                 Diag.w("update: check failed (${Diag.clean(e.message)})")
                 UpdateState.Failed("Couldn't check for updates. Check the internet and try again.")
@@ -96,13 +140,34 @@ object Updater {
     }
 
     /** Starts the download by itself when the user allowed that and the phone is on Wi-Fi. */
-    private fun autoDownload(update: Update) {
-        val app = appContext ?: return
+    private fun autoDownload(update: Update): Boolean {
+        val app = appContext ?: return false
         val connectivity = app.getSystemService(android.net.ConnectivityManager::class.java)
         val metered = connectivity.isActiveNetworkMetered
         if (AutoUpdate.shouldDownload(autoOn(app), app.packageManager.canRequestPackageInstalls(), metered)) {
             Diag.i("update: downloading build ${update.code} by itself")
             install(app, update)
+            return true
+        }
+        return false
+    }
+
+    /** Tells the user a build was found when it could not be downloaded in the background (mobile data, no permission). */
+    private fun notifyFound(update: Update) {
+        val app = appContext ?: return
+        runCatching {
+            val manager = app.getSystemService(android.app.NotificationManager::class.java)
+            manager.createNotificationChannel(
+                android.app.NotificationChannel("update", "App update", android.app.NotificationManager.IMPORTANCE_HIGH),
+            )
+            val open = app.packageManager.getLaunchIntentForPackage(app.packageName) ?: return
+            val tap = PendingIntent.getActivity(app, 7702, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val n = androidx.core.app.NotificationCompat.Builder(app, "update")
+                .setSmallIcon(app.resources.getIdentifier("ic_notification", "drawable", app.packageName))
+                .setContentTitle("VEER Jarvis update")
+                .setContentText(AutoUpdate.foundText(update))
+                .setContentIntent(tap).setAutoCancel(true).build()
+            manager.notify(7702, n)
         }
     }
 
