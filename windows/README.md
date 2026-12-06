@@ -85,3 +85,12 @@ For Gmail: turn on 2-step verification, then Google Account -> Security -> App p
 - `/reply 2 Okay, I will come at 5` replies with exactly your words. `/replyai 2 say yes, ask for the invoice` lets the AI write it from the original mail.
 - `/send raj@x.com | Subject | Body` or `/sendai raj@x.com | tell him the meeting moved to Friday`.
 - Every mail is shown to you complete first (to, subject, body) and is sent only after `/confirm` within 60 seconds. The app password lives only in telegram.json on your PC.
+
+### Phone link (veer_pc_link.py)
+
+The PC agent also starts a small server on 127.0.0.1:8766 and prints a token. To let the Jarvis app on your phone use it:
+1. Install Tailscale on the PC and on the phone, signed in to the same account.
+2. On the PC run `tailscale serve --bg 8766`; it shows an address like `https://my-pc.tailXXXX.ts.net`.
+3. In Jarvis: Settings -> My PC, paste that address and the token. Then say "PC pe screenshot lo", "PC lock karo", "PC pe Excel banao".
+
+It accepts the same commands as the Telegram bot, needs the token, and dangerous commands still wait for /confirm (Jarvis asks you first). The server is not reachable from the internet; only your own Tailscale devices can reach it.

@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 
 /** System instructions for the phone. Versioned so behaviour changes are reviewable. */
 object Instructions {
-    const val VERSION = 33
+    const val VERSION = 34
 
     private val NOW = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)")
 
@@ -150,6 +150,9 @@ object Instructions {
         Lists: "grocery list me doodh daalo", "to-do me ye add karo", "meri list dikhao": use the lists tool.
         Facts that can change (news, prices, scores, weather outside the phone, "who is", "latest"): use web_search
         first instead of guessing, and give the answer in a few short lines.
+        The user's Windows PC: use pc_command ("PC pe screenshot lo", "PC lock karo", "PC pe Excel banao", "PC se mail dekho").
+        For /shutdown, /restart, /send, /reply the PC shows what it will do first: read it out, ask the user, and send /confirm
+        only after a clear yes. Never send /confirm on your own.
         Missions: for a BIG goal that needs real research and writing (business plan, content calendar, YouTube channel plan, market
         study, launch plan, learning plan), use mission_start with the details the user gave and say it will work in the background
         and send a notification. Do not use it for quick questions. mission_status shows progress or the result.
