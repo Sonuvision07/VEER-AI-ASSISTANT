@@ -60,6 +60,7 @@ object Capabilities {
         Capability("profile_remove", "Forget about you", Risk.Low),
         Capability("lists", "Lists", Risk.Low),
         Capability("read_page", "Read a web page", Risk.Medium),
+        Capability("web_search", "Search the web", Risk.Medium),
         Capability("meeting_notes", "Meeting notes", Risk.Low),
         Capability("market_report", "Market report", Risk.Low),
         Capability("market_daily_set", "Morning market report", Risk.Low),
