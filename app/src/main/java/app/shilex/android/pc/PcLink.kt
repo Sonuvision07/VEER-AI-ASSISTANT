@@ -56,7 +56,18 @@ object PcLink {
 
     class Failed(message: String) : IOException(message)
 
-    fun configured(vault: KeyVault) = vault.read(KeyVault.PC_URL) != null && vault.read(KeyVault.PC_TOKEN) != null
+    fun configured(vault: KeyVault) = credsOrNull(vault) != null
+
+    /** Reads and validates both secrets before any network request; never exposes the token in errors. */
+    private fun creds(vault: KeyVault): Pair<String, String> =
+        credsOrNull(vault) ?: throw Failed("Settings → My PC me valid HTTPS address aur token set karein.")
+
+    private fun credsOrNull(vault: KeyVault): Pair<String, String>? {
+        val url = vault.read(KeyVault.PC_URL)?.let(PcRules::cleanUrl) ?: return null
+        val token = vault.read(KeyVault.PC_TOKEN)?.trim()
+            ?.takeIf { it.length in 16..512 && it.none(Char::isWhitespace) } ?: return null
+        return url to token
+    }
 
     fun ping(vault: KeyVault): Boolean {
         val (url, token) = creds(vault)
