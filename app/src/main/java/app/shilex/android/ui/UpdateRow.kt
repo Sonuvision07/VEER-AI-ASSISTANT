@@ -7,6 +7,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.shilex.android.BuildConfig
@@ -47,6 +48,12 @@ fun UpdateRow() {
         is UpdateState.Confirm -> "Android needs your OK to install it."
         is UpdateState.Failed -> s.message
     }
+    var auto by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(Updater.autoOn(context)) }
+    SwitchRow(
+        "Apne aap update",
+        "Nayi build milte hi Wi-Fi pe download ho jati hai. Phir ek notification aata hai: Install dabao. Mobile data pe download nahi hota.",
+        auto,
+    ) { auto = it; Updater.setAuto(context, it) }
     InfoRow("App update", detail) {
         when (val s = state) {
             UpdateState.Idle, UpdateState.UpToDate -> TextButton(onClick = { Updater.check() }) { Text("Check") }
