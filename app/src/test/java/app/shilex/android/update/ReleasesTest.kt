@@ -88,3 +88,13 @@ class ReleasesTest {
         assertThrows(IOException::class.java) { copy(bytes.size.toLong(), "00") }
     }
 }
+
+class AutoUpdateTest {
+    @org.junit.Test fun downloadsOnlyWhenAllowedAndOnWifi() {
+        org.junit.Assert.assertTrue(AutoUpdate.shouldDownload(autoOn = true, canInstall = true, metered = false))
+        org.junit.Assert.assertFalse(AutoUpdate.shouldDownload(autoOn = false, canInstall = true, metered = false))
+        org.junit.Assert.assertFalse(AutoUpdate.shouldDownload(autoOn = true, canInstall = false, metered = false))
+        org.junit.Assert.assertFalse(AutoUpdate.shouldDownload(autoOn = true, canInstall = true, metered = true))
+        org.junit.Assert.assertTrue(AutoUpdate.notificationText(Update(1215, "https://x", 1, null)).contains("1215"))
+    }
+}

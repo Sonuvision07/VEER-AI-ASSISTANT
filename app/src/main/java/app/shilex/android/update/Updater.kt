@@ -56,8 +56,18 @@ object Updater {
 
     fun isCurrent(id: Int) = id == session
 
+    @Volatile private var appContext: Context? = null
+
+    private fun prefs(context: Context) = context.getSharedPreferences("update", Context.MODE_PRIVATE)
+
+    /** "Update by itself" (default on): download a new build as soon as it is found, on Wi-Fi. */
+    fun autoOn(context: Context) = prefs(context).getBoolean("auto", true)
+
+    fun setAuto(context: Context, on: Boolean) = prefs(context).edit().putBoolean("auto", on).apply()
+
     /** Called when the app comes to the front; asks GitHub at most every half hour. */
-    fun checkIfDue() {
+    fun checkIfDue(context: Context) {
+        appContext = context.applicationContext
         val last = checkedAt
         if (last == null || SystemClock.elapsedRealtime() - last >= CHECK_EVERY_MS) check()
     }
@@ -77,11 +87,22 @@ object Updater {
                     response.body?.string().orEmpty()
                 }
                 val found = Releases.newest(body, BuildConfig.VERSION_CODE.toLong())
-                if (found == null) UpdateState.UpToDate else UpdateState.Available(found)
+                if (found == null) UpdateState.UpToDate else UpdateState.Available(found).also { autoDownload(found) }
             } catch (e: Exception) {
                 Diag.w("update: check failed (${Diag.clean(e.message)})")
                 UpdateState.Failed("Couldn't check for updates. Check the internet and try again.")
             }
+        }
+    }
+
+    /** Starts the download by itself when the user allowed that and the phone is on Wi-Fi. */
+    private fun autoDownload(update: Update) {
+        val app = appContext ?: return
+        val connectivity = app.getSystemService(android.net.ConnectivityManager::class.java)
+        val metered = connectivity.isActiveNetworkMetered
+        if (AutoUpdate.shouldDownload(autoOn(app), app.packageManager.canRequestPackageInstalls(), metered)) {
+            Diag.i("update: downloading build ${update.code} by itself")
+            install(app, update)
         }
     }
 
@@ -121,6 +142,8 @@ object Updater {
             setSize(update.size)
             // Android 12+ may then update without asking again; otherwise it shows its prompt.
             if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            // Android 14+: this app becomes the update owner, so later updates can install without asking.
+            if (Build.VERSION.SDK_INT >= 34) setRequestUpdateOwnership(true)
         }
         val id = installer.createSession(params)
         session = id
@@ -150,10 +173,31 @@ object Updater {
 
     fun needsConfirm(screen: Intent) {
         mutable.value = UpdateState.Confirm(screen)
+        notifyReady(screen)
+    }
+
+    /** A notification so the one tap is possible even when the app is closed. */
+    private fun notifyReady(screen: Intent) {
+        val app = appContext ?: return
+        val update = installing ?: return
+        runCatching {
+            val manager = app.getSystemService(android.app.NotificationManager::class.java)
+            manager.createNotificationChannel(
+                android.app.NotificationChannel("update", "App update", android.app.NotificationManager.IMPORTANCE_HIGH),
+            )
+            val tap = PendingIntent.getActivity(app, 7700, screen.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val n = androidx.core.app.NotificationCompat.Builder(app, "update")
+                .setSmallIcon(app.resources.getIdentifier("ic_notification", "drawable", app.packageName))
+                .setContentTitle("VEER Jarvis update ready")
+                .setContentText(AutoUpdate.notificationText(update))
+                .setContentIntent(tap).setAutoCancel(true).build()
+            manager.notify(7700, n)
+        }
     }
 
     fun installed() {
         mutable.value = UpdateState.UpToDate
+        runCatching { appContext?.getSystemService(android.app.NotificationManager::class.java)?.cancel(7700) }
     }
 
     fun installFailed(status: Int, reason: String? = null) {

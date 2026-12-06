@@ -72,3 +72,12 @@ object Releases {
         }
     }
 }
+
+
+/** When the app may download an update on its own. Pure, so it is unit-tested. */
+object AutoUpdate {
+    /** Only with the user's switch on, the "install unknown apps" permission granted, and no mobile data. */
+    fun shouldDownload(autoOn: Boolean, canInstall: Boolean, metered: Boolean): Boolean = autoOn && canInstall && !metered
+
+    fun notificationText(update: Update) = "Build ${update.code} is downloaded. Tap to install; your data stays."
+}
