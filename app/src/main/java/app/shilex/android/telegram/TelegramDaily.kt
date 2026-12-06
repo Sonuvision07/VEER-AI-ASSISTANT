@@ -44,8 +44,11 @@ class TelegramDaily(private val context: Context) {
 
     /** The group manager and the copy-from chats look at new messages every few minutes. */
     fun schedulePoll() {
-        // No periodic wakeups while background relay/moderation lacks per-action approval.
-        alarms.cancel(pending(POLL))
+        if (store.token == null || (!store.manage && store.sources.isEmpty())) {
+            alarms.cancel(pending(POLL))
+            return
+        }
+        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + POLL_MS, pending(POLL))
     }
 
     private fun bot(): TelegramBot = TelegramBot(store.token ?: throw TelegramException("No bot token yet"))
@@ -111,13 +114,24 @@ class TelegramDaily(private val context: Context) {
     }
 
     /** One look at new messages: copy from sources, and run the group manager. Returns a short result. */
-    /**
-     * Background relay/moderation is deliberately disabled until every outbound or destructive
-     * operation has its own exact-content preview and one-time foreground approval.
-     * Do not consume Telegram updates here: a later reviewed flow may present them to the user.
-     */
-    fun process(): String =
-        "Automatic copying, welcomes, replies and moderation are paused for safety. No Telegram updates were changed."
+    fun process(): String {
+        val sources = store.sources
+        if (sources.isEmpty() && !store.manage) return ""
+        val bot = bot()
+        val groups = store.targets
+        val updates = bot.updates(store.offset)
+        var copied = 0
+        if (groups.isNotEmpty()) {
+            TelegramRules.toRelay(updates, sources - groups).forEach { (from, id) ->
+                groups.forEach { to -> runCatching { bot.copyMessage(to, from, id) }.onSuccess { copied++ } }
+            }
+        }
+        val notes = mutableListOf<String>()
+        if (store.manage && groups.isNotEmpty()) notes += manage(bot, updates, groups)
+        TelegramRules.lastUpdateId(updates)?.let { store.offset = it + 1 }
+        if (copied > 0) notes += "copied $copied"
+        return notes.joinToString(", ")
+    }
 
     private fun manage(bot: TelegramBot, updates: org.json.JSONArray, groups: Set<Long>): List<String> {
         var welcomed = 0
@@ -158,13 +172,17 @@ class TelegramDaily(private val context: Context) {
     internal fun fireDaily() {
         schedule() // tomorrow's, before anything can fail
         if (!store.on) return
-        store.last = TelegramRules.dailyReminder(true) ?: "Reminder only. Nothing was sent or copied."
+        store.last = guarded {
+            val seen = process()
+            if (store.auto && store.queue.isEmpty() && GeminiText(KeyVault(context)).available) runCatching { writePosts(WRITE_BATCH) }
+            (if (seen.isNotEmpty()) "$seen. " else "") + postNext()
+        }
     }
 
     internal fun firePoll() {
-        // Keep old scheduled intents harmless after upgrade; never relay, reply, welcome or delete.
-        alarms.cancel(pending(POLL))
-        store.last = "Automatic Telegram group actions are paused. No messages were copied or sent."
+        schedulePoll()
+        val seen = guarded { process() }
+        if (seen.isNotEmpty()) store.last = seen
     }
 
     private fun pending(kind: String): PendingIntent = PendingIntent.getBroadcast(
@@ -176,6 +194,7 @@ class TelegramDaily(private val context: Context) {
     companion object {
         private const val DAILY = "daily"
         private const val POLL = "poll"
+        private const val POLL_MS = 10 * 60 * 1000L
         private const val WRITE_BATCH = 7
         private const val MAX_ANSWERS = 5
     }
