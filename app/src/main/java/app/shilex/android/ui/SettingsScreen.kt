@@ -131,6 +131,8 @@ fun SettingsScreen(assistant: AssistantViewModel) {
 
         LockScreenSection()
 
+        Section("My PC") { PcRows(context) }
+
         Section("Backup AI") { BackupRows(context) }
 
         Section("Real voice (ElevenLabs)") { ElevenRows(context, prefs) }
@@ -573,4 +575,42 @@ private fun BackupRows(context: android.content.Context) {
     } else {
         TextButton(onClick = { vault.remove(app.shilex.android.data.KeyVault.BACKUP_KEY); has = false }) { Text("Key hatao") }
     }
+}
+
+
+@Composable
+private fun PcRows(context: android.content.Context) {
+    val vault = remember { app.shilex.android.data.KeyVault(context) }
+    var saved by remember { mutableStateOf(app.shilex.android.pc.PcLink.configured(vault)) }
+    var url by remember { mutableStateOf("") }
+    var token by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    InfoRow(
+        "PC se jodo",
+        if (saved) "Jodi hui hai. Jarvis se bolo: PC pe screenshot lo, PC lock karo, PC pe Excel banao."
+        else "PC pe veer_telegram_pc.py chalao, wahan `tailscale serve --bg 8766` karo, phir PC ka https address aur token yahan daalo. Phone me bhi Tailscale chahiye.",
+    )
+    if (!saved) {
+        androidx.compose.material3.OutlinedTextField(value = url, onValueChange = { url = it }, singleLine = true, label = { Text("PC address (https://...ts.net)") }, modifier = Modifier.fillMaxWidth())
+        androidx.compose.material3.OutlinedTextField(
+            value = token, onValueChange = { token = it.trim() }, singleLine = true, label = { Text("Token") },
+            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
+        )
+        TextButton(enabled = token.length > 10 && url.isNotBlank(), onClick = {
+            val clean = app.shilex.android.pc.PcRules.cleanUrl(url)
+            if (clean == null) { note = "Address https:// se shuru hona chahiye (Tailscale wala)."; return@TextButton }
+            vault.write(app.shilex.android.data.KeyVault.PC_URL, clean)
+            vault.write(app.shilex.android.data.KeyVault.PC_TOKEN, token)
+            note = "Check kar raha hoon..."
+            scope.launch {
+                val ok = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.shilex.android.pc.PcLink.ping(vault) } }.getOrDefault(false)
+                if (ok) { saved = true; url = ""; token = ""; note = "PC se jud gaya." }
+                else { vault.remove(app.shilex.android.data.KeyVault.PC_URL); vault.remove(app.shilex.android.data.KeyVault.PC_TOKEN); note = "Nahi juda. Address, token, Tailscale aur PC agent check karo." }
+            }
+        }) { Text("Jodo") }
+    } else {
+        TextButton(onClick = { vault.remove(app.shilex.android.data.KeyVault.PC_URL); vault.remove(app.shilex.android.data.KeyVault.PC_TOKEN); saved = false; note = "" }) { Text("PC hatao") }
+    }
+    if (note.isNotBlank()) Text(note, style = MaterialTheme.typography.bodySmall)
 }

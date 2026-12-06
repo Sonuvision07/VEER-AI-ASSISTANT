@@ -12,6 +12,7 @@ import secrets
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -189,6 +190,7 @@ class Config:
     gemini_key: str = ""
     allow_run: bool = False
     mail: dict = field(default_factory=dict)
+    link_token: str = ""
 
     @staticmethod
     def path(app_dir: Path | None = None) -> Path:
@@ -210,14 +212,15 @@ class Config:
         chat = data.get("chat_id")
         return cls(token, int(chat) if chat is not None else None, apps,
                    str(data.get("gemini_key", "")), bool(data.get("allow_run", False)),
-                   data.get("mail") if isinstance(data.get("mail"), dict) else {})
+                   data.get("mail") if isinstance(data.get("mail"), dict) else {},
+                   str(data.get("link_token", "")))
 
     def save(self, app_dir: Path | None = None) -> None:
         p = self.path(app_dir)
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps({"token": self.token, "chat_id": self.chat_id, "apps": self.apps,
                                    "gemini_key": self.gemini_key, "allow_run": self.allow_run,
-                                   "mail": self.mail}), encoding="utf-8")
+                                   "mail": self.mail, "link_token": self.link_token}), encoding="utf-8")
         try:
             os.chmod(p, 0o600)
         except OSError:
@@ -558,6 +561,17 @@ def main() -> None:
     _CONFIG = config
     controller = Controller(config, workspace, real_action)
     bot = Bot(config.token)
+    import veer_pc_link
+    if not config.link_token:
+        config.link_token = veer_pc_link.new_token()
+        config.save(app_dir)
+    lock = threading.Lock()
+    try:
+        veer_pc_link.start_link(controller, lock, config.link_token)
+        print(f"Phone link on 127.0.0.1:{veer_pc_link.PORT}. To use it from your phone: tailscale serve --bg {veer_pc_link.PORT}")
+        print("Phone link token (paste it in the Jarvis app, keep it private):", config.link_token)
+    except OSError:
+        print("Phone link could not start (port busy). Telegram control still works.")
     if config.chat_id is None:
         print(f"Pairing: in Telegram, send your bot this message:  /pair {controller.pair_code}")
     else:
@@ -584,7 +598,9 @@ def main() -> None:
                 if chat is None or not text:
                     continue
                 was_unpaired = config.chat_id is None
-                for kind, value in controller.handle(chat, text):
+                with lock:
+                    replies = controller.handle(chat, text)
+                for kind, value in replies:
                     if kind == "text":
                         bot.send_text(chat, str(value))
                     else:
