@@ -59,3 +59,16 @@ A separate small program for your own PC. It only makes outbound calls to Telegr
 4. Keep the program running (leave the window open, or add it to Task Scheduler "at log on").
 
 Commands: /status, /screenshot, /open <https link>, /app <notepad|calculator|chrome|edge|explorer|paint>, /volume up|down|mute, /lock, /files, /get <file> (VEER workspace only), /shutdown or /restart followed by /confirm within 60 seconds (or /cancel). Extra apps can be allowed by adding an "apps" map in %USERPROFILE%\VEER\telegram.json. The bot token is stored in that file; keep it private. Anyone who has your Telegram account or the token can control the PC, so use Telegram two-step verification.
+
+### Excel, Word, AI and commands (veer_telegram_pc.py)
+
+One-time on the PC: `pip install openpyxl python-docx`. These work without Microsoft Office installed; the files open in Excel and Word.
+
+Add to `%USERPROFILE%\VEER\telegram.json` (it is created on first run):
+- `"gemini_key": "<your Gemini key>"` turns on the AI commands.
+- `"allow_run": true` turns on /run. It is OFF by default.
+
+- `/excel monthly budget with totals` or `/word leave application for 2 days`: the AI writes the content, the PC builds a real .xlsx / .docx (formulas, headings, bullets, tables) and sends it to you. Copies stay in the workspace folder `made`.
+- `/ask <question>`: asks the AI.
+- `/run <PowerShell command>`: shows you the exact command first; it runs only after `/confirm` (within 60 seconds) and sends the output back. With /run on, whoever controls your Telegram account can run commands on this PC, so use two-step verification and leave it off if you do not need it.
+- Send any file to the bot: it is saved in the workspace folder `inbox` (up to 20 MB), so you can then ask /get or work on it on the PC.

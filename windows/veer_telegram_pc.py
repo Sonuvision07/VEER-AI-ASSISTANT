@@ -43,6 +43,11 @@ HELP = (
     "/app <name> - open an allowed app (notepad, calculator, chrome, edge, explorer, paint)\n"
     "/volume up|down|mute\n"
     "/lock - lock the PC\n"
+    "/excel <what you want> - AI makes an Excel file and sends it (e.g. /excel monthly budget with totals)\n"
+    "/word <what you want> - AI writes a Word file and sends it (e.g. /word leave application for 2 days)\n"
+    "/ask <question> - ask the AI, answer comes here\n"
+    "/run <command> - run a PowerShell command (only if you turned it on; always needs /confirm)\n"
+    "Send a file to this chat to save it in the PC's VEER workspace (inbox folder).\n"
     "/files [folder] - list the VEER workspace\n"
     "/get <file> - send a file from the VEER workspace\n"
     "/shutdown or /restart - then /confirm within 60 seconds, or /cancel\n"
@@ -81,6 +86,95 @@ def valid_url(url: str) -> bool:
 class Pending:
     action: str
     expires: float
+    arg: str = ""
+
+
+def extract_json(text: str):
+    """Pulls the first JSON object out of a model reply (it may be wrapped in ``` fences)."""
+    if not isinstance(text, str):
+        return None
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        return None
+    try:
+        return json.loads(text[start:end + 1])
+    except ValueError:
+        return None
+
+
+def clean_sheet_name(name: str, used: set) -> str:
+    base = "".join(ch for ch in str(name) if ch not in "[]:*?/\\").strip()[:31] or "Sheet"
+    out, n = base, 2
+    while out.lower() in used:
+        out = f"{base[:28]}_{n}"
+        n += 1
+    used.add(out.lower())
+    return out
+
+
+def build_xlsx(spec: dict, path: Path) -> None:
+    """spec = {"sheets": [{"name": str, "rows": [[cell, ...], ...]}]}. Cells starting with = are formulas."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+
+    sheets = spec.get("sheets") if isinstance(spec, dict) else None
+    if not isinstance(sheets, list) or not sheets:
+        raise ValueError("No sheets in the answer")
+    wb = Workbook()
+    wb.remove(wb.active)
+    used: set = set()
+    for sheet in sheets[:10]:
+        ws = wb.create_sheet(clean_sheet_name(sheet.get("name", "Sheet"), used))
+        for r, row in enumerate(sheet.get("rows", [])[:2000], start=1):
+            for c, value in enumerate(list(row)[:50], start=1):
+                cell = ws.cell(row=r, column=c, value=value)
+                if r == 1:
+                    cell.font = Font(bold=True)
+        for col in ws.columns:
+            width = max((len(str(c.value)) for c in col if c.value is not None and not str(c.value).startswith("=")), default=8)
+            ws.column_dimensions[col[0].column_letter].width = min(max(width + 2, 8), 50)
+    wb.save(path)
+
+
+def build_docx(spec: dict, path: Path) -> None:
+    """spec = {"title": str, "blocks": [{"h": str} | {"p": str} | {"bullets": [str]} | {"table": [[str]]}]}."""
+    from docx import Document
+
+    if not isinstance(spec, dict) or not isinstance(spec.get("blocks"), list):
+        raise ValueError("No document content in the answer")
+    doc = Document()
+    if spec.get("title"):
+        doc.add_heading(str(spec["title"])[:200], 0)
+    for block in spec["blocks"][:500]:
+        if "h" in block:
+            doc.add_heading(str(block["h"])[:200], 1)
+        elif "p" in block:
+            doc.add_paragraph(str(block["p"]))
+        elif "bullets" in block:
+            for item in list(block["bullets"])[:100]:
+                doc.add_paragraph(str(item), style="List Bullet")
+        elif "table" in block and block["table"]:
+            rows = [list(r) for r in block["table"][:200]]
+            width = max(len(r) for r in rows)
+            table = doc.add_table(rows=len(rows), cols=width)
+            table.style = "Table Grid"
+            for i, row in enumerate(rows):
+                for j, value in enumerate(row):
+                    table.cell(i, j).text = str(value)
+    doc.save(path)
+
+
+XLSX_PROMPT = (
+    "Make an Excel workbook for this request. Answer with ONLY JSON, no other text, in this shape: "
+    '{"sheets":[{"name":"Sheet name","rows":[["Header 1","Header 2"],["a",1],["Total","=SUM(B2:B2)"]]}]}. '
+    "First row is the header. Use real Excel formulas (starting with =) for totals and calculations. "
+    "Write in the language of the request. Request: "
+)
+DOCX_PROMPT = (
+    "Write a Word document for this request. Answer with ONLY JSON, no other text, in this shape: "
+    '{"title":"...","blocks":[{"h":"Heading"},{"p":"Paragraph"},{"bullets":["a","b"]},{"table":[["Col1","Col2"],["x","y"]]}]}. '
+    "Write in the language of the request. Request: "
+)
 
 
 @dataclass
@@ -88,6 +182,8 @@ class Config:
     token: str
     chat_id: int | None = None
     apps: dict = field(default_factory=lambda: dict(DEFAULT_APPS))
+    gemini_key: str = ""
+    allow_run: bool = False
 
     @staticmethod
     def path(app_dir: Path | None = None) -> Path:
@@ -107,12 +203,14 @@ class Config:
         if isinstance(extra, dict):
             apps.update({str(k).lower(): str(v) for k, v in extra.items()})
         chat = data.get("chat_id")
-        return cls(token, int(chat) if chat is not None else None, apps)
+        return cls(token, int(chat) if chat is not None else None, apps,
+                   str(data.get("gemini_key", "")), bool(data.get("allow_run", False)))
 
     def save(self, app_dir: Path | None = None) -> None:
         p = self.path(app_dir)
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps({"token": self.token, "chat_id": self.chat_id, "apps": self.apps}), encoding="utf-8")
+        p.write_text(json.dumps({"token": self.token, "chat_id": self.chat_id, "apps": self.apps,
+                                   "gemini_key": self.gemini_key, "allow_run": self.allow_run}), encoding="utf-8")
         try:
             os.chmod(p, 0o600)
         except OSError:
@@ -166,6 +264,24 @@ class Controller:
         if name == "lock":
             self.do("lock", "")
             return [("text", "PC locked.")]
+        if name in ("excel", "word"):
+            if not arg:
+                return [("text", f"Tell me what to make, e.g. /{name} monthly budget")]
+            if not self.config.gemini_key:
+                return [("text", "Add \"gemini_key\" to telegram.json on the PC first.")]
+            path = self.do(name, arg)
+            return [("file", Path(path))] if path else [("text", "Could not make that file. Try again with more detail.")]
+        if name == "ask":
+            if not arg or not self.config.gemini_key:
+                return [("text", "Use /ask <question>. It needs \"gemini_key\" in telegram.json.")]
+            return [("text", self.do("ask", arg) or "No answer.")]
+        if name == "run":
+            if not self.config.allow_run:
+                return [("text", "/run is off. To allow it, set \"allow_run\": true in telegram.json on the PC.")]
+            if not arg or len(arg) > 1000:
+                return [("text", "Use /run <PowerShell command>")]
+            self.pending = Pending("run", self.clock() + CONFIRM_SECONDS, arg)
+            return [("text", f"Run this on the PC?\n{arg}\n\nSend /confirm within {CONFIRM_SECONDS} seconds, or /cancel.")]
         if name == "files":
             return [("text", self._list(arg))]
         if name == "get":
@@ -177,6 +293,8 @@ class Controller:
             p, self.pending = self.pending, None
             if p is None or self.clock() > p.expires:
                 return [("text", "Nothing waiting to confirm.")]
+            if p.action == "run":
+                return [("text", (self.do("run", p.arg) or "(no output)")[:3800])]
             self.do(p.action, "")
             return [("text", f"OK, {p.action} started.")]
         if name == "cancel":
@@ -246,6 +364,26 @@ def real_action(kind: str, arg: str) -> str:
     if kind == "lock":
         subprocess.run(["rundll32.exe", "user32.dll,LockWorkStation"], timeout=10)
         return ""
+    if kind in ("excel", "word"):
+        spec = extract_json(gemini_text((XLSX_PROMPT if kind == "excel" else DOCX_PROMPT) + arg))
+        if spec is None:
+            return ""
+        out_dir = _workspace() / "made"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out = out_dir / f"{kind}-{time.strftime('%Y%m%d-%H%M%S')}.{'xlsx' if kind == 'excel' else 'docx'}"
+        try:
+            (build_xlsx if kind == "excel" else build_docx)(spec, out)
+        except ImportError:
+            raise RuntimeError("Run once on the PC:  pip install openpyxl python-docx")
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return ""
+        return str(out)
+    if kind == "ask":
+        return gemini_text(arg)[:3800]
+    if kind == "run":
+        done = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", arg],
+                              capture_output=True, text=True, timeout=120, cwd=str(_workspace()))
+        return (done.stdout + done.stderr).strip()
     if kind == "shutdown":
         subprocess.run(["shutdown", "/s", "/t", "10"], timeout=10)
         return ""
@@ -253,6 +391,30 @@ def real_action(kind: str, arg: str) -> str:
         subprocess.run(["shutdown", "/r", "/t", "10"], timeout=10)
         return ""
     raise ValueError(kind)
+
+
+_CONFIG: Config | None = None
+
+
+def _workspace() -> Path:
+    return default_app_dir() / "workspace"
+
+
+def gemini_text(prompt: str) -> str:
+    key = _CONFIG.gemini_key if _CONFIG else ""
+    body = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode()
+    req = urllib.request.Request(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent",
+        data=body, headers={"Content-Type": "application/json", "x-goog-api-key": key})
+    with urllib.request.urlopen(req, timeout=90) as r:
+        data = json.loads(r.read())
+    parts = data["candidates"][0]["content"]["parts"]
+    return "".join(p.get("text", "") for p in parts)
+
+
+def safe_inbox_name(name: str) -> str:
+    keep = "".join(ch if ch.isalnum() or ch in " ._-" else "_" for ch in str(name)).strip(" .")
+    return keep[:80] or "file"
 
 
 class Bot:
@@ -266,6 +428,11 @@ class Bot:
 
     def send_text(self, chat: int, text: str) -> None:
         self.call("sendMessage", chat_id=chat, text=text[:4000])
+
+    def download(self, file_id: str, dest: Path) -> None:
+        info = self.call("getFile", file_id=file_id)["result"]
+        url = f"https://api.telegram.org/file/bot{self.base.rsplit('bot', 1)[1]}/{info['file_path']}"
+        dest.write_bytes(urllib.request.urlopen(url, timeout=120).read())
 
     def send_file(self, chat: int, path: Path) -> None:
         boundary = uuid.uuid4().hex
@@ -293,6 +460,8 @@ def main() -> None:
         config.save(app_dir)
     workspace = app_dir / "workspace"
     workspace.mkdir(parents=True, exist_ok=True)
+    global _CONFIG
+    _CONFIG = config
     controller = Controller(config, workspace, real_action)
     bot = Bot(config.token)
     if config.chat_id is None:
@@ -308,6 +477,16 @@ def main() -> None:
                 msg = update.get("message") or {}
                 chat = (msg.get("chat") or {}).get("id")
                 text = msg.get("text")
+                doc = msg.get("document")
+                if chat is not None and doc and chat == config.chat_id:
+                    inbox = workspace / "inbox"
+                    inbox.mkdir(exist_ok=True)
+                    if int(doc.get("file_size", 0)) <= 20 * 1024 * 1024:
+                        bot.download(doc["file_id"], inbox / safe_inbox_name(doc.get("file_name", "file")))
+                        bot.send_text(chat, "Saved in the PC's VEER workspace, folder inbox.")
+                    else:
+                        bot.send_text(chat, "That file is over 20 MB, too big to receive.")
+                    continue
                 if chat is None or not text:
                     continue
                 was_unpaired = config.chat_id is None
