@@ -72,3 +72,16 @@ Add to `%USERPROFILE%\VEER\telegram.json` (it is created on first run):
 - `/ask <question>`: asks the AI.
 - `/run <PowerShell command>`: shows you the exact command first; it runs only after `/confirm` (within 60 seconds) and sends the output back. With /run on, whoever controls your Telegram account can run commands on this PC, so use two-step verification and leave it off if you do not need it.
 - Send any file to the bot: it is saved in the workspace folder `inbox` (up to 20 MB), so you can then ask /get or work on it on the PC.
+
+### Email from Telegram (veer_mail.py)
+
+Needs nothing extra to install. Add this to `%USERPROFILE%\VEER\telegram.json`:
+
+    "mail": {"address": "you@gmail.com", "app_password": "xxxx xxxx xxxx xxxx"}
+
+For Gmail: turn on 2-step verification, then Google Account -> Security -> App passwords, make one and paste it here. Never use your normal password. Other providers: add `"imap"` and `"smtp"` host names.
+
+- `/mail` shows your 5 latest emails (reading does not mark them read). `/mailread 2` shows one in full.
+- `/reply 2 Okay, I will come at 5` replies with exactly your words. `/replyai 2 say yes, ask for the invoice` lets the AI write it from the original mail.
+- `/send raj@x.com | Subject | Body` or `/sendai raj@x.com | tell him the meeting moved to Friday`.
+- Every mail is shown to you complete first (to, subject, body) and is sent only after `/confirm` within 60 seconds. The app password lives only in telegram.json on your PC.
