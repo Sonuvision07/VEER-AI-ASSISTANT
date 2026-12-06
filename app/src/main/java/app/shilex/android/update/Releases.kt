@@ -79,5 +79,13 @@ object AutoUpdate {
     /** Only with the user's switch on, the "install unknown apps" permission granted, and no mobile data. */
     fun shouldDownload(autoOn: Boolean, canInstall: Boolean, metered: Boolean): Boolean = autoOn && canInstall && !metered
 
+    /** The phone looks for a new build by itself this often, even when the app is closed. */
+    const val BACKGROUND_EVERY_MS = 6 * 60 * 60 * 1000L
+
+    /** A background look only when the user left "update by itself" on. */
+    fun shouldCheckInBackground(autoOn: Boolean): Boolean = autoOn
+
+    fun foundText(update: Update) = "Build ${update.code} is available. Open the app on Wi-Fi to get it."
+
     fun notificationText(update: Update) = "Build ${update.code} is downloaded. Tap to install; your data stays."
 }

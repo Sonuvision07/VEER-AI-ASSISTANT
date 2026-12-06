@@ -57,6 +57,9 @@ fun TelegramSection() {
     var manage by remember { mutableStateOf(store.manage) }
     var welcome by remember { mutableStateOf(store.welcome) }
     var faq by remember { mutableStateOf(store.faq) }
+    var ring by remember { mutableStateOf(store.ring) }
+    var ringCode by remember { mutableStateOf(store.ringCode) }
+    var ringOwner by remember { mutableStateOf(store.ringOwner) }
 
     fun <T> work(block: () -> T, done: (T) -> Unit) {
         scope.launch {
@@ -167,6 +170,34 @@ fun TelegramSection() {
             ) { manage = it; store.manage = it; daily.schedulePoll() }
             OutlinedTextField(value = welcome, onValueChange = { welcome = it; store.welcome = it }, label = { Text("Welcome message ({name} = member)") }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = faq, onValueChange = { faq = it; store.faq = it }, label = { Text("FAQ: what the bot may answer from") }, modifier = Modifier.fillMaxWidth())
+
+            SwitchRow(
+                "Phone dhoondho (/ring)",
+                "Telegram me apne bot ko private message bhejo: /ring to phone full volume pe bajega, /stopring se band. " +
+                    "Pehle pair karo: neeche ka code bot ko /pair CODE likh ke bhejo. Phone ko har ~3 minute me check hota hai, aur sleep me thoda der ho sakti hai.",
+                ring,
+            ) {
+                ring = it
+                store.ring = it
+                if (it && store.ringOwner == 0L && store.ringCode.isBlank()) {
+                    store.ringCode = app.shilex.android.telegram.FindRules.newCode()
+                }
+                ringCode = store.ringCode
+                daily.schedulePoll()
+            }
+            if (ring) {
+                InfoRow(
+                    "Pair status",
+                    if (ringOwner != 0L) "Pair ho chuka hai." else "Bot ko private me bhejo: /pair $ringCode",
+                ) {
+                    TextButton(onClick = {
+                        store.ringOwner = 0L
+                        store.ringCode = app.shilex.android.telegram.FindRules.newCode()
+                        ringOwner = 0L
+                        ringCode = store.ringCode
+                    }) { Text("Naya code") }
+                }
+            }
 
             InfoRow("Queue", "${queue.size} waiting" + if (store.last.isNotBlank()) ". Last: ${store.last}" else "")
             OutlinedTextField(

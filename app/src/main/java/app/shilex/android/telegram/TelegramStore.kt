@@ -45,6 +45,20 @@ class TelegramStore(context: Context) {
         get() = prefs.getString("faq", "").orEmpty()
         set(v) = prefs.edit().putString("faq", v.trim()).apply()
 
+    /** "Find my phone": the bot answers /ring from the one private chat that paired with the code. */
+    var ring: Boolean
+        get() = prefs.getBoolean("ring", false)
+        set(v) = prefs.edit().putBoolean("ring", v).apply()
+
+    var ringOwner: Long
+        get() = prefs.getLong("ring_owner", 0)
+        set(v) = prefs.edit().putLong("ring_owner", v).apply()
+
+    /** One-time code for /pair; empty once used. */
+    var ringCode: String
+        get() = prefs.getString("ring_code", "").orEmpty()
+        set(v) = prefs.edit().putString("ring_code", v).apply()
+
     var botName: String
         get() = prefs.getString("bot_name", "").orEmpty()
         set(v) = prefs.edit().putString("bot_name", v).apply()
