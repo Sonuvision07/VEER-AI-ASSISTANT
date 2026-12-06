@@ -17,7 +17,7 @@ object PaymentTools {
             "Turns payment mode on or off. On: the floating orb and screen control (accessibility) are switched off and remembered " +
                 "notifications are cleared, so banking and payment apps (PhonePe, Google Pay) do not warn about screen-reading apps. " +
                 "Use when the user says they want to pay, use PhonePe or a banking app, or says 'payment mode'. Off restores the orb.",
-            Schema.boolean("on", "true to turn on, false to turn off.", required = true),
+            Schema.boolean("on", "true to turn on, false to turn off."),
         )
 
         override suspend fun run(args: JSONObject, host: ToolHost): JSONObject {
