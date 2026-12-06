@@ -47,3 +47,15 @@ GitHub Actions runs the same tests on windows-latest whenever the Windows agent 
 ## Integration status
 
 The Android app now includes a Tailscale HTTPS pairing screen, authenticated health check, and an explicit read-only workspace directory preview. After a successful health check, the user must tap READ-ONLY: LIST VEER WORKSPACE; the app shows names/types/sizes for the workspace root only (up to 200 entries), not file contents. It does not yet open/read files or invoke the PC browser from Android. The cloud worker is not provisioned. Do not claim end-to-end PC or cloud control until those actions are separately approved, implemented, and tested.
+
+
+## Control the PC from Telegram (veer_telegram_pc.py)
+
+A separate small program for your own PC. It only makes outbound calls to Telegram (no open port, no Tailscale needed), obeys the one chat you pair, and knows only a fixed list of commands. There is no shell and no way to run other programs.
+
+1. In Telegram, ask @BotFather for a NEW bot just for the PC (do not reuse the bot that posts to your groups; two programs reading the same bot's messages disturb each other). Copy its token.
+2. On the PC: `python .\veer_telegram_pc.py`. Paste the token once. It prints `/pair 123abc`.
+3. Send that exact message to your new bot from your Telegram. Only that chat is accepted from then on.
+4. Keep the program running (leave the window open, or add it to Task Scheduler "at log on").
+
+Commands: /status, /screenshot, /open <https link>, /app <notepad|calculator|chrome|edge|explorer|paint>, /volume up|down|mute, /lock, /files, /get <file> (VEER workspace only), /shutdown or /restart followed by /confirm within 60 seconds (or /cancel). Extra apps can be allowed by adding an "apps" map in %USERPROFILE%\VEER\telegram.json. The bot token is stored in that file; keep it private. Anyone who has your Telegram account or the token can control the PC, so use Telegram two-step verification.
