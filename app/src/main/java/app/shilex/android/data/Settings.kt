@@ -121,6 +121,19 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("chat_memory", true)
         set(value) = prefs.edit().putBoolean("chat_memory", value).apply()
 
+    /** Speak with the user's ElevenLabs voice instead of Gemini's. */
+    var elevenOn: Boolean
+        get() = prefs.getBoolean("eleven_on", false)
+        set(value) = prefs.edit().putBoolean("eleven_on", value).apply()
+
+    var elevenVoiceId: String
+        get() = prefs.getString("eleven_voice_id", "") ?: ""
+        set(value) = prefs.edit().putString("eleven_voice_id", value).apply()
+
+    var elevenVoiceName: String
+        get() = prefs.getString("eleven_voice_name", "") ?: ""
+        set(value) = prefs.edit().putString("eleven_voice_name", value).apply()
+
     /** The owner's voice-print (numbers only, never audio), kept on this phone. */
     var voicePrint: String?
         get() = prefs.getString("voice_print", null)
