@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -129,6 +130,8 @@ fun SettingsScreen(assistant: AssistantViewModel) {
         }
 
         LockScreenSection()
+
+        Section("Real voice (ElevenLabs)") { ElevenRows(context, prefs) }
 
         Section("My voice") { MyVoiceRows(context, prefs) }
 
@@ -449,4 +452,84 @@ private fun MyVoiceRows(context: android.content.Context, prefs: AppSettings) {
             TextButton(onClick = { prefs.voicePrint = null; prefs.onlyMyVoice = false; saved = false; only = false; note = "" }) { Text("Delete") }
         }
     }
+}
+
+
+@Composable
+private fun ElevenRows(context: android.content.Context, prefs: AppSettings) {
+    val vault = remember { app.shilex.android.data.KeyVault(context) }
+    var hasKey by remember { mutableStateOf(vault.read(app.shilex.android.data.KeyVault.ELEVEN_KEY) != null) }
+    var typed by remember { mutableStateOf("") }
+    var on by remember { mutableStateOf(prefs.elevenOn) }
+    var voiceName by remember { mutableStateOf(prefs.elevenVoiceName) }
+    var voices by remember { mutableStateOf(emptyList<app.shilex.android.elevenlabs.ElevenRules.Voice>()) }
+    var note by remember { mutableStateOf("") }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+
+    fun problem(e: Throwable) = if (e is app.shilex.android.elevenlabs.ElevenLabs.Failed) e.message.orEmpty() else "Internet ya ElevenLabs me dikkat. Dobara try karo."
+
+    if (!hasKey) {
+        InfoRow("ElevenLabs key", "elevenlabs.io pe account banao, Profile → API keys se key lo aur yahan paste karo. Ye sirf is phone me encrypted rehti hai.")
+        androidx.compose.material3.OutlinedTextField(
+            value = typed, onValueChange = { typed = it.trim() }, singleLine = true,
+            label = { Text("ElevenLabs API key") },
+            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        TextButton(enabled = typed.length > 10, onClick = {
+            note = "Check kar raha hoon..."
+            scope.launch {
+                runCatching {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.shilex.android.elevenlabs.ElevenLabs.voices(typed) }
+                }.onSuccess { list ->
+                    vault.write(app.shilex.android.data.KeyVault.ELEVEN_KEY, typed)
+                    typed = ""
+                    hasKey = true
+                    voices = list
+                    note = if (list.isEmpty()) "Key sahi hai, par koi voice nahi mili." else "Key save ho gayi. Ab voice chuno."
+                }.onFailure { note = problem(it) }
+            }
+        }) { Text("Save key") }
+    } else {
+        InfoRow("Voice", if (voiceName.isBlank()) "Abhi koi voice nahi chuni. Voices dabao." else voiceName) {
+            Row {
+                TextButton(onClick = {
+                    note = "Voices la raha hoon..."
+                    scope.launch {
+                        runCatching {
+                            val key = vault.read(app.shilex.android.data.KeyVault.ELEVEN_KEY).orEmpty()
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.shilex.android.elevenlabs.ElevenLabs.voices(key) }
+                        }.onSuccess {
+                            voices = it
+                            note = "${it.size} voices mili. Next se badlo, Hear it se suno."
+                        }.onFailure { note = problem(it) }
+                    }
+                }) { Text("Voices") }
+                TextButton(enabled = voices.isNotEmpty(), onClick = {
+                    val at = voices.indexOfFirst { it.id == prefs.elevenVoiceId }
+                    val next = voices[(at + 1) % voices.size]
+                    prefs.elevenVoiceId = next.id
+                    prefs.elevenVoiceName = next.name
+                    voiceName = next.name
+                }) { Text("Next") }
+            }
+        }
+        TextButton(enabled = prefs.elevenVoiceId.isNotBlank(), onClick = {
+            note = "Sun lo..."
+            scope.launch {
+                runCatching {
+                    val key = vault.read(app.shilex.android.data.KeyVault.ELEVEN_KEY).orEmpty()
+                    val pcm = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        app.shilex.android.elevenlabs.ElevenLabs.speak(key, prefs.elevenVoiceId, VoicePreview.SAMPLE)
+                    }
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.shilex.android.video.VoicePreview.playPcm(context, pcm, app.shilex.android.elevenlabs.ElevenRules.RATE) }
+                }.onSuccess { note = "" }.onFailure { note = problem(it) }
+            }
+        }) { Text("Hear it") }
+        InfoRow("Jarvis isi voice me bole", if (prefs.elevenVoiceId.isBlank()) "Pehle ek voice chuno." else "On rakhoge to Jarvis ke jawab ElevenLabs ki voice me aayenge. Credits kharch hote hain. Dikkat aaye to Gemini wali voice chalegi.") {
+            androidx.compose.material3.Switch(checked = on && prefs.elevenVoiceId.isNotBlank(), enabled = prefs.elevenVoiceId.isNotBlank(), onCheckedChange = { on = it; prefs.elevenOn = it })
+        }
+        TextButton(onClick = { vault.remove(app.shilex.android.data.KeyVault.ELEVEN_KEY); hasKey = false; on = false; prefs.elevenOn = false; note = "" }) { Text("Key hatao") }
+    }
+    if (note.isNotBlank()) Text(note, style = MaterialTheme.typography.bodySmall)
 }

@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.SystemClock
 import app.shilex.android.Diag
 import app.shilex.android.audio.MicRecorder
+import app.shilex.android.elevenlabs.ElevenOutput
 import app.shilex.android.voiceprint.SpeakerGate
 import app.shilex.android.voiceprint.VoicePrint
 import app.shilex.android.audio.TalkOver
@@ -66,6 +67,9 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
     private val wave = WaveStop(app) { interrupt("a wave") }
     private val talkOver = TalkOver(speaker)
     private val transcript = Transcript()
+    private val eleven = ElevenOutput(settings, vault, speaker) { note ->
+        _state.update { it.copy(problem = note) }
+    }
 
     /** Id of the last transcript line already written to the kept chat history. */
     private var savedUpTo = -1L
@@ -149,6 +153,7 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
         musicPause.pause()
         if (wanted) return
         wanted = true
+        eleven.newSession()
         retries = 0
         resumeHandle = null
         resetTurnLog()
@@ -200,6 +205,7 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
         mic.stop()
         client.close()
         speaker.flush()
+        eleven.cancel()
         transcript.endTurn()
         saveChat()
         _state.update { it.copy(phase = Phase.Off) }
@@ -213,7 +219,7 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
         musicAsked = true
         scope.launch {
             delay(300)
-            while (speaker.isAudible(tailMs = 0) || _state.value.phase == Phase.Connecting) delay(100)
+            while (speaker.isAudible(tailMs = 0) || eleven.busy || _state.value.phase == Phase.Connecting) delay(100)
             if (wanted) {
                 stop("music started")
             }
@@ -227,6 +233,7 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
         wave.watch(false)
         droppingReply = true
         speaker.flush()
+        eleven.cancel()
         _state.update { it.copy(phase = Phase.Listening) }
     }
 
@@ -291,7 +298,7 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
                     val wait = if (voiceAt > 0) "${SystemClock.elapsedRealtime() - voiceAt} ms after you stopped talking" else "with no voice heard"
                     Diag.i("reply: first audio $wait")
                 }
-                speaker.play(event.pcm, event.sampleRate)
+                if (!eleven.active) speaker.play(event.pcm, event.sampleRate)
                 _level.value = loudness(pcmLevel(event.pcm))
                 _state.update { it.copy(phase = Phase.Speaking) }
                 wave.watch(settings.waveToStop)
@@ -309,6 +316,7 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
             is LiveEvent.AssistantText -> if (!droppingReply) {
                 lastActivity = SystemClock.elapsedRealtime()
                 _state.update { it.copy(lines = transcript.add(fromUser = false, event.text)) }
+                if (eleven.active) eleven.add(event.text)
             }
             LiveEvent.Interrupted -> {
                 // The server cut the old reply itself; audio after this is a new one.
@@ -317,17 +325,19 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
                 droppingReply = false
                 replyStarted = false
                 speaker.flush()
+                eleven.cancel()
                 transcript.endTurn()
                 saveChat()
             }
             LiveEvent.TurnComplete -> {
+                if (eleven.active) eleven.endTurn()
                 speaker.endReply()
                 logTurnEnd()
                 droppingReply = false
                 transcript.endTurn()
                 saveChat()
                 scope.launch {
-                    while (speaker.isAudible(tailMs = 0)) delay(100)
+                    while (speaker.isAudible(tailMs = 0) || eleven.busy) delay(100)
                     wave.watch(false)
                     if (wanted && _state.value.phase == Phase.Speaking) {
                         _state.update { it.copy(phase = Phase.Listening) }
