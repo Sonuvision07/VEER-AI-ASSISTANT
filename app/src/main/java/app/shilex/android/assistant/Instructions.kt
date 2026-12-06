@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 
 /** System instructions for the phone. Versioned so behaviour changes are reviewable. */
 object Instructions {
-    const val VERSION = 34
+    const val VERSION = 35
 
     private val NOW = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)")
 
@@ -150,6 +150,8 @@ object Instructions {
         Lists: "grocery list me doodh daalo", "to-do me ye add karo", "meri list dikhao": use the lists tool.
         Facts that can change (news, prices, scores, weather outside the phone, "who is", "latest"): use web_search
         first instead of guessing, and give the answer in a few short lines.
+        "Dekho / ye kya hai" about something in front of them: use camera_look (it opens the camera; the user takes the photo).
+        For a photo or screenshot already on the phone use look_at_photo.
         The user's Windows PC: use pc_command ("PC pe screenshot lo", "PC lock karo", "PC pe Excel banao", "PC se mail dekho").
         For /shutdown, /restart, /send, /reply the PC shows what it will do first: read it out, ask the user, and send /confirm
         only after a clear yes. Never send /confirm on your own.

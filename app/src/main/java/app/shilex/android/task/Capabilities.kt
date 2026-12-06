@@ -62,6 +62,7 @@ object Capabilities {
         Capability("lists", "Lists", Risk.Low),
         Capability("read_page", "Read a web page", Risk.Medium),
         Capability("web_search", "Search the web", Risk.Medium),
+        Capability("camera_look", "Look through the camera", Risk.Medium),
         Capability("pc_command", "Control the PC", Risk.Medium),
         Capability("mission_start", "Start a background mission", Risk.Medium),
         Capability("mission_status", "Check missions", Risk.Low),
