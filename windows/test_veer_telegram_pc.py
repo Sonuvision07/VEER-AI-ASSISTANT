@@ -174,6 +174,18 @@ class TelegramPcTest(unittest.TestCase):
         self.assertIn("Use /reply", c.handle(42, "/reply abc hello")[0][1])
         tmp.cleanup()
 
+    def test_digest_needs_key_and_mail(self):
+        tmp, c, fake, _ = make()
+        self.assertIn("Mail is off", c.handle(42, "/digest")[0][1])
+        c.config.mail = {"address": "a@b.co", "app_password": "x"}
+        self.assertIn("gemini_key", c.handle(42, "/digest")[0][1])
+        c.config.gemini_key = "k"
+        self.assertEqual(c.handle(42, "/digest")[0][1], "ok")
+        self.assertEqual(fake.calls, [("mail_digest", "")])
+        self.assertEqual(c.handle(999, "/digest"), [])
+        self.assertIn("untrusted", veer_mail.digest_prompt("1. x"))
+        tmp.cleanup()
+
     def test_mail_rules(self):
         orig = {"from": "Raj <raj@x.com>", "reply_to": "Raj <raj@x.com>", "subject": "Meeting", "message_id": "<1@x>", "references": "", "body": "hi"}
         d = veer_mail.draft_reply(orig, "Okay, 5pm.")

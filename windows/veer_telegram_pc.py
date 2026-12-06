@@ -52,6 +52,7 @@ HELP = (
     "Send a file to this chat to save it in the PC's VEER workspace (inbox folder).\n"
     "/files [folder] - list the VEER workspace\n"
     "/get <file> - send a file from the VEER workspace\n"
+    "/digest - AI picks what matters in your 10 latest emails and what needs a reply\n"
     "/mail - your 5 latest emails; /mailread <number> - read one\n"
     "/reply <number> <your text> or /replyai <number> <what to say> - reply (you see it first, then /confirm)\n"
     "/send <to> | <subject> | <body> or /sendai <to> | <what to write> - new mail (you see it first, then /confirm)\n"
@@ -292,7 +293,7 @@ class Controller:
                 return [("text", "Use /run <PowerShell command>")]
             self.pending = Pending("run", self.clock() + CONFIRM_SECONDS, arg)
             return [("text", f"Run this on the PC?\n{arg}\n\nSend /confirm within {CONFIRM_SECONDS} seconds, or /cancel.")]
-        if name in ("mail", "mailread", "reply", "replyai", "send", "sendai"):
+        if name in ("mail", "mailread", "reply", "replyai", "send", "sendai", "digest"):
             return self._mail(name, arg)
         if name == "files":
             return [("text", self._list(arg))]
@@ -321,6 +322,10 @@ class Controller:
             return [("text", 'Mail is off. Add "mail": {"address": "you@gmail.com", "app_password": "..."} to telegram.json on the PC.')]
         if name == "mail":
             return [("text", self.do("mail_list", "") or "No mail.")]
+        if name == "digest":
+            if not self.config.gemini_key:
+                return [("text", 'The digest needs "gemini_key" in telegram.json.')]
+            return [("text", self.do("mail_digest", "") or "No mail.")]
         if name == "mailread":
             return [("text", self.do("mail_read", arg.strip()) or "No such mail.")]
         ai = name.endswith("ai")
@@ -468,6 +473,13 @@ def mail_action(kind: str, arg: str) -> str:
         if kind == "mail_list":
             _INBOX[:] = box.latest(5)
             return "\n".join(veer_mail.short_line(i + 1, m) for i, m in enumerate(_INBOX))
+        if kind == "mail_digest":
+            _INBOX[:] = box.latest(10)
+            if not _INBOX:
+                return ""
+            listing = "\n\n".join(
+                f"{i + 1}. From: {m['from']}\nSubject: {m['subject']}\n{m['body'][:400]}" for i, m in enumerate(_INBOX))
+            return gemini_text(veer_mail.digest_prompt(listing)).strip()[:3800]
         if kind == "mail_read":
             if not _INBOX:
                 _INBOX[:] = box.latest(5)
