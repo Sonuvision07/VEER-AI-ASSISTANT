@@ -131,6 +131,8 @@ fun SettingsScreen(assistant: AssistantViewModel) {
 
         LockScreenSection()
 
+        Section("Backup AI") { BackupRows(context) }
+
         Section("Real voice (ElevenLabs)") { ElevenRows(context, prefs) }
 
         Section("My voice") { MyVoiceRows(context, prefs) }
@@ -532,4 +534,37 @@ private fun ElevenRows(context: android.content.Context, prefs: AppSettings) {
         TextButton(onClick = { vault.remove(app.shilex.android.data.KeyVault.ELEVEN_KEY); hasKey = false; on = false; prefs.elevenOn = false; note = "" }) { Text("Key hatao") }
     }
     if (note.isNotBlank()) Text(note, style = MaterialTheme.typography.bodySmall)
+}
+
+
+@Composable
+private fun BackupRows(context: android.content.Context) {
+    val vault = remember { app.shilex.android.data.KeyVault(context) }
+    val rules = app.shilex.android.brain.BrainRules
+    var preset by remember { mutableStateOf(vault.read(app.shilex.android.data.KeyVault.BACKUP_PRESET) ?: "groq") }
+    var has by remember { mutableStateOf(vault.read(app.shilex.android.data.KeyVault.BACKUP_KEY) != null) }
+    var typed by remember { mutableStateOf("") }
+    InfoRow(
+        "Backup AI (optional)",
+        if (has) "Saved. Agar Gemini ka limit khatam ho ya wo na chale, posts/scripts likhne ka kaam is provider se hoga." else "Gemini band ho ya limit khatam ho jaye to ye doosra AI kaam sambhal lega. Apni key paste karo.",
+    )
+    Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState())) {
+        rules.PRESETS.forEach { p ->
+            FilterChip(selected = preset == p.id, onClick = { preset = p.id; vault.write(app.shilex.android.data.KeyVault.BACKUP_PRESET, p.id) }, label = { Text(p.label) })
+            androidx.compose.foundation.layout.Spacer(Modifier.padding(horizontal = 4.dp))
+        }
+    }
+    if (!has) {
+        androidx.compose.material3.OutlinedTextField(
+            value = typed, onValueChange = { typed = it.trim() }, singleLine = true, label = { Text("API key") },
+            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
+        )
+        TextButton(enabled = typed.length > 10, onClick = {
+            vault.write(app.shilex.android.data.KeyVault.BACKUP_KEY, typed)
+            vault.write(app.shilex.android.data.KeyVault.BACKUP_PRESET, preset)
+            typed = ""; has = true
+        }) { Text("Save key") }
+    } else {
+        TextButton(onClick = { vault.remove(app.shilex.android.data.KeyVault.BACKUP_KEY); has = false }) { Text("Key hatao") }
+    }
 }
