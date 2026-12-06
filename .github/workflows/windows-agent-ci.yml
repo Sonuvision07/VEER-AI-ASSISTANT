@@ -16,6 +16,8 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install Office libraries
+        run: python -m pip install openpyxl python-docx
       - name: Compile Windows agent
         run: python -m py_compile windows/veer_pc_agent.py windows/veer_cloud_worker.py windows/veer_cloud_store.py windows/veer_cloud_service.py windows/veer_telegram_pc.py
       - name: Run security and API tests

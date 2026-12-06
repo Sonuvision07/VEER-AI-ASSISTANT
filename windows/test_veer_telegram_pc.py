@@ -2,7 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from veer_telegram_pc import Config, Controller, parse_command, valid_url
+from veer_telegram_pc import (Config, Controller, build_docx, build_xlsx, clean_sheet_name, extract_json,
+                              parse_command, safe_inbox_name, valid_url)
 
 
 class Fake:
@@ -93,6 +94,60 @@ class TelegramPcTest(unittest.TestCase):
         c.handle(42, "/volume mute")
         self.assertEqual(fake.calls, [("screenshot", ""), ("volume", "mute")])
         tmp.cleanup()
+
+    def test_run_is_off_by_default_and_needs_confirm(self):
+        tmp, c, fake, _ = make()
+        self.assertIn("off", c.handle(42, "/run dir")[0][1])
+        c.config.allow_run = True
+        self.assertIn("Send /confirm", c.handle(42, "/run Get-Date")[0][1])
+        self.assertEqual(fake.calls, [])
+        self.assertEqual(c.handle(42, "/confirm")[0][1], "ok")
+        self.assertEqual(fake.calls, [("run", "Get-Date")])
+        self.assertIn("Nothing", c.handle(42, "/confirm")[0][1])
+        self.assertEqual(c.handle(999, "/run dir"), [])
+        tmp.cleanup()
+
+    def test_office_commands_need_key_and_text(self):
+        tmp, c, fake, _ = make()
+        self.assertIn("gemini_key", c.handle(42, "/excel budget")[0][1])
+        c.config.gemini_key = "k"
+        self.assertIn("Tell me", c.handle(42, "/word")[0][1])
+        self.assertEqual(c.handle(42, "/excel budget")[0], ("file", Path("ok")))
+        self.assertEqual(fake.calls, [("excel", "budget")])
+        tmp.cleanup()
+
+    def test_extract_json(self):
+        self.assertEqual(extract_json('```json\n{"a": 1}\n```'), {"a": 1})
+        self.assertIsNone(extract_json("no json here"))
+        self.assertIsNone(extract_json("{broken"))
+
+    def test_names(self):
+        self.assertEqual(clean_sheet_name("a/b:c", set()), "abc")
+        used = set()
+        self.assertEqual(clean_sheet_name("Data", used), "Data")
+        self.assertEqual(clean_sheet_name("data", used), "data_2")
+        self.assertEqual(safe_inbox_name("   "), "file")
+        self.assertNotIn("\\", safe_inbox_name("a\\b/c.txt"))
+        self.assertNotIn("/", safe_inbox_name("a\\b/c.txt"))
+
+    def test_build_files(self):
+        try:
+            import docx  # noqa: F401
+            import openpyxl
+        except ImportError:
+            self.skipTest("openpyxl / python-docx not installed")
+        with tempfile.TemporaryDirectory() as d:
+            x = Path(d) / "a.xlsx"
+            build_xlsx({"sheets": [{"name": "Budget", "rows": [["Item", "Cost"], ["Rent", 100], ["Total", "=SUM(B2:B2)"]]}]}, x)
+            ws = openpyxl.load_workbook(x)["Budget"]
+            self.assertEqual(ws["B3"].value, "=SUM(B2:B2)")
+            w = Path(d) / "a.docx"
+            build_docx({"title": "T", "blocks": [{"h": "H"}, {"p": "P"}, {"bullets": ["a"]}, {"table": [["x", "y"]]}]}, w)
+            self.assertTrue(w.stat().st_size > 1000)
+            with self.assertRaises(ValueError):
+                build_xlsx({"sheets": []}, x)
+            with self.assertRaises(ValueError):
+                build_docx({}, w)
 
 
 if __name__ == "__main__":
