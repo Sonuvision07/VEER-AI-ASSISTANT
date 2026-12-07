@@ -4,7 +4,8 @@ from pathlib import Path
 
 import veer_mail
 from veer_telegram_pc import (Config, Controller, build_docx, build_xlsx, clean_sheet_name, extract_json,
-                              parse_command, safe_inbox_name, valid_url)
+                              organize_apply, organize_folder, organize_plan, parse_command, safe_inbox_name,
+                              strip_fence, valid_url)
 
 
 class Fake:
@@ -117,6 +118,44 @@ class TelegramPcTest(unittest.TestCase):
         self.assertIn("Tell me", c.handle(42, "/word")[0][1])
         self.assertEqual(c.handle(42, "/excel budget")[0], ("file", Path("ok")))
         self.assertEqual(fake.calls, [("excel", "budget")])
+        tmp.cleanup()
+
+    def test_find_stays_inside_and_needs_two_letters(self):
+        tmp, c, fake, _ = make()
+        self.assertEqual(c.handle(42, "/find a.t")[0][1], "a.txt")
+        self.assertIn("Nothing", c.handle(42, "/find zzzz")[0][1])
+        self.assertIn("part of", c.handle(42, "/find a")[0][1])
+        tmp.cleanup()
+
+    def test_organize_needs_confirm_and_never_deletes(self):
+        tmp, c, fake, _ = make()
+        inbox = Path(tmp.name) / "inbox"
+        inbox.mkdir()
+        (inbox / "a.pdf").write_text("1")
+        (inbox / "b.xlsx").write_text("2")
+        (inbox / "c.xyz").write_text("3")
+        (inbox / "keep").mkdir()
+        self.assertEqual(organize_folder("A.PNG"), "Images")
+        self.assertEqual(len(organize_plan(inbox)), 3)
+        self.assertIn("Move 3", c.handle(42, "/organize")[0][1])
+        self.assertTrue((inbox / "a.pdf").exists())
+        self.assertIn("Moved 3", c.handle(42, "/confirm")[0][1])
+        self.assertTrue((inbox / "Documents" / "a.pdf").exists())
+        self.assertTrue((inbox / "Other" / "c.xyz").exists())
+        (inbox / "a.pdf").write_text("new")
+        organize_apply(inbox)
+        self.assertEqual((inbox / "Documents" / "a.pdf").read_text(), "1")
+        self.assertTrue((inbox / "Documents" / "a-1.pdf").exists())
+        tmp.cleanup()
+
+    def test_code_writes_a_file_but_never_runs(self):
+        tmp, c, fake, _ = make()
+        self.assertIn("gemini_key", c.handle(42, "/code sort files")[0][1])
+        c.config.gemini_key = "k"
+        fake_path = Path(tmp.name) / "s.py"
+        self.assertEqual(c.handle(42, "/code sort files")[0][0], "file")
+        self.assertEqual(fake.calls[-1][0], "code")
+        self.assertEqual(strip_fence("```python\nprint(1)\n```"), "print(1)")
         tmp.cleanup()
 
     def test_extract_json(self):
