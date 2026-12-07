@@ -186,3 +186,6 @@ With "Khud bolo" or ElevenLabs on, the briefing text is read aloud by the phone,
 
 ## Fact check, thinking and deep research
 verify_fact, think_hard and deep_research send your question or claim to Gemini with your own key (fact check and research also use Google Search through Gemini). If one Gemini model is busy or out of quota, the next Gemini model is tried, and only then your backup AI provider if you set one up (without live web). Research reports are kept on your phone in the knowledge base.
+
+## Share to Jarvis
+When you share a PDF, audio, video, picture, text or code file to "Jarvis se samjho", the file (up to 14 MB) is sent to Gemini with your own key to be explained, and again for each follow-up question. It is not saved on the phone or by us. Needs a Gemini key.
