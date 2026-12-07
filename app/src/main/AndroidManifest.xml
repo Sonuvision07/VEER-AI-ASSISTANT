@@ -6,6 +6,9 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Live camera: only while its screen is open, so Jarvis can see when you ask. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- A2 phone basics: contacts for calls and messages, Clock app alarms, reminders. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
@@ -99,6 +102,11 @@
             </intent-filter>
         </activity>
         <!-- Wake phrase on a locked phone: lights the screen and shows Android's own unlock prompt. -->
+        <activity
+            android:name=".ui.LiveCameraActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:label="Live camera" />
         <activity
             android:name=".ui.PracticeActivity"
             android:exported="false"

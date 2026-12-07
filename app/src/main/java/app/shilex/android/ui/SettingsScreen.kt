@@ -133,6 +133,16 @@ fun SettingsScreen(assistant: AssistantViewModel) {
 
         Section("Backup") { BackupRows2(context) }
 
+        Section("Live camera") {
+            InfoRow(
+                "Live camera",
+                "Camera khula rehta hai aur Jarvis dekhta rehta hai, par tabhi bolta hai jab aap puchho (\"ye kya hai?\"). Tasveer ~1 baar/second Gemini ko jaati hai, " +
+                    "sirf jab ye screen khuli ho; 5 minute baad apne aap band. Kuch save nahi hota. Ya bolo: \"camera chalu karo\".",
+            ) {
+                TextButton(onClick = { context.startActivity(Intent(context, LiveCameraActivity::class.java)) }) { Text("Chalu karo") }
+            }
+        }
+
         Section("Missions") { MissionRows(context) }
 
         Section("My PC") { PcRows(context) }

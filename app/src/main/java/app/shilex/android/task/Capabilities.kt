@@ -100,6 +100,7 @@ object Capabilities {
         Capability("open_settings_panel", "Open a settings panel", Risk.Low),
         Capability("look_at_photo", "Look at a photo", Risk.Medium),
         Capability("find_photos", "Find a photo", Risk.Medium),
+        Capability("live_camera", "Live camera", Risk.Medium),
         Capability("create_image", "Make a picture", Risk.Low),
         Capability("share_image", "Send a picture", Risk.High, Finish.User, "Check the picture, then tap Send in WhatsApp."),
         Capability("sms_send", "Text message", Risk.High, Finish.User, "Check the message, then tap Send in Messages."),

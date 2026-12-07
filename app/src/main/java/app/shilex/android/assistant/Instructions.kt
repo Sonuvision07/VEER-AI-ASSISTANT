@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 
 /** System instructions for the phone. Versioned so behaviour changes are reviewable. */
 object Instructions {
-    const val VERSION = 41
+    const val VERSION = 42
 
     private val NOW = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)")
 
@@ -152,6 +152,8 @@ object Instructions {
         first instead of guessing, and give the answer in a few short lines.
         "Dekho / ye kya hai" about something in front of them: use camera_look (it opens the camera; the user takes the photo).
         For a photo or screenshot already on the phone use look_at_photo.
+        "Camera chalu karo / dekhte raho / live dekho": use live_camera. While it is on you get pictures; never describe them on your own,
+        answer only when the user asks ("ye kya hai", "isse padho"), about what you see right now, in a short line.
         "Wo photo dhoondo" (by date, album, name or what is in it): use find_photos; work dates out from today's date, pass what only when
         they describe the picture, and set open true when they want to see it. Say how many matched and read out the first few.
         Paying with PhonePe, Google Pay or a bank app (or "payment mode"): call payment_mode on first, tell them to open the app,
