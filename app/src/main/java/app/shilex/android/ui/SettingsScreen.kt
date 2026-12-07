@@ -237,6 +237,13 @@ fun SettingsScreen(assistant: AssistantViewModel) {
                 briefOn = it
                 brief.configure(it, briefHour)
             }
+            var autoSay by remember { mutableStateOf(brief.autoSpeak) }
+            SwitchRow(
+                "Khud bolo",
+                "Brief ke samay notification ke saath wo apne aap bol bhi deta hai (Sunao dabaye bina). Phone silent ya vibrate par ho to nahi bolta. " +
+                    "ElevenLabs on ho to usi awaaz me, warna phone ki awaaz me.",
+                autoSay,
+            ) { autoSay = it; brief.autoSpeak = it }
             val scopeB = androidx.compose.runtime.rememberCoroutineScope()
             var hearing by remember { mutableStateOf(false) }
             InfoRow("Abhi sunao", "Aaj ka brief abhi bol ke sunata hai: mausam, calendar, reminders, to-do aur missions. Gemini key ho to bolchaal ki bhasha me.") {
@@ -244,7 +251,7 @@ fun SettingsScreen(assistant: AssistantViewModel) {
                     hearing = true
                     scopeB.launch {
                         val said = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { brief.spoken() }.getOrDefault("") }
-                        app.shilex.android.briefing.BriefSpeaker.speak(context, said)
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.shilex.android.briefing.BriefSpeaker.speakBest(context, said) }
                         hearing = false
                     }
                 }) { Text(if (hearing) "..." else "Sunao") }

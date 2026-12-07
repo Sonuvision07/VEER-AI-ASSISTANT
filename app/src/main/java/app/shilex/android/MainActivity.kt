@@ -86,7 +86,8 @@ class MainActivity : ComponentActivity() {
     private fun speakBriefIfAsked(intent: Intent?) {
         if (intent?.getBooleanExtra(app.shilex.android.briefing.MorningBrief.EXTRA_SPEAK, false) != true) return
         intent.removeExtra(app.shilex.android.briefing.MorningBrief.EXTRA_SPEAK)
-        app.shilex.android.briefing.BriefSpeaker.speak(this, app.shilex.android.briefing.MorningBrief(this).lastSpoken())
+        val activity = this
+        kotlin.concurrent.thread { app.shilex.android.briefing.BriefSpeaker.speakBest(activity, app.shilex.android.briefing.MorningBrief(activity).lastSpoken()) }
     }
 
     override fun onStart() {

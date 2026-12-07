@@ -181,3 +181,5 @@ Only while the Live camera screen is open (it closes itself after 5 minutes or w
 
 ## Crash report (off by default)
 If the app crashes, a short report is kept on the phone. Only if you turn on "Crash report Telegram pe" and have paired your bot (the same private chat as "Find my phone"), the next start sends it to that chat: the places in the code where it broke (no message text), the build number, Android version, phone model and the last few diagnostic lines (states and timings only, keys blanked). Nothing goes to us.
+
+With "Khud bolo" or ElevenLabs on, the briefing text is read aloud by the phone, or, if you turned on ElevenLabs, sent to ElevenLabs with your own key to be turned into speech (see the ElevenLabs section).

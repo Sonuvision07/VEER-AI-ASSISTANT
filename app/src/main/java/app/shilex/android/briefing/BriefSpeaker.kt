@@ -26,6 +26,26 @@ object BriefSpeaker {
         return out
     }
 
+    /**
+     * The user's ElevenLabs voice when it is on and works, else the phone's own voice. Blocks while it
+     * fetches the speech, so call it off the main thread (the phone voice path starts at once).
+     */
+    fun speakBest(context: Context, text: String) {
+        if (text.isBlank()) return
+        val ctx = context.applicationContext
+        val settings = app.shilex.android.data.Settings(ctx)
+        val key = app.shilex.android.data.KeyVault(ctx).read(app.shilex.android.data.KeyVault.ELEVEN_KEY)
+        if (settings.elevenOn && key != null && settings.elevenVoiceId.isNotBlank()) {
+            val pcm = runCatching { app.shilex.android.elevenlabs.ElevenLabs.speak(key, settings.elevenVoiceId, text.take(2_500)) }
+                .onFailure { Diag.w("briefing: ElevenLabs failed (${Diag.clean(it.message)})") }.getOrNull()
+            if (pcm != null && pcm.isNotEmpty()) {
+                app.shilex.android.video.VoicePreview.playPcm(ctx, pcm, 16_000)
+                return
+            }
+        }
+        speak(ctx, text)
+    }
+
     fun speak(context: Context, text: String) {
         if (text.isBlank()) return
         stop()

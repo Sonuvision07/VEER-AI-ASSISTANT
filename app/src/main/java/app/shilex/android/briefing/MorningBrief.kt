@@ -39,6 +39,11 @@ class MorningBrief(private val context: Context) {
     val enabled: Boolean get() = prefs.getBoolean("on", false)
     val hour: Int get() = prefs.getInt("hour", 8)
 
+    /** Read it aloud by itself when the alarm fires (not on silent or vibrate). */
+    var autoSpeak: Boolean
+        get() = prefs.getBoolean("auto_speak", false)
+        set(v) = prefs.edit().putBoolean("auto_speak", v).apply()
+
     fun configure(on: Boolean, hour: Int = this.hour) {
         prefs.edit().putBoolean("on", on).putInt("hour", hour).apply()
         if (on) schedule() else alarms.cancel(pending())
@@ -129,6 +134,8 @@ class MorningBrief(private val context: Context) {
             .setAutoCancel(true)
             .build()
         runCatching { manager.notify(NOTIFICATION_ID, notification) }.onFailure { Diag.w("briefing: notification blocked") }
+        val ringerNormal = context.getSystemService(android.media.AudioManager::class.java).ringerMode == android.media.AudioManager.RINGER_MODE_NORMAL
+        if (Briefing.shouldSpeak(autoSpeak, ringerNormal)) runCatching { BriefSpeaker.speakBest(context, text) }
     }
 
     private fun pending(): PendingIntent = PendingIntent.getBroadcast(
