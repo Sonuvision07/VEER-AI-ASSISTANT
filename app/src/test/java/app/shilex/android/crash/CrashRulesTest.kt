@@ -28,7 +28,7 @@ class CrashRulesTest {
         assertEquals(CrashRules.DIAG_LINES, tail.lines().size)
         assertFalse(tail.contains("AIza"))
         assertTrue(tail.contains("line 40"))
-        val report = CrashRules.report(1230, 34, "Acme X1", "main", boom(), log + "123456789:" + "A".repeat(35))
+        val report = CrashRules.report(1230, 34, "Acme X1", "main", boom(), log + "\n123456789:" + "A".repeat(35))
         assertTrue(report.length <= CrashRules.MAX_TEXT)
         assertTrue(report.startsWith("VEER Jarvis crash\nBuild 1230, Android 34, Acme X1"))
         assertFalse(report.contains("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"))
