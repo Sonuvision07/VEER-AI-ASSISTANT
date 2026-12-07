@@ -133,6 +133,8 @@ fun SettingsScreen(assistant: AssistantViewModel) {
 
         Section("Backup") { BackupRows2(context) }
 
+        Section("Missions") { MissionRows(context) }
+
         Section("My PC") { PcRows(context) }
 
         Section("Backup AI") { BackupRows(context) }
@@ -597,6 +599,40 @@ private fun BackupRows(context: android.content.Context) {
     }
 }
 
+
+@Composable
+private fun MissionRows(context: android.content.Context) {
+    val runner = remember { app.shilex.android.agent.MissionRunner(context) }
+    var missions by remember { mutableStateOf(runner.all().reversed()) }
+    var open by remember { mutableStateOf<String?>(null) }
+    // Missions work in the background, so look again every few seconds while this screen is open.
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) {
+            missions = runner.all().reversed()
+            kotlinx.coroutines.delay(4_000)
+        }
+    }
+    if (missions.isEmpty()) {
+        InfoRow("Missions", "Abhi koi mission nahi. Jarvis se bolo: \"ek mission shuru karo: YouTube channel ka plan banao\". Wo background me khud kaam karke notification bhejega.")
+        return
+    }
+    missions.forEach { m ->
+        InfoRow(m.goal.take(80), app.shilex.android.agent.MissionRules.statusLine(m)) {
+            if (m.active) {
+                TextButton(onClick = { runner.cancel(m.id); missions = runner.all().reversed() }) { Text("Roko") }
+            } else {
+                Row {
+                    if (m.summary.isNotBlank()) TextButton(onClick = { open = if (open == m.id) null else m.id }) { Text(if (open == m.id) "Chhupao" else "Result") }
+                    if (m.state != app.shilex.android.agent.MState.Done) TextButton(onClick = { runner.start(m.goal); missions = runner.all().reversed() }) { Text("Dobara") }
+                }
+            }
+        }
+        if (open == m.id) Text(m.summary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
+    }
+    if (missions.any { !it.active }) {
+        TextButton(onClick = { runner.clearFinished(); missions = runner.all().reversed() }) { Text("Purane mission saaf karo") }
+    }
+}
 
 @Composable
 private fun PcRows(context: android.content.Context) {

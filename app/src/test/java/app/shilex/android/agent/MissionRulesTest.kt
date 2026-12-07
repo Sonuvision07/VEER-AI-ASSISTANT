@@ -64,4 +64,16 @@ class MissionRulesTest {
         assertEquals(false, m.copy(state = MState.Done).active)
         assertEquals("planning", MissionRules.progress(m.copy(state = MState.Planning)))
     }
+
+    @Test fun statusLineShowsProgress() {
+        val steps = MissionRules.parsePlan(plan)
+        var m = Mission("1", "g", MState.Running, steps)
+        assertEquals("Kaam chal raha hai: step 1 / 3", MissionRules.statusLine(m))
+        m = MissionRules.withResult(m, 0, "x")
+        assertEquals("Kaam chal raha hai: step 2 / 3", MissionRules.statusLine(m))
+        assertEquals("Plan bana raha hai", MissionRules.statusLine(m.copy(state = MState.Planning)))
+        assertEquals("Ho gaya", MissionRules.statusLine(m.copy(state = MState.Done)))
+        assertEquals("Roka gaya", MissionRules.statusLine(m.copy(state = MState.Cancelled)))
+        assertTrue(MissionRules.statusLine(m.copy(state = MState.Failed)).startsWith("Ruk gaya"))
+    }
 }
