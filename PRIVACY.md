@@ -195,3 +195,6 @@ Notes, knowledge, your profile and (if chat memory is on) the last 400 chat line
 
 ## YouTube creator tools
 Trend, competitor and strategy questions, scripts, title ideas, upload packs and channel reviews are sent to Gemini with your own key (research also uses Google Search). Nothing is published or uploaded by this app: "share_to_youtube" only opens the YouTube app with your video and copies the title and description to the clipboard, and you tap Publish yourself. The numbers you give for a channel review are kept on your phone in the knowledge base.
+
+## Documents and PC files
+"make_document" saves documents you ask for in Documents/VEER on your phone; the text you ask for is written by Gemini with your own key. "read_document" reads only files this app made there. On the PC, "/organize" only moves files inside the VEER inbox folder after you confirm and never deletes; "/code" asks Gemini to write a script and sends it to you without running it.

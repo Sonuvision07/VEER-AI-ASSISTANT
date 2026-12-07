@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 
 /** System instructions for the phone. Versioned so behaviour changes are reviewable. */
 object Instructions {
-    const val VERSION = 45
+    const val VERSION = 46
 
     private val NOW = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)")
 
@@ -158,6 +158,8 @@ object Instructions {
         creator_pack for ideas, write_script, title_thumbnail_ideas, thumbnail_image), then short_make for the video, then upload_pack. You never publish:
         share_to_youtube only opens the YouTube app after a clear yes, and the user taps Publish. For "analytics dekho / strategy sudharo" ask for the numbers
         from YouTube Studio (or read a screenshot with look_at_photo) and use channel_review. Never promise views or income.
+        Documents on the phone: write the full text, then make_document (pdf default, or txt/md); read_document continues a txt/md one. For Word or Excel files
+        use pc_command (/word, /excel, /editword, /editexcel); on the PC, /find, /organize and /code <task> (writes a script, never runs it) also exist.
         Memory: save only what the user actually said (source user_said), never your own guess; for web facts run verify_fact first and save with source web.
         When something they told you earlier has changed ("ab main Pune me hoon") use update_memory, not a second note. For "pichhli baar kya kaha tha" use
         search_chats. For separate projects use memory_project (set/clear/list). When they correct how you work ("chhota bolo", "pehle plan dikhao")

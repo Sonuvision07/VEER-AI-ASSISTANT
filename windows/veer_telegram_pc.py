@@ -50,6 +50,9 @@ HELP = (
     "/word <what you want> - AI writes a Word file and sends it (e.g. /word leave application for 2 days)\n"
     "/editexcel <file> | <what to change> - AI edits a copy of an Excel file you sent (e.g. /editexcel sales.xlsx | add a Total row)\n"
     "/editword <file> | <what to change> - AI edits a copy of a Word file you sent. Use latest as the file name for the newest one.\n"
+    "/find <word> - search file names in the VEER workspace\n"
+    "/organize - sort the inbox folder into Documents, Sheets, Images, Videos, Audio, Archives, Other (you see the plan first, then /confirm)\n"
+    "/code <task> - AI writes a Python script and sends it as a file (it does NOT run it; to run use /run if you turned it on)\n"
     "/ask <question> - ask the AI, answer comes here\n"
     "/run <command> - run a PowerShell command (only if you turned it on; always needs /confirm)\n"
     "Send a file to this chat to save it in the PC's VEER workspace (inbox folder).\n"
@@ -302,6 +305,21 @@ class Controller:
             return self._mail(name, arg)
         if name == "files":
             return [("text", self._list(arg))]
+        if name == "find":
+            return [("text", self._find(arg))]
+        if name == "organize":
+            plan = organize_plan(self.workspace / "inbox")
+            if not plan:
+                return [("text", "Inbox is empty or already tidy.")]
+            self.pending = Pending("organize", self.clock() + CONFIRM_SECONDS)
+            shown = "\n".join(f"{n} -> {folder}" for n, folder in plan[:25])
+            more = f"\n...and {len(plan) - 25} more" if len(plan) > 25 else ""
+            return [("text", f"Move {len(plan)} file(s) inside inbox into folders (nothing is deleted):\n{shown}{more}\n\nSend /confirm within {CONFIRM_SECONDS} seconds, or /cancel.")]
+        if name == "code":
+            if not arg or not self.config.gemini_key:
+                return [("text", 'Use /code <what the script should do>. It needs "gemini_key" in telegram.json.')]
+            path = self.do("code", arg)
+            return [("file", Path(path)), ("text", "Script written. I did not run it. Read it first.")] if path else [("text", "Could not write that script. Try again with more detail.")]
         if name == "get":
             return self._get(arg)
         if name in ("shutdown", "restart"):
@@ -311,6 +329,8 @@ class Controller:
             p, self.pending = self.pending, None
             if p is None or self.clock() > p.expires:
                 return [("text", "Nothing waiting to confirm.")]
+            if p.action == "organize":
+                return [("text", f"Moved {organize_apply(self.workspace / 'inbox')} file(s).")]
             if p.action == "mail_send":
                 return [("text", self.do("mail_send", p.arg) or "Sent.")]
             if p.action == "run":
@@ -390,6 +410,19 @@ class Controller:
             lines.append(("[dir] " if entry.is_dir() else "") + entry.name)
         return "\n".join(lines) or "(empty)"
 
+    def _find(self, arg: str) -> str:
+        word = arg.strip().lower()
+        if len(word) < 2:
+            return "Use /find <part of a file name>"
+        root = self.workspace.resolve()
+        hits = []
+        for path in root.rglob("*"):
+            if word in path.name.lower() and path.is_file():
+                hits.append(str(path.relative_to(root)))
+                if len(hits) >= MAX_LIST:
+                    break
+        return "\n".join(sorted(hits)) or "Nothing found."
+
     def _get(self, arg: str) -> list[tuple[str, object]]:
         try:
             target = safe_path(self.workspace, arg)
@@ -400,6 +433,62 @@ class Controller:
         if target.stat().st_size > MAX_SEND_BYTES:
             return [("text", "File is too big for Telegram (45 MB max).")]
         return [("file", target)]
+
+
+ORGANIZE_FOLDERS = {
+    "Documents": {".doc", ".docx", ".pdf", ".txt", ".md", ".ppt", ".pptx", ".rtf"},
+    "Sheets": {".xls", ".xlsx", ".csv"},
+    "Images": {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"},
+    "Videos": {".mp4", ".mkv", ".mov", ".avi", ".webm"},
+    "Audio": {".mp3", ".wav", ".m4a", ".ogg", ".flac"},
+    "Archives": {".zip", ".rar", ".7z", ".tar", ".gz"},
+}
+
+
+def organize_folder(name: str) -> str:
+    ext = Path(name).suffix.lower()
+    for folder, exts in ORGANIZE_FOLDERS.items():
+        if ext in exts:
+            return folder
+    return "Other"
+
+
+def organize_plan(inbox: Path) -> list[tuple[str, str]]:
+    """Files directly inside [inbox] and the folder each would move to. Never touches sub folders."""
+    if not inbox.is_dir():
+        return []
+    return [(f.name, organize_folder(f.name)) for f in sorted(inbox.iterdir()) if f.is_file()]
+
+
+def organize_apply(inbox: Path) -> int:
+    """Moves files into sub folders of [inbox]. Never overwrites and never deletes: a clash gets a number."""
+    moved = 0
+    for name, folder in organize_plan(inbox):
+        target_dir = inbox / folder
+        target_dir.mkdir(exist_ok=True)
+        target = target_dir / name
+        n = 1
+        while target.exists():
+            target = target_dir / f"{Path(name).stem}-{n}{Path(name).suffix}"
+            n += 1
+        (inbox / name).rename(target)
+        moved += 1
+    return moved
+
+
+CODE_PROMPT = (
+    "Write ONE complete, working Python 3 script for this task. Use only the standard library unless the task needs more, "
+    "no network calls unless asked, nothing that deletes or overwrites files, and add short comments. "
+    "Answer with ONLY the code, no explanation, no markdown fence. Task: "
+)
+
+
+def strip_fence(text: str) -> str:
+    text = text.strip()
+    if text.startswith("```"):
+        text = text.split("\n", 1)[1] if "\n" in text else ""
+        text = text.rsplit("```", 1)[0]
+    return text.strip()
 
 
 # ---- the real actions (Windows) and the Telegram plumbing ----
@@ -458,6 +547,15 @@ def real_action(kind: str, arg: str) -> str:
         return office_edit("excel" if kind == "edit_excel" else "word", arg)
     if kind == "ask":
         return gemini_text(arg)[:3800]
+    if kind == "code":
+        code = strip_fence(gemini_text(CODE_PROMPT + arg))
+        if len(code) < 20:
+            return ""
+        out_dir = _workspace() / "made"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out = out_dir / f"script-{time.strftime('%Y%m%d-%H%M%S')}.py"
+        out.write_text(code + "\n", encoding="utf-8")
+        return str(out)
     if kind == "run":
         done = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", arg],
                               capture_output=True, text=True, timeout=120, cwd=str(_workspace()))
