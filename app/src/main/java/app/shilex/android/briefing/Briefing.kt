@@ -67,6 +67,29 @@ object Briefing {
         if (money.isNotBlank()) append(money).append('\n')
     }.trimEnd()
 
+    /** What Gemini is asked to do with the facts: say them like a friend would, in a few short lines. */
+    fun spokenPrompt(facts: String, name: String): String =
+        "You are $name, a friendly personal assistant talking to your user at the start of their day. " +
+            "Below are today's facts. Say them out loud in natural, warm Hinglish (Hindi in Roman letters), in 4 to 7 short sentences: " +
+            "greeting, weather if given, what is on the calendar and reminders (with times), the top to-dos, anything that needs attention, " +
+            "then one short encouraging line. Use ONLY these facts; do not invent anything. No lists, no markdown, no emojis.\n\nFacts:\n$facts"
+
+    /** A spoken text must have no markdown or bullets that a voice would read out. */
+    fun plain(answer: String): String = answer.lineSequence()
+        .map { it.trim().trimStart('-', '*', '#', '•', ' ') }
+        .filter { it.isNotEmpty() }
+        .joinToString(" ")
+        .replace("*", "").replace("`", "")
+        .trim()
+
+    /** "Missions ready: ..." and how many still run, for the briefing; empty when there is nothing to say. */
+    fun missionLine(finishedGoals: List<String>, running: Int): String {
+        val parts = mutableListOf<String>()
+        if (finishedGoals.isNotEmpty()) parts += "Missions ready: " + finishedGoals.take(3).joinToString("; ") { short(it) }
+        if (running > 0) parts += "$running mission(s) still working"
+        return parts.joinToString(". ").let { if (it.isEmpty()) it else "$it." }
+    }
+
     private fun short(text: String): String {
         val flat = text.replace(Regex("\\s+"), " ").trim()
         return if (flat.length <= MAX_TEXT) flat else flat.take(MAX_TEXT - 1) + "…"

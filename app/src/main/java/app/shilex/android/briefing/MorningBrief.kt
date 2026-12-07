@@ -15,7 +15,15 @@ import app.shilex.android.Branding
 import app.shilex.android.Diag
 import app.shilex.android.MainActivity
 import app.shilex.android.R
+import app.shilex.android.agent.MState
+import app.shilex.android.agent.MissionRunner
 import app.shilex.android.calendar.PhoneCalendar
+import app.shilex.android.data.KeyVault
+import app.shilex.android.data.Settings
+import app.shilex.android.telegram.GeminiText
+import app.shilex.android.tools.Weather
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 import app.shilex.android.lists.Lists
 import app.shilex.android.reminders.Reminders
 import java.time.LocalDate
@@ -58,14 +66,49 @@ class MorningBrief(private val context: Context) {
         val money = app.shilex.android.money.Ledger.briefingLine(store.entries, LocalDate.now())
         val stale = app.shilex.android.money.Clients.stale(store.clients, LocalDate.now()).take(3)
         val followUp = if (stale.isEmpty()) "" else "Follow up: " + stale.joinToString { it.name } + "."
-        return Briefing.build(now, events, Reminders(context).all(), lists, listOf(money, followUp).filter { it.isNotEmpty() }.joinToString("\n"))
+        val weather = weatherLine()
+        val missions = MissionRunner(context).all()
+        val missionLine = Briefing.missionLine(
+            missions.filter { it.state == MState.Done && it.id !in announced() }.map { it.goal },
+            missions.count { it.active },
+        )
+        val extras = listOf(weather, money, followUp, missionLine).filter { it.isNotEmpty() }.joinToString("\n")
+        return Briefing.build(now, events, Reminders(context).all(), lists, extras)
+    }
+
+    private fun weatherLine(): String {
+        val city = Settings(context).homeCity
+        if (city.isEmpty()) return ""
+        return runCatching { Weather.fetch(OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build(), city) }
+            .getOrNull()?.let { "Weather: $it" }.orEmpty()
+    }
+
+    private fun announced(): Set<String> = prefs.getStringSet("announced", emptySet()).orEmpty()
+
+    /** The facts said like a friend would (Gemini, own key); the plain facts when that isn't possible. */
+    fun spoken(): String {
+        val facts = text()
+        val gemini = GeminiText(KeyVault(context))
+        val said = if (gemini.available) {
+            runCatching { Briefing.plain(gemini.ask(Briefing.spokenPrompt(facts, Branding.ASSISTANT_NAME))) }.getOrNull()
+        } else {
+            null
+        }
+        return (said?.takeIf { it.length > 20 } ?: Briefing.plain(facts)).also { prefs.edit().putString("last_spoken", it).apply() }
+    }
+
+    fun lastSpoken(): String = prefs.getString("last_spoken", "").orEmpty()
+
+    private fun markAnnounced() {
+        val done = MissionRunner(context).all().filter { it.state == MState.Done }.map { it.id }.toSet()
+        prefs.edit().putStringSet("announced", done).apply()
     }
 
     internal fun fire() {
         schedule() // tomorrow's, before anything can fail
         if (!enabled) return
         val text = try {
-            text()
+            spoken().also { markAnnounced() }
         } catch (e: Exception) {
             Diag.w("briefing: failed (${Diag.clean(e.message)})")
             return
@@ -79,6 +122,10 @@ class MorningBrief(private val context: Context) {
             .setContentText(text.lineSequence().drop(1).firstOrNull() ?: "Tap to open")
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(open)
+            .addAction(0, "Sunao", PendingIntent.getActivity(
+                context, 1, Intent(context, MainActivity::class.java).putExtra(EXTRA_SPEAK, true).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ))
             .setAutoCancel(true)
             .build()
         runCatching { manager.notify(NOTIFICATION_ID, notification) }.onFailure { Diag.w("briefing: notification blocked") }
@@ -89,6 +136,7 @@ class MorningBrief(private val context: Context) {
     )
 
     companion object {
+        const val EXTRA_SPEAK = "speak_brief"
         private const val CHANNEL = "briefing"
         private const val NOTIFICATION_ID = 7500
     }

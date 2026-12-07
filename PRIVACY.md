@@ -171,3 +171,6 @@ Editing happens on this phone. If you turn on auto captions, only the sound of t
 
 ## Safety check-up
 The scam check and the phone check-up run on this phone. When you read out a message for the scam check, the message goes to Gemini like any other thing you say. The check-up lists only apps that have an icon and never sends that list anywhere except in the answer you ask for.
+
+## Morning briefing (spoken)
+The briefing is put together on this phone from your calendar (if allowed), reminders, to-do list, finished missions and the weather of your home city (the city name goes to Open-Meteo). If you added a Gemini key, the facts are sent to Gemini with your key once, to be said in friendly Hinglish; nothing else is sent and nothing is kept there. The Sunao button reads the text aloud with the phone's own voice.
