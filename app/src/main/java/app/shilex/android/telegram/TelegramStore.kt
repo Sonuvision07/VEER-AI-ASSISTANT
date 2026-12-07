@@ -50,6 +50,11 @@ class TelegramStore(context: Context) {
         get() = prefs.getBoolean("ring", false)
         set(v) = prefs.edit().putBoolean("ring", v).apply()
 
+    /** Opt-in: a short crash report (where it broke, no messages) goes to the paired private chat. */
+    var crashReport: Boolean
+        get() = prefs.getBoolean("crash_report", false)
+        set(v) = prefs.edit().putBoolean("crash_report", v).apply()
+
     var ringOwner: Long
         get() = prefs.getLong("ring_owner", 0)
         set(v) = prefs.edit().putLong("ring_owner", v).apply()

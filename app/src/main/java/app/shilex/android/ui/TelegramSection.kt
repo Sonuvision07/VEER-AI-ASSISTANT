@@ -60,6 +60,7 @@ fun TelegramSection() {
     var ring by remember { mutableStateOf(store.ring) }
     var ringCode by remember { mutableStateOf(store.ringCode) }
     var ringOwner by remember { mutableStateOf(store.ringOwner) }
+    var crash by remember { mutableStateOf(store.crashReport) }
 
     fun <T> work(block: () -> T, done: (T) -> Unit) {
         scope.launch {
@@ -198,6 +199,13 @@ fun TelegramSection() {
                     }) { Text("Naya code") }
                 }
             }
+
+            SwitchRow(
+                "Crash report Telegram pe",
+                "App crash ho to agli baar khulne par ek chhota report aapke bot ke private chat me aata hai: kaunsi jagah toota, build, phone ka model aur aakhri kuch log lines. " +
+                    "Koi message ya baat nahi jaati. Isse pehle upar \"Phone dhoondho\" ka /pair karna zaroori hai (wahi chat use hota hai).",
+                crash,
+            ) { crash = it; store.crashReport = it }
 
             InfoRow("Queue", "${queue.size} waiting" + if (store.last.isNotBlank()) ". Last: ${store.last}" else "")
             OutlinedTextField(
