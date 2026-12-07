@@ -80,11 +80,15 @@ class MissionRunner(private val context: Context) {
                     update(mission.id) { it.copy(checked = true, steps = it.steps + more) }
                 }
                 else -> {
-                    val prompt = if (MissionRules.isResearch(mission.goal)) MissionRules.researchSummaryPrompt(mission) else MissionRules.summaryPrompt(mission)
+                    val prompt = when {
+                        MissionRules.isPipeline(mission.goal) -> MissionRules.pipelineSummaryPrompt(mission)
+                        MissionRules.isResearch(mission.goal) -> MissionRules.researchSummaryPrompt(mission)
+                        else -> MissionRules.summaryPrompt(mission)
+                    }
                     val summary = ai.ask(prompt, deep = true).trim().take(MissionRules.summaryLimit(mission.goal))
                     update(mission.id) { it.copy(state = MState.Done, summary = summary) }
                     runCatching {
-                        MemoryStore(context).addKnowledge(Knowledge((if (MissionRules.isResearch(mission.goal)) "Research: " + mission.goal.removePrefix(MissionRules.RESEARCH_PREFIX).take(60) else "Mission: " + mission.goal.take(60)), summary, System.currentTimeMillis()))
+                        MemoryStore(context).addKnowledge(Knowledge((if (MissionRules.isPipeline(mission.goal)) "Creator plan: " + mission.goal.removePrefix(MissionRules.PIPELINE_PREFIX).take(60) else if (MissionRules.isResearch(mission.goal)) "Research: " + mission.goal.removePrefix(MissionRules.RESEARCH_PREFIX).take(60) else "Mission: " + mission.goal.take(60)), summary, System.currentTimeMillis()))
                     }
                     notify(mission.goal, summary)
                 }

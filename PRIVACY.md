@@ -192,3 +192,6 @@ When you share a PDF, audio, video, picture, text or code file to "Jarvis se sam
 
 ## Memory
 Notes, knowledge, your profile and (if chat memory is on) the last 400 chat lines stay on this phone only. Things are saved only when you said them; guesses are not saved, and facts picked out of chats must really appear in your words. A newer note about the same thing replaces the older one. You can keep separate memories per project, search old chats, and save a file's explanation to the knowledge base with "Ise yaad rakho". Notes reach Gemini only when they are recalled.
+
+## YouTube creator tools
+Trend, competitor and strategy questions, scripts, title ideas, upload packs and channel reviews are sent to Gemini with your own key (research also uses Google Search). Nothing is published or uploaded by this app: "share_to_youtube" only opens the YouTube app with your video and copies the title and description to the clipboard, and you tap Publish yourself. The numbers you give for a channel review are kept on your phone in the knowledge base.
