@@ -174,3 +174,7 @@ The scam check and the phone check-up run on this phone. When you read out a mes
 
 ## Morning briefing (spoken)
 The briefing is put together on this phone from your calendar (if allowed), reminders, to-do list, finished missions and the weather of your home city (the city name goes to Open-Meteo). If you added a Gemini key, the facts are sent to Gemini with your key once, to be said in friendly Hinglish; nothing else is sent and nothing is kept there. The Sunao button reads the text aloud with the phone's own voice.
+
+
+## Live camera
+Only while the Live camera screen is open (it closes itself after 5 minutes or when you leave it), a small picture from the camera goes to Gemini with your key about once a second, over the same connection as your voice. Jarvis is told to answer only when you ask. Pictures are not saved on the phone or by us. Needs the Camera permission.

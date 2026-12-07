@@ -118,6 +118,10 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.okhttp)
     // Makes the Shorts on the phone (Media3 Transformer, Apache 2.0).
+    implementation(libs.camerax.core)
+    implementation(libs.camerax.camera2)
+    implementation(libs.camerax.lifecycle)
+    implementation(libs.camerax.view)
     implementation(libs.media3.transformer)
     implementation(libs.media3.effect)
     implementation(libs.media3.common)

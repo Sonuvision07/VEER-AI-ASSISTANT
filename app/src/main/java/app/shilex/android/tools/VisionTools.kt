@@ -61,7 +61,7 @@ object VisionParse {
  * with the user's own key, only when they ask, and nothing is kept.
  */
 object VisionTools {
-    fun all(): List<PhoneTool> = listOf(LookAtPhoto, CameraLook, FindPhotos)
+    fun all(): List<PhoneTool> = listOf(LookAtPhoto, CameraLook, FindPhotos, LiveCamera)
 
     private const val BASE = "https://generativelanguage.googleapis.com/v1beta"
     private const val FIRST_MODEL = "gemini-flash-latest"
@@ -152,6 +152,28 @@ object VisionTools {
                 }
                 return VisionParse.text(r.body?.string().orEmpty())
             }
+        }
+    }
+
+    /** "Camera chalu karo": the camera stays on and Jarvis answers about it only when asked. */
+    private object LiveCamera : PhoneTool {
+        override val name = "live_camera"
+
+        override fun declaration() = Schema.function(
+            name,
+            "Turns on the live camera: the phone's camera stays open and you can see what it shows (about one picture a second) " +
+                "while the user talks. Use when they say 'camera chalu karo', 'live dekho', 'dekhte raho'. Once on, never describe the " +
+                "pictures by yourself: answer only when the user asks, about what you see right then. It closes by itself after 5 minutes.",
+        )
+
+        override suspend fun run(args: JSONObject, host: ToolHost): JSONObject {
+            val intent = android.content.Intent(host.context, app.shilex.android.ui.LiveCameraActivity::class.java)
+            return host.openApp(
+                intent,
+                "Live camera",
+                "The live camera is opening. Tell the user in one short line: camera chalu hai, jo dikhana hai uske saamne rakho, " +
+                    "aur jab puchoge tabhi bataungi. Then stay quiet until they ask.",
+            )
         }
     }
 

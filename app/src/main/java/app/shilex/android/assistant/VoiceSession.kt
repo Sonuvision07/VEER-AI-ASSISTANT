@@ -210,6 +210,18 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
         }
     }
 
+    /** A live-camera picture; ignored unless a session is connected. Also counts as "still in use". */
+    fun sendFrame(jpeg: ByteArray) {
+        if (!wanted || _state.value.phase == Phase.Connecting || _state.value.phase == Phase.Off) return
+        lastActivity = SystemClock.elapsedRealtime()
+        client.send(LiveProtocol.videoMessage(jpeg))
+    }
+
+    /** A note from the app (not the user's words) to Gemini, when connected. */
+    fun sendNote(note: String) {
+        if (wanted && _state.value.phase != Phase.Connecting && _state.value.phase != Phase.Off) client.send(LiveProtocol.appNoteMessage(note))
+    }
+
     /** Ends the session; [reason] goes to the diagnostic log. */
     fun stop(reason: String) {
         if (wanted) Diag.i("session: stop ($reason)")
