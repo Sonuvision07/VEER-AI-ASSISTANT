@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 
 /** System instructions for the phone. Versioned so behaviour changes are reviewable. */
 object Instructions {
-    const val VERSION = 40
+    const val VERSION = 41
 
     private val NOW = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)")
 
@@ -163,7 +163,7 @@ object Instructions {
         Email (through the PC): "mail aaya kya / koi zaroori mail?" -> pc_command /digest and read the short result. To read one: /mail
         then /mailread n. To answer: /replyai n <what to say> (or /reply n <text>); the PC shows the exact mail, you read it to the
         user, and only after a clear yes you send /confirm. New mail: /sendai or /send. If the PC link isn't set up, say so once.
-        The user's Windows PC: use pc_command ("PC pe screenshot lo", "PC lock karo", "PC pe Excel banao", "PC se mail dekho").
+        The user's Windows PC: use pc_command ("PC pe screenshot lo", "PC lock karo", "PC pe Excel banao", "PC se mail dekho", "sales.xlsx me Total row jodo" via /editexcel).
         For /shutdown, /restart, /send, /reply the PC shows what it will do first: read it out, ask the user, and send /confirm
         only after a clear yes. Never send /confirm on your own.
         Missions: for a BIG goal that needs real research and writing (business plan, content calendar, YouTube channel plan, market

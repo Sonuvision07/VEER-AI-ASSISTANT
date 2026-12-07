@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import veer_mail
+import veer_office
 from veer_pc_agent import default_app_dir, safe_path
 
 CONFIRM_SECONDS = 60
@@ -47,6 +48,8 @@ HELP = (
     "/lock - lock the PC\n"
     "/excel <what you want> - AI makes an Excel file and sends it (e.g. /excel monthly budget with totals)\n"
     "/word <what you want> - AI writes a Word file and sends it (e.g. /word leave application for 2 days)\n"
+    "/editexcel <file> | <what to change> - AI edits a copy of an Excel file you sent (e.g. /editexcel sales.xlsx | add a Total row)\n"
+    "/editword <file> | <what to change> - AI edits a copy of a Word file you sent. Use latest as the file name for the newest one.\n"
     "/ask <question> - ask the AI, answer comes here\n"
     "/run <command> - run a PowerShell command (only if you turned it on; always needs /confirm)\n"
     "Send a file to this chat to save it in the PC's VEER workspace (inbox folder).\n"
@@ -282,6 +285,8 @@ class Controller:
                 return [("text", "Add \"gemini_key\" to telegram.json on the PC first.")]
             path = self.do(name, arg)
             return [("file", Path(path))] if path else [("text", "Could not make that file. Try again with more detail.")]
+        if name in ("editexcel", "editword"):
+            return self._edit(name, arg)
         if name == "ask":
             if not arg or not self.config.gemini_key:
                 return [("text", "Use /ask <question>. It needs \"gemini_key\" in telegram.json.")]
@@ -316,6 +321,27 @@ class Controller:
             self.pending = None
             return [("text", "Cancelled.")]
         return [("text", "I don't know that command. /help")]
+
+    def _edit(self, name: str, arg: str) -> list[tuple[str, object]]:
+        kind = "excel" if name == "editexcel" else "word"
+        exts = (".xlsx",) if kind == "excel" else (".docx",)
+        file, bar, request = arg.partition("|")
+        if not bar or not file.strip() or not request.strip():
+            return [("text", f"Use /{name} <file> | <what to change>. First send the file to this chat, then use its name (or latest).")]
+        if not self.config.gemini_key:
+            return [("text", 'Add "gemini_key" to telegram.json on the PC first.')]
+        target = veer_office.find_file(self.workspace, file, exts)
+        if target is None:
+            return [("text", f"No {exts[0]} file called that in the VEER workspace (max 10 MB). Send it to this chat first, or see /files inbox. Old .xls/.doc files are not supported.")]
+        rel = target.relative_to(self.workspace.resolve()).as_posix()
+        answer = self.do("edit_" + kind, json.dumps({"file": rel, "ask": request.strip()[:1000]}))
+        if not answer or answer.startswith("ERR:"):
+            return [("text", (answer or "ERR: Could not edit that file.")[4:].strip())]
+        try:
+            result = json.loads(answer)
+            return [("file", Path(result["path"])), ("text", "Edited a COPY (your original is untouched):\n" + result["summary"])]
+        except (ValueError, KeyError, TypeError):
+            return [("text", "Could not edit that file.")]
 
     def _mail(self, name: str, arg: str) -> list[tuple[str, object]]:
         if not self.config.mail:
@@ -428,6 +454,8 @@ def real_action(kind: str, arg: str) -> str:
         except (ValueError, KeyError, TypeError, AttributeError):
             return ""
         return str(out)
+    if kind in ("edit_excel", "edit_word"):
+        return office_edit("excel" if kind == "edit_excel" else "word", arg)
     if kind == "ask":
         return gemini_text(arg)[:3800]
     if kind == "run":
@@ -443,6 +471,32 @@ def real_action(kind: str, arg: str) -> str:
         subprocess.run(["shutdown", "/r", "/t", "10"], timeout=10)
         return ""
     raise ValueError(kind)
+
+
+def office_edit(kind: str, arg: str) -> str:
+    """Edits a copy of a workspace file with steps from the AI. Returns JSON {path, summary} or "ERR: ...". """
+    from veer_pc_agent import safe_path
+
+    try:
+        request = json.loads(arg)
+        src = safe_path(_workspace(), request["file"])
+        ask = str(request["ask"])
+        description = (veer_office.describe_xlsx if kind == "excel" else veer_office.describe_docx)(src)
+        ops = veer_office.parse_ops(gemini_text(veer_office.edit_prompt(kind, description, ask)))
+        if not ops:
+            return "ERR: The AI gave no usable edit. Say it in simpler, more exact words and try again."
+        out_dir = _workspace() / "made"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out = out_dir / f"{src.stem}-edited-{time.strftime('%Y%m%d-%H%M%S')}{src.suffix}"
+        changes = (veer_office.apply_xlsx if kind == "excel" else veer_office.apply_docx)(src, out, ops)
+        if not out.exists():
+            return "ERR: None of the steps could be applied, so nothing changed. Try again with more detail."
+        note = "\nCharts, pictures and macros in Excel files may not survive an edit; check the copy." if kind == "excel" else ""
+        return json.dumps({"path": str(out), "summary": "\n".join(changes[:25]) + note})
+    except ImportError:
+        raise RuntimeError("Run once on the PC:  pip install openpyxl python-docx")
+    except (ValueError, KeyError, TypeError, OSError):
+        return "ERR: I couldn't open or change that file (is it a real, unlocked .xlsx/.docx?)."
 
 
 _CONFIG: Config | None = None
