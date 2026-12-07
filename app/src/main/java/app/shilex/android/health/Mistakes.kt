@@ -7,21 +7,21 @@ import java.io.File
 object MistakeRules {
     class Stat(val ok: Int = 0, val failed: Int = 0, val codes: Map<String, Int> = emptyMap(), val lastFailAt: Long = 0)
 
-    private val CAUSES = mapOf(
-        "timeout" to ("The tool took too long (slow network, busy phone or a slow site).") to "Try again on better network; for long jobs use a mission.",
-        "error" to ("The tool crashed inside the phone.") to "Send the crash report or run self_check; the app log has the class name.",
-        "ai_failed" to ("Gemini did not answer (key, quota or network).") to "Run self_check; check the Gemini key and quota; add a backup AI key.",
-        "no_key" to ("A needed key is missing.") to "Add the key in Settings.",
-        "not_allowed" to ("Screen text was read this turn, so an Allow tap was needed and not given.") to "Say it again after the screen reading is done and tap Allow.",
-        "locked" to ("The phone was locked, so the tool was refused.") to "Unlock the phone and ask again.",
-        "unknown_tool" to ("The model asked for a tool that does not exist.") to "Rephrase; if it repeats, it is a bug to report.",
-        "no_app" to ("Another app did not accept the request.") to "Check the app is installed and signed in.",
-        "save_failed" to ("The file could not be saved.") to "Check free storage.",
-        "not_found" to ("What was asked for was not found.") to "Give a more exact name.",
-        "busy" to ("Too many missions are running.") to "Wait for one to finish or cancel one.",
+    private val CAUSES: Map<String, Pair<String, String>> = mapOf(
+        "timeout" to Pair("The tool took too long (slow network, busy phone or a slow site).", "Try again on better network; for long jobs use a mission."),
+        "error" to Pair("The tool crashed inside the phone.", "Send the crash report or run self_check; the app log has the class name."),
+        "ai_failed" to Pair("Gemini did not answer (key, quota or network).", "Run self_check; check the Gemini key and quota; add a backup AI key."),
+        "no_key" to Pair("A needed key is missing.", "Add the key in Settings."),
+        "not_allowed" to Pair("Screen text was read this turn, so an Allow tap was needed and not given.", "Say it again after the screen reading is done and tap Allow."),
+        "locked" to Pair("The phone was locked, so the tool was refused.", "Unlock the phone and ask again."),
+        "unknown_tool" to Pair("The model asked for a tool that does not exist.", "Rephrase; if it repeats, it is a bug to report."),
+        "no_app" to Pair("Another app did not accept the request.", "Check the app is installed and signed in."),
+        "save_failed" to Pair("The file could not be saved.", "Check free storage."),
+        "not_found" to Pair("What was asked for was not found.", "Give a more exact name."),
+        "busy" to Pair("Too many missions are running.", "Wait for one to finish or cancel one."),
     )
 
-    fun cause(code: String): String = CAUSES[code]?.first?.first ?: "Unknown reason (code $code)."
+    fun cause(code: String): String = CAUSES[code]?.first ?: "Unknown reason (code $code)."
 
     fun fix(code: String): String = CAUSES[code]?.second ?: "Try again; if it keeps failing, run self_check."
 
