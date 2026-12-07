@@ -16,6 +16,12 @@ class BrainV2Test {
         listOf(400, 401, 403).forEach { assertFalse("$it", BrainRules.shouldTryNext(it)) }
     }
 
+    @Test fun modelDiscoveryCannotLoopForever() {
+        assertTrue(BrainRules.shouldDiscoverModel(allMissing = true, discoveryAllowed = true))
+        assertFalse(BrainRules.shouldDiscoverModel(allMissing = true, discoveryAllowed = false))
+        assertFalse(BrainRules.shouldDiscoverModel(allMissing = false, discoveryAllowed = true))
+    }
+
     @Test fun modelChainsDifferInTheirFirstChoice() {
         assertEquals("gemini-flash-latest", BrainRules.TEXT_MODELS.first())
         assertEquals("gemini-pro-latest", BrainRules.DEEP_MODELS.first())
