@@ -30,6 +30,8 @@ data class Mission(
     val summary: String = "",
     val failures: Int = 0,
     val createdAt: Long = System.currentTimeMillis(),
+    /** True once the finished work was checked against the goal (done once, so it can't loop). */
+    val checked: Boolean = false,
 ) {
     val active: Boolean get() = state == MState.Planning || state == MState.Running
 }
@@ -42,7 +44,54 @@ object MissionRules {
     const val MAX_RESULT = 1_500
     const val MAX_FAILURES = 3
 
+    /** Goals that start with this are deep research: several angles, cross-checked, written up with sources. */
+    const val RESEARCH_PREFIX = "Deep research: "
+    const val MAX_REVIEW_STEPS = 2
+    const val RESEARCH_SUMMARY = 2_800
+
+    fun isResearch(goal: String) = goal.startsWith(RESEARCH_PREFIX)
+
+    fun summaryLimit(goal: String) = if (isResearch(goal)) RESEARCH_SUMMARY else MAX_RESULT
+
+    fun researchPlanPrompt(goal: String): String =
+        "Plan a deep research on this topic in 5 or 6 steps, each one a web research question from a different angle: " +
+            "what it is and the background; the newest facts and news; hard numbers, prices or data; what experts or official sources say; " +
+            "criticism, risks and opposing views; and what could be wrong or outdated in the common story. " +
+            "Answer ONLY with JSON like [{\"step\":\"...\",\"role\":\"researcher\"}], all with role researcher. Write the steps in the language of the topic.\n\nTopic: ${goal.removePrefix(RESEARCH_PREFIX)}"
+
+    fun researchSummaryPrompt(m: Mission): String =
+        "Topic: ${m.goal.removePrefix(RESEARCH_PREFIX)}\n\nFindings from each angle (with their sources):\n" +
+            m.steps.joinToString("\n\n") { "- ${it.text}\n${it.result.orEmpty()}" } +
+            "\n\nWrite the research report in the language of the topic, at most 2500 characters, plain text: " +
+            "1) the answer in 3 lines, 2) key facts and numbers, 3) where sources disagree or the evidence is weak, " +
+            "4) what to do next, 5) the sources used (title and link). Cross-check the angles against each other and say honestly what is uncertain. Invent nothing."
+
+    /** Asks whether the finished steps really meet the goal, and for at most two extra steps if not. */
+    fun reviewPrompt(m: Mission): String =
+        "Goal: ${m.goal}\n\nWhat was done:\n" +
+            m.steps.joinToString("\n\n") { "- ${it.text}\n${it.result.orEmpty()}" } +
+            "\n\nBe a strict checker. Is the goal fully met, with nothing missing, contradictory or unsupported? " +
+            "Answer ONLY with JSON: {\"ok\":true} if yes, or {\"ok\":false,\"more\":[{\"step\":\"...\",\"role\":\"researcher\"}]} " +
+            "with at most $MAX_REVIEW_STEPS steps that would fix what is missing."
+
+    /** Extra steps the checker asked for; empty when it said ok, or when the answer can't be read (then the work stands). */
+    fun parseReview(answer: String): List<MStep> {
+        val start = answer.indexOf('{'); val end = answer.lastIndexOf('}')
+        if (start < 0 || end <= start) return emptyList()
+        return runCatching {
+            val o = JSONObject(answer.substring(start, end + 1))
+            if (o.optBoolean("ok", true)) return@runCatching emptyList<MStep>()
+            val arr = o.optJSONArray("more") ?: return@runCatching emptyList<MStep>()
+            (0 until arr.length()).mapNotNull { i ->
+                val x = arr.optJSONObject(i) ?: return@mapNotNull null
+                val text = x.optString("step").trim().take(300)
+                if (text.isEmpty()) null else MStep(text, Role.of(x.optString("role")))
+            }
+        }.getOrDefault(emptyList()).take(MAX_REVIEW_STEPS)
+    }
+
     fun planPrompt(goal: String): String =
+        if (isResearch(goal)) researchPlanPrompt(goal) else
         "Break this goal into $MAX_STEPS or fewer concrete steps that an AI can do by itself with web research and writing " +
             "(no phone, payments, logins or sending anything). Give each step a specialist role: researcher, analyst, writer, planner, creator or coder. " +
             "Answer ONLY with JSON like [{\"step\":\"...\",\"role\":\"researcher\"}]. Write the steps in the language of the goal.\n\nGoal: $goal"
@@ -113,7 +162,7 @@ object MissionRules {
 
     fun encode(list: List<Mission>): String = JSONArray(list.map { m ->
         JSONObject().put("id", m.id).put("goal", m.goal).put("state", m.state.name).put("summary", m.summary)
-            .put("failures", m.failures).put("at", m.createdAt)
+            .put("failures", m.failures).put("at", m.createdAt).put("chk", m.checked)
             .put("steps", JSONArray(m.steps.map { JSONObject().put("t", it.text).put("r", it.role.id).apply { it.result?.let { x -> put("x", x) } } }))
     }).toString()
 
@@ -126,7 +175,7 @@ object MissionRules {
                 o.optString("id"), o.optString("goal"),
                 runCatching { MState.valueOf(o.optString("state")) }.getOrDefault(MState.Failed),
                 (0 until steps.length()).mapNotNull { j -> steps.optJSONObject(j)?.let { MStep(it.optString("t"), Role.of(it.optString("r")), it.optString("x").ifEmpty { null }) } },
-                o.optString("summary"), o.optInt("failures"), o.optLong("at"),
+                o.optString("summary"), o.optInt("failures"), o.optLong("at"), o.optBoolean("chk"),
             ).takeIf { it.id.isNotEmpty() }
         }
     }.getOrDefault(emptyList())

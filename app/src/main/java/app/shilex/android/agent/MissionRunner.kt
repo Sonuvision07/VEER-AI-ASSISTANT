@@ -74,11 +74,17 @@ class MissionRunner(private val context: Context) {
                     val answer = if (step.role == Role.Researcher) ai.search(step.text + " (context: ${mission.goal})") else ai.ask(prompt)
                     update(mission.id) { MissionRules.withResult(it, i, answer) }
                 }
+                !mission.checked -> {
+                    // Before calling it done: check the work against the goal once, and add up to two steps if something is missing.
+                    val more = runCatching { MissionRules.parseReview(ai.ask(MissionRules.reviewPrompt(mission), deep = true)) }.getOrDefault(emptyList())
+                    update(mission.id) { it.copy(checked = true, steps = it.steps + more) }
+                }
                 else -> {
-                    val summary = ai.ask(MissionRules.summaryPrompt(mission)).trim().take(MissionRules.MAX_RESULT)
+                    val prompt = if (MissionRules.isResearch(mission.goal)) MissionRules.researchSummaryPrompt(mission) else MissionRules.summaryPrompt(mission)
+                    val summary = ai.ask(prompt, deep = true).trim().take(MissionRules.summaryLimit(mission.goal))
                     update(mission.id) { it.copy(state = MState.Done, summary = summary) }
                     runCatching {
-                        MemoryStore(context).addKnowledge(Knowledge("Mission: " + mission.goal.take(60), summary, System.currentTimeMillis()))
+                        MemoryStore(context).addKnowledge(Knowledge((if (MissionRules.isResearch(mission.goal)) "Research: " + mission.goal.removePrefix(MissionRules.RESEARCH_PREFIX).take(60) else "Mission: " + mission.goal.take(60)), summary, System.currentTimeMillis()))
                     }
                     notify(mission.goal, summary)
                 }

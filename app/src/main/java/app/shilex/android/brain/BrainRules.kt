@@ -27,6 +27,35 @@ object BrainRules {
     fun format(answer: Answer): String =
         answer.text + if (answer.sources.isEmpty()) "" else "\nSources:\n" + answer.sources.joinToString("\n") { "- ${it.title}: ${it.url}" }
 
+    /** Models tried in this order when one is busy, out of quota or erroring. */
+    val TEXT_MODELS = listOf("gemini-flash-latest", "gemini-flash-lite-latest", "gemini-pro-latest")
+
+    /** For hard thinking: the strongest model first, the quicker ones as a safety net. */
+    val DEEP_MODELS = listOf("gemini-pro-latest", "gemini-flash-latest", "gemini-flash-lite-latest")
+
+    /** Busy (429, 5xx), unknown to this key (404) or timing out: the next model may still work. */
+    fun shouldTryNext(code: Int): Boolean = code == 404 || code == 408 || code == 429 || code >= 500
+
+    fun verifyPrompt(claim: String): String =
+        "Fact-check this claim with current web results. Start your answer with exactly one line: " +
+            "VERDICT: TRUE, FALSE, MIXED or UNCLEAR. Then in at most 4 short sentences give the evidence with dates and numbers, " +
+            "and say how reliable the sources are. Do not agree just because the claim sounds plausible.\n\nClaim: ${claim.take(500)}"
+
+    class Verdict(val label: String, val detail: String)
+
+    /** "VERDICT: FALSE\n..." into label and details; UNCLEAR when the answer didn't follow the format. */
+    fun parseVerdict(text: String): Verdict {
+        val first = text.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+        val match = Regex("^VERDICT:\\s*(TRUE|FALSE|MIXED|UNCLEAR)\\b", RegexOption.IGNORE_CASE).find(first)
+        val label = match?.groupValues?.get(1)?.uppercase() ?: "UNCLEAR"
+        val rest = if (match != null) text.substring(text.indexOf(first) + first.length).trim() else text.trim()
+        return Verdict(label, rest)
+    }
+
+    fun thinkPrompt(problem: String): String =
+        "Solve this carefully. Think step by step, check the numbers and the logic a second time, consider what could be wrong, " +
+            "then give the final answer first in one or two lines followed by the short reasoning. Use the language of the question.\n\n${problem.take(3000)}"
+
     class Preset(val id: String, val label: String, val base: String, val model: String)
 
     val PRESETS = listOf(

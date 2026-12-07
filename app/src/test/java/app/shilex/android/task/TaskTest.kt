@@ -13,6 +13,7 @@ import app.shilex.android.tools.ImageTools
 import app.shilex.android.tools.ListTools
 import app.shilex.android.tools.MailTools
 import app.shilex.android.tools.ProfileTools
+import app.shilex.android.tools.BrainTools
 import app.shilex.android.tools.WebTools
 import app.shilex.android.tools.MeetingTools
 import app.shilex.android.tools.AgentTools
@@ -50,7 +51,7 @@ class TaskTest {
     fun everyToolIsInTheRegistry() {
         val tools = (
             CommsTools.all() + ClockTools.all() + ReminderTools.all() + MediaTools.all() + InfoTools.all() +
-                ScreenTools.all() + AppTools.all() + BookingTools.all() + DeviceTools.all() + NotifyTools.all() + CalendarTools.all() + MailTools.all() + MemoryTools.all() + ImageTools.all() + VisionTools.all() + MathTools.all() + MarketTools.all() + BriefingTools.all() + TelegramTools.all() + MoneyTools.all() + CodingTools.all() + VideoTools.all() + SecurityTools.all() + MeetingTools.all() + ProfileTools.all() + ListTools.all() + WebTools.all() + AgentTools.all() + PaymentTools.all() + HealthTools.all() + BusinessTools.all() + PcTools.all()
+                ScreenTools.all() + AppTools.all() + BookingTools.all() + DeviceTools.all() + NotifyTools.all() + CalendarTools.all() + MailTools.all() + MemoryTools.all() + ImageTools.all() + VisionTools.all() + MathTools.all() + MarketTools.all() + BriefingTools.all() + TelegramTools.all() + MoneyTools.all() + CodingTools.all() + VideoTools.all() + SecurityTools.all() + MeetingTools.all() + ProfileTools.all() + ListTools.all() + WebTools.all() + BrainTools.all() + AgentTools.all() + PaymentTools.all() + HealthTools.all() + BusinessTools.all() + PcTools.all()
             ).map { it.name }
         assertEquals(tools.toSet(), Capabilities.tools)
         assertNull(Capabilities.of("pay_now"))
