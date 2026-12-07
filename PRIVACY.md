@@ -189,3 +189,6 @@ verify_fact, think_hard and deep_research send your question or claim to Gemini 
 
 ## Share to Jarvis
 When you share a PDF, audio, video, picture, text or code file to "Jarvis se samjho", the file (up to 14 MB) is sent to Gemini with your own key to be explained, and again for each follow-up question. It is not saved on the phone or by us. Needs a Gemini key.
+
+## Memory
+Notes, knowledge, your profile and (if chat memory is on) the last 400 chat lines stay on this phone only. Things are saved only when you said them; guesses are not saved, and facts picked out of chats must really appear in your words. A newer note about the same thing replaces the older one. You can keep separate memories per project, search old chats, and save a file's explanation to the knowledge base with "Ise yaad rakho". Notes reach Gemini only when they are recalled.

@@ -64,7 +64,8 @@ object LearnRules {
 
     fun prompt(userLines: List<String>): String =
         "Below is what a user said to their phone assistant. Pick at most $MAX_NEW LASTING personal facts or preferences the user " +
-            "clearly stated about themselves (name, family, work, likes, habits, language). Skip passwords, codes, card or bank details, " +
+            "clearly stated about themselves (name, family, work, likes, habits, language), and how they want the assistant to work " +
+            "(style, corrections like \"always answer short\"). Use only what the user actually said; never guess or add details. Skip passwords, codes, card or bank details, " +
             "health details, other people's private information, and anything one-off. Answer ONLY with a JSON array of short strings " +
             "in the user's language, or [] if nothing qualifies.\n\n" + userLines.joinToString("\n") { "- $it" }
 

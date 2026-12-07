@@ -15,7 +15,17 @@ object ProfileFacts {
         val clean = fact.replace(Regex("\\s+"), " ").trim().take(MAX_FACT)
         if (clean.isEmpty() || MemoryRules.looksSecret(clean)) return null
         if (facts.any { it.equals(clean, ignoreCase = true) }) return facts
-        return (facts + clean).takeLast(MAX_FACTS)
+        // "name: Sonu" after "name: Raj" is a correction: the old value goes, the new one stays.
+        val key = key(clean)
+        val rest = if (key == null) facts else facts.filter { key(it) != key }
+        return (rest + clean).takeLast(MAX_FACTS)
+    }
+
+    /** The part before the colon of a "key: value" fact, lowercased; null for free text. */
+    fun key(fact: String): String? {
+        val i = fact.indexOf(':')
+        if (i !in 2..30) return null
+        return fact.substring(0, i).trim().lowercase(Locale.ROOT).takeIf { it.isNotEmpty() }
     }
 
     /** Facts without those containing every word of [query] ("all" clears). Returns the rest and how many went. */

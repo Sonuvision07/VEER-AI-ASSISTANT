@@ -87,11 +87,13 @@ private fun ShareScreen(item: SharedItem, onClose: () -> Unit) {
     var question by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var saved by remember { mutableStateOf(false) }
 
     fun ask() {
         if (busy) return
         busy = true
         answer = ""
+        saved = false
         scope.launch {
             answer = withContext(Dispatchers.IO) { explain(context, item, kind, question) }
             busy = false
@@ -128,6 +130,19 @@ private fun ShareScreen(item: SharedItem, onClose: () -> Unit) {
                     enabled = !busy && answer.isNotBlank(), modifier = Modifier.weight(1f),
                 ) { Text("Copy") }
             }
+        }
+        if (kind != ShareRules.Kind.Unsupported) {
+            OutlinedButton(
+                onClick = {
+                    if (!app.shilex.android.memory.MemoryRules.looksSecret(answer)) {
+                        app.shilex.android.memory.MemoryStore(context).addKnowledge(
+                            app.shilex.android.memory.Knowledge(item.name.take(60), ("[from a file] " + answer).take(app.shilex.android.memory.MemoryRules.MAX_KNOWLEDGE_TEXT), System.currentTimeMillis()),
+                        )
+                        saved = true
+                    }
+                },
+                enabled = !busy && answer.isNotBlank() && !saved, modifier = Modifier.fillMaxWidth(),
+            ) { Text(if (saved) "Yaad rakh liya" else "Ise yaad rakho (knowledge base me)") }
         }
         OutlinedButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text("Band karo") }
     }
