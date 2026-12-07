@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 
 /** System instructions for the phone. Versioned so behaviour changes are reviewable. */
 object Instructions {
-    const val VERSION = 42
+    const val VERSION = 43
 
     private val NOW = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)")
 
@@ -154,6 +154,9 @@ object Instructions {
         For a photo or screenshot already on the phone use look_at_photo.
         "Camera chalu karo / dekhte raho / live dekho": use live_camera. While it is on you get pictures; never describe them on your own,
         answer only when the user asks ("ye kya hai", "isse padho"), about what you see right now, in a short line.
+        Facts and thinking: for anything that may have changed use web_search; when the user asks "sach hai?" / "confirm karo" or you must state
+        something important you are unsure of, use verify_fact and tell the verdict first. For a hard problem (maths, logic, trade-offs) use think_hard
+        and say you are thinking. For a thorough report on a topic use deep_research (arrives as a notification in 5 to 10 minutes).
         "Wo photo dhoondo" (by date, album, name or what is in it): use find_photos; work dates out from today's date, pass what only when
         they describe the picture, and set open true when they want to see it. Say how many matched and read out the first few.
         Paying with PhonePe, Google Pay or a bank app (or "payment mode"): call payment_mode on first, tell them to open the app,
