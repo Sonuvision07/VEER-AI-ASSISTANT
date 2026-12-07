@@ -7,7 +7,7 @@ object CreatorRules {
     fun platform(raw: String): String = PLATFORMS[raw.trim().lowercase()] ?: "YouTube"
 
     fun trendingPrompt(niche: String, platform: String): String =
-        "Using current web results, find what is trending now on $platform for the niche \"${niche.take(150)\" for an audience in India. " +
+        "Using current web results, find what is trending now on $platform for the niche \"${niche.take(150)}\" for an audience in India. " +
             "Give 8 topics, each in one line: the topic, why it is rising (news, season, event, format), and a rough competition level (low, medium or high). " +
             "Say which 2 are worth making this week. Be honest when you can't see real numbers; never invent view counts. Plain text, max 1500 characters."
 
