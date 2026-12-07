@@ -82,6 +82,7 @@ collection and resets the Analytics data on the phone.
 
 - **Open-Meteo** gets the city name when you ask about the weather.
 - **Photos (Photos permission):** only when you ask about a photo ("what is this?"), JARVIS reads your newest picture and sends a shrunken copy to Gemini with your key for that one question. Nothing is kept.
+- **Photo search:** when you ask Jarvis to find a photo, it searches your photo library on the phone by date, album or file name. Only if you describe what is in the picture, shrunken copies of up to 10 matching photos go to Gemini with your key, one by one, to check them. Nothing is kept or uploaded otherwise.
 - **Yahoo Finance:** when you ask for a market report (or have the morning report on), the share names on your list are sent to Yahoo Finance, which sees the usual connection details such as your IP address.
 - **Web pages:** when you give a link to summarise, the page is fetched from your phone (the site sees your IP address); its text then goes to Gemini with your question. Lists are kept only on your phone.
 - **Past chats (on by default, Settings → Remember our chats):** the words of your chats are kept in a private file on your phone (at most 80 short lines) and, when a new chat starts, the recent ones go to Gemini with your key so it remembers. Not used while the phone is locked. Turn it off or press Forget chats to stop and delete.
