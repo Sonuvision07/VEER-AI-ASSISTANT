@@ -220,12 +220,24 @@ fun SettingsScreen(assistant: AssistantViewModel) {
             var briefHour by remember { mutableStateOf(brief.hour) }
             SwitchRow(
                 "Daily briefing",
-                "Every day at $briefHour:00 a notification with today's calendar, reminders and to-do list, read on this phone only. " +
+                "Every day at $briefHour:00 a notification with the weather, today's calendar, reminders, to-do list and finished missions, with a Sunao button that reads it aloud. " +
                     "Or just say \"good morning\" to ${Branding.ASSISTANT_NAME}.",
                 briefOn,
             ) {
                 briefOn = it
                 brief.configure(it, briefHour)
+            }
+            val scopeB = androidx.compose.runtime.rememberCoroutineScope()
+            var hearing by remember { mutableStateOf(false) }
+            InfoRow("Abhi sunao", "Aaj ka brief abhi bol ke sunata hai: mausam, calendar, reminders, to-do aur missions. Gemini key ho to bolchaal ki bhasha me.") {
+                TextButton(enabled = !hearing, onClick = {
+                    hearing = true
+                    scopeB.launch {
+                        val said = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { brief.spoken() }.getOrDefault("") }
+                        app.shilex.android.briefing.BriefSpeaker.speak(context, said)
+                        hearing = false
+                    }
+                }) { Text(if (hearing) "..." else "Sunao") }
             }
             InfoRow("Briefing time", "$briefHour:00") {
                 TextButton(onClick = {

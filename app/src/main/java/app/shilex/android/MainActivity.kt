@@ -30,7 +30,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent { ShilexApp(assistant) }
-        if (savedInstanceState == null) listenIfAsked(intent)
+        if (savedInstanceState == null) { listenIfAsked(intent); speakBriefIfAsked(intent) }
         runCatching { app.shilex.android.store.Store.updateConsent(this) }
         watchForBreaks()
         // During a voice-control session this screen keeps the display on while it's visible
@@ -79,6 +79,14 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         listenIfAsked(intent)
+        speakBriefIfAsked(intent)
+    }
+
+    /** The "Sunao" button of the morning briefing notification: read today's briefing aloud. */
+    private fun speakBriefIfAsked(intent: Intent?) {
+        if (intent?.getBooleanExtra(app.shilex.android.briefing.MorningBrief.EXTRA_SPEAK, false) != true) return
+        intent.removeExtra(app.shilex.android.briefing.MorningBrief.EXTRA_SPEAK)
+        app.shilex.android.briefing.BriefSpeaker.speak(this, app.shilex.android.briefing.MorningBrief(this).lastSpoken())
     }
 
     override fun onStart() {
