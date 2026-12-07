@@ -178,3 +178,6 @@ The briefing is put together on this phone from your calendar (if allowed), remi
 
 ## Live camera
 Only while the Live camera screen is open (it closes itself after 5 minutes or when you leave it), a small picture from the camera goes to Gemini with your key about once a second, over the same connection as your voice. Jarvis is told to answer only when you ask. Pictures are not saved on the phone or by us. Needs the Camera permission.
+
+## Crash report (off by default)
+If the app crashes, a short report is kept on the phone. Only if you turn on "Crash report Telegram pe" and have paired your bot (the same private chat as "Find my phone"), the next start sends it to that chat: the places in the code where it broke (no message text), the build number, Android version, phone model and the last few diagnostic lines (states and timings only, keys blanked). Nothing goes to us.

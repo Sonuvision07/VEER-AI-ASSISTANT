@@ -12,6 +12,8 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         Diag.start(DiagFile(filesDir))
+        app.shilex.android.crash.CrashReporter.install(this)
+        app.shilex.android.crash.CrashReporter.sendPending(this)
         FloatingOrb.sync(this)
         // Ads and billing (Play build) and statistics: failures here never stop anything else.
         runCatching { app.shilex.android.store.Store.start(this) }
