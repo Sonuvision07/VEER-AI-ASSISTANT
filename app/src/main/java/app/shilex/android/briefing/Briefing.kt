@@ -67,6 +67,9 @@ object Briefing {
         if (money.isNotBlank()) append(money).append('\n')
     }.trimEnd()
 
+    /** Reads the briefing aloud by itself only when the user wants that and the phone is not on silent or vibrate. */
+    fun shouldSpeak(autoOn: Boolean, ringerNormal: Boolean): Boolean = autoOn && ringerNormal
+
     /** What Gemini is asked to do with the facts: say them like a friend would, in a few short lines. */
     fun spokenPrompt(facts: String, name: String): String =
         "You are $name, a friendly personal assistant talking to your user at the start of their day. " +

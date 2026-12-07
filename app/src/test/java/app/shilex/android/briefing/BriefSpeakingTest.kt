@@ -35,4 +35,10 @@ class BriefSpeakingTest {
         assertEquals(text, parts.joinToString(" "))
         assertTrue(BriefSpeaker.chunks("  ").isEmpty())
     }
+
+    @Test fun speaksByItselfOnlyWhenAllowedAndNotSilent() {
+        assertTrue(Briefing.shouldSpeak(autoOn = true, ringerNormal = true))
+        assertFalse(Briefing.shouldSpeak(autoOn = false, ringerNormal = true))
+        assertFalse(Briefing.shouldSpeak(autoOn = true, ringerNormal = false))
+    }
 }
