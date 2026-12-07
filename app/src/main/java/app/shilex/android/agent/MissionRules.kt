@@ -49,9 +49,32 @@ object MissionRules {
     const val MAX_REVIEW_STEPS = 2
     const val RESEARCH_SUMMARY = 2_800
 
+    /** The whole creator plan in one go: trends, competitors, ideas, script, title/thumbnail, upload pack. */
+    const val PIPELINE_PREFIX = "Creator pipeline: "
+
     fun isResearch(goal: String) = goal.startsWith(RESEARCH_PREFIX)
 
-    fun summaryLimit(goal: String) = if (isResearch(goal)) RESEARCH_SUMMARY else MAX_RESULT
+    fun isPipeline(goal: String) = goal.startsWith(PIPELINE_PREFIX)
+
+    fun summaryLimit(goal: String) = if (isResearch(goal) || isPipeline(goal)) RESEARCH_SUMMARY else MAX_RESULT
+
+    fun pipelinePlanPrompt(goal: String): String =
+        "A YouTube creator wants a full plan for this niche: ${goal.removePrefix(PIPELINE_PREFIX)}. Answer ONLY with JSON, exactly these 6 steps in this order: " +
+            "[{\"step\":\"Find what is trending now in the niche in India (topics, why, competition)\",\"role\":\"researcher\"}," +
+            "{\"step\":\"Analyse the leading competitor channels: formats, title and thumbnail style, gaps to fill\",\"role\":\"researcher\"}," +
+            "{\"step\":\"Rank 5 video ideas that use the trends and gaps, with a hook for each; pick the best\",\"role\":\"analyst\"}," +
+            "{\"step\":\"Write the full script of the best idea: hook, scenes with exact voice words, visuals, on-screen text, call to action\",\"role\":\"writer\"}," +
+            "{\"step\":\"Give 5 titles and 3 thumbnail concepts for it and mark the best pair\",\"role\":\"creator\"}," +
+            "{\"step\":\"Prepare the upload: description, tags, hashtags, pinned comment, best time to publish, pre-publish checklist\",\"role\":\"planner\"}]. " +
+            "You may reword the steps in the language of the niche."
+
+    fun pipelineSummaryPrompt(m: Mission): String =
+        "Niche: ${m.goal.removePrefix(PIPELINE_PREFIX)}\n\nResults of every step:\n" +
+            m.steps.joinToString("\n\n") { "- ${it.text}\n${it.result.orEmpty()}" } +
+            "\n\nWrite the creator plan, plain text, at most 2500 characters, in the language of the niche: 1) the best idea and why now, " +
+            "2) the hook and a script outline, 3) the best title and thumbnail, 4) the upload details in short, 5) the next steps: " +
+            "say 'video banao' to make the Short, ask for the thumbnail picture, and I will only open YouTube for you to publish. " +
+            "Never promise views or income. Say what is uncertain."
 
     fun researchPlanPrompt(goal: String): String =
         "Plan a deep research on this topic in 5 or 6 steps, each one a web research question from a different angle: " +
@@ -91,6 +114,7 @@ object MissionRules {
     }
 
     fun planPrompt(goal: String): String =
+        if (isPipeline(goal)) pipelinePlanPrompt(goal) else
         if (isResearch(goal)) researchPlanPrompt(goal) else
         "Break this goal into $MAX_STEPS or fewer concrete steps that an AI can do by itself with web research and writing " +
             "(no phone, payments, logins or sending anything). Give each step a specialist role: researcher, analyst, writer, planner, creator or coder. " +
