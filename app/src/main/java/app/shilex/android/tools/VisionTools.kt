@@ -61,7 +61,7 @@ object VisionParse {
  * with the user's own key, only when they ask, and nothing is kept.
  */
 object VisionTools {
-    fun all(): List<PhoneTool> = listOf(LookAtPhoto, CameraLook)
+    fun all(): List<PhoneTool> = listOf(LookAtPhoto, CameraLook, FindPhotos)
 
     private const val BASE = "https://generativelanguage.googleapis.com/v1beta"
     private const val FIRST_MODEL = "gemini-flash-latest"
