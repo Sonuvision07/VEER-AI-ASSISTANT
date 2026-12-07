@@ -103,6 +103,26 @@
         </activity>
         <!-- Wake phrase on a locked phone: lights the screen and shows Android's own unlock prompt. -->
         <activity
+            android:name=".ui.ShareActivity"
+            android:exported="true"
+            android:label="Jarvis se samjho"
+            android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="text/*" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/xml" />
+                <data android:mimeType="application/javascript" />
+                <data android:mimeType="application/x-sh" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
+        </activity>
+        <activity
             android:name=".ui.LiveCameraActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden"
