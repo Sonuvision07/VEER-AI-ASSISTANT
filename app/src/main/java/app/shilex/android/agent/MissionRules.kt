@@ -60,6 +60,18 @@ object MissionRules {
         }.getOrDefault(emptyList()).take(MAX_STEPS)
     }
 
+    /** One short line for the Missions list in Settings. */
+    fun statusLine(m: Mission): String = when (m.state) {
+        MState.Planning -> "Plan bana raha hai"
+        MState.Running -> {
+            val done = m.steps.count { it.result != null }
+            "Kaam chal raha hai: step ${minOf(done + 1, m.steps.size)} / ${m.steps.size}"
+        }
+        MState.Done -> "Ho gaya"
+        MState.Failed -> "Ruk gaya (galti aayi)"
+        MState.Cancelled -> "Roka gaya"
+    }
+
     fun nextIndex(m: Mission): Int? = m.steps.indexOfFirst { it.result == null }.takeIf { it >= 0 }
 
     fun stepPrompt(m: Mission, index: Int): String {
