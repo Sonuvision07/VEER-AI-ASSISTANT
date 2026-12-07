@@ -12,13 +12,42 @@ class MemoryStore(context: Context) {
     private val prefs = context.getSharedPreferences("memory", Context.MODE_PRIVATE)
 
     fun notes(): List<Note> = array(NOTES).let { a ->
-        (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Note(it.optString("t"), it.optLong("at"), Semantic.decode(it.optString("v"))) } }
+        (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Note(it.optString("t"), it.optLong("at"), Semantic.decode(it.optString("v")), it.optString("p")) } }
     }
 
-    fun addNote(text: String) {
-        val kept = (notes() + Note(text, System.currentTimeMillis())).takeLast(MemoryRules.MAX_NOTES)
+    /** The project new notes and knowledge belong to; empty is the general memory. */
+    var activeProject: String
+        get() = prefs.getString("project", "").orEmpty()
+        set(v) = prefs.edit().putString("project", MemoryRules.projectName(v)).apply()
+
+    /**
+     * Saves a note in the active project. An older note about the same thing is replaced, so memory
+     * doesn't keep two answers; that old text is returned.
+     */
+    fun addNote(text: String): String? {
+        val project = activeProject
+        val old = notes().firstOrNull { it.project == project && MemoryRules.sameThing(it.text, text) }
+        val kept = (notes().filter { it !== old } + Note(text, System.currentTimeMillis(), project = project)).takeLast(MemoryRules.MAX_NOTES)
         saveNotes(kept)
+        return old?.text
     }
+
+    /** Replaces the best-matching note, knowledge item or nothing; returns what it was, or null. */
+    fun update(query: String, newText: String): String? {
+        val note = MemoryRules.find(query, notes(), limit = 1).firstOrNull()
+        if (note != null) {
+            saveNotes(notes().map { if (it.text == note.text) Note(newText, System.currentTimeMillis(), project = it.project) else it })
+            return note.text
+        }
+        val words = query.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+        val item = knowledge().firstOrNull { k -> words.isNotEmpty() && words.all { it in k.title.lowercase() || it in k.text.lowercase() } } ?: return null
+        saveKnowledge(knowledge().map { if (it.title == item.title) item.copy(text = newText, atMillis = System.currentTimeMillis(), vec = null) else it })
+        return item.title + ": " + item.text
+    }
+
+    /** Project names in use with how many items each holds (the general memory is the empty name). */
+    fun projects(): Map<String, Int> =
+        (notes().map { it.project } + knowledge().map { it.project }).groupingBy { it }.eachCount()
 
     /** Removes the notes matching [query] (all of them for "all"); returns how many. */
     fun forget(query: String): Int {
@@ -56,14 +85,15 @@ class MemoryStore(context: Context) {
 
     fun knowledge(): List<Knowledge> = array(KNOWLEDGE).let { a ->
         (0 until a.length()).mapNotNull { i ->
-            a.optJSONObject(i)?.let { Knowledge(it.optString("title"), it.optString("t"), it.optLong("at"), Semantic.decode(it.optString("v"))) }
+            a.optJSONObject(i)?.let { Knowledge(it.optString("title"), it.optString("t"), it.optLong("at"), Semantic.decode(it.optString("v")), it.optString("p")) }
         }
     }
 
     /** Saves or replaces the item with the same title. */
     fun addKnowledge(item: Knowledge) {
-        val others = knowledge().filter { it.title.equals(item.title, ignoreCase = true).not() }
-        saveKnowledge((others + item).takeLast(MemoryRules.MAX_KNOWLEDGE))
+        val toSave = if (item.project.isEmpty()) item.copy(project = activeProject) else item
+        val others = knowledge().filter { it.title.equals(toSave.title, ignoreCase = true).not() }
+        saveKnowledge((others + toSave).takeLast(MemoryRules.MAX_KNOWLEDGE))
     }
 
     fun setKnowledgeVectors(vectors: Map<String, FloatArray>) {
@@ -83,7 +113,7 @@ class MemoryStore(context: Context) {
 
     private fun saveKnowledge(items: List<Knowledge>) = prefs.edit().putString(
         KNOWLEDGE,
-        JSONArray(items.map { JSONObject().put("title", it.title).put("t", it.text).put("at", it.atMillis).apply { it.vec?.let { v -> put("v", Semantic.encode(v)) } } }).toString(),
+        JSONArray(items.map { JSONObject().put("title", it.title).put("t", it.text).put("at", it.atMillis).put("p", it.project).apply { it.vec?.let { v -> put("v", Semantic.encode(v)) } } }).toString(),
     ).apply()
 
     fun clearNotes() = saveNotes(emptyList())
@@ -92,7 +122,7 @@ class MemoryStore(context: Context) {
 
     private fun saveNotes(notes: List<Note>) = prefs.edit().putString(
         NOTES,
-        JSONArray(notes.map { JSONObject().put("t", it.text).put("at", it.atMillis).apply { it.vec?.let { v -> put("v", Semantic.encode(v)) } } }).toString(),
+        JSONArray(notes.map { JSONObject().put("t", it.text).put("at", it.atMillis).put("p", it.project).apply { it.vec?.let { v -> put("v", Semantic.encode(v)) } } }).toString(),
     ).apply()
 
     private fun writeRoutines(routines: List<Routine>) = prefs.edit().putString(

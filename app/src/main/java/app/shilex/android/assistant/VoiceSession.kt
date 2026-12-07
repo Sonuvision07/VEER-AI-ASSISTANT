@@ -6,6 +6,7 @@ import android.os.SystemClock
 import app.shilex.android.Diag
 import app.shilex.android.audio.MicRecorder
 import app.shilex.android.memory.LearnRules
+import app.shilex.android.memory.MemoryRules
 import app.shilex.android.telegram.GeminiText
 import app.shilex.android.elevenlabs.ElevenOutput
 import app.shilex.android.voiceprint.SpeakerGate
@@ -90,7 +91,7 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
             runCatching {
                 val answer = GeminiText(vault).ask(LearnRules.prompt(lines))
                 val profile = ProfileStore.get(app)
-                LearnRules.parseFacts(answer).forEach { profile.add(it) }
+                LearnRules.parseFacts(answer).filter { MemoryRules.supported(it, lines) }.forEach { profile.add(it) }
             }
         }
     }

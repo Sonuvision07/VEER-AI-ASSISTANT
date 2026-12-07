@@ -12,7 +12,7 @@ data class Said(val fromUser: Boolean, val text: String, val time: Long)
 
 /** The kept record of past chats and how it is shown to Gemini. Pure, so it is unit-tested. */
 object ChatLog {
-    const val MAX_LINES = 80
+    const val MAX_LINES = 400
     const val MAX_LINE = 300
     const val MAX_BLOCK = 6000
 
@@ -54,5 +54,19 @@ object ChatLog {
             shown.addFirst(line)
         }
         return shown.joinToString("\n")
+    }
+}
+
+/** Searching the kept chats. Pure, so it is unit-tested. */
+object ChatSearch {
+    /** Lines whose words overlap [query] most, with the line before for context, newest first. */
+    fun find(lines: List<Said>, query: String, limit: Int = 6): List<Said> {
+        if (query.isBlank()) return lines.takeLast(limit).reversed()
+        return lines.withIndex()
+            .map { (i, s) -> Triple(i, s, app.shilex.android.memory.MemoryRules.overlap(query, s.text)) }
+            .filter { it.third > 0 }
+            .sortedWith(compareByDescending<Triple<Int, Said, Int>> { it.third }.thenByDescending { it.first })
+            .take(limit)
+            .map { it.second }
     }
 }

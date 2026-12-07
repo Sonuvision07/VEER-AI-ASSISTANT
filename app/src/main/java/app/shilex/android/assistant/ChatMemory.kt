@@ -23,6 +23,9 @@ class ChatMemory private constructor(context: Context) {
         runCatching { file.delete() }
     }
 
+    /** Past chat lines about [query], for the search_chats tool; nothing while the phone is locked. */
+    fun search(query: String): List<Said> = if (LockedUse.locked(app)) emptyList() else ChatSearch.find(read(), query)
+
     fun count(): Int = read().size
 
     /** The text for Gemini's instructions; nothing while the phone is locked (a stranger mustn't read it). */

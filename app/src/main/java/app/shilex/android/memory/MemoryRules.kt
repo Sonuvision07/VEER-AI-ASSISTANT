@@ -1,10 +1,10 @@
 package app.shilex.android.memory
 
 /** Something the user asked JARVIS to remember. */
-data class Note(val text: String, val atMillis: Long, val vec: FloatArray? = null)
+data class Note(val text: String, val atMillis: Long, val vec: FloatArray? = null, val project: String = "")
 
 /** A longer saved item (a summary of a page, a document) the user wants to ask about later. */
-data class Knowledge(val title: String, val text: String, val atMillis: Long, val vec: FloatArray? = null)
+data class Knowledge(val title: String, val text: String, val atMillis: Long, val vec: FloatArray? = null, val project: String = "")
 
 /** A named list of plain-language steps ("Good morning"), run with the normal tools and approvals. */
 data class Routine(val name: String, val steps: List<String>)
@@ -68,6 +68,32 @@ object MemoryRules {
         "Good morning",
         listOf("Say the date and time", "Today's weather", "What I missed (messages, calls, emails)", "Today's calendar"),
     )
+
+    /** Share of the shorter text's words that the other text also has, 0..1. */
+    fun similarity(a: String, b: String): Double {
+        val x = words(a).toSet(); val y = words(b).toSet()
+        if (x.isEmpty() || y.isEmpty()) return 0.0
+        return x.count { w -> y.any { it.startsWith(w) || w.startsWith(it) } }.toDouble() / minOf(x.size, y.size)
+    }
+
+    /** A new note about the same thing as an old one ("parked on level 3" vs "parked on level 2") replaces it. */
+    const val SAME_THING = 0.75
+
+    fun sameThing(old: String, new: String) = similarity(old, new) >= SAME_THING
+
+    /** Project names are short plain words; empty means the general memory. */
+    fun projectName(raw: String): String = raw.trim().lowercase().replace(Regex("[^\\p{L}\\p{N} ]+"), "").replace(Regex("\\s+"), " ").take(30)
+
+    /**
+     * A fact only counts as the user's own if most of its words really appeared in what they said.
+     * This is what stops a guess or a made-up detail from being saved as true.
+     */
+    fun supported(fact: String, userLines: List<String>): Boolean {
+        val said = words(userLines.joinToString(" ")).toSet()
+        val mine = words(fact).filter { it.length >= 3 }
+        if (mine.isEmpty()) return false
+        return mine.count { w -> said.any { it.startsWith(w) || w.startsWith(it) } }.toDouble() / mine.size >= 0.6
+    }
 
     private fun words(text: String) = text.lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
         .filter { it.length >= 2 && it !in STOP }

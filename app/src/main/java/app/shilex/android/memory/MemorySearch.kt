@@ -11,8 +11,10 @@ object MemorySearch {
 
     suspend fun search(context: Context, query: String, limit: Int = 5): List<Hit> = withContext(Dispatchers.IO) {
         val store = MemoryStore(context)
-        val notes = store.notes()
-        val knowledge = store.knowledge()
+        // Only the active project's memory plus the general one (empty project) is searched.
+        val project = store.activeProject
+        val notes = store.notes().filter { it.project.isEmpty() || it.project == project }
+        val knowledge = store.knowledge().filter { it.project.isEmpty() || it.project == project }
         var queryVec: FloatArray? = null
         var noteVecs = notes
         var knowVecs = knowledge

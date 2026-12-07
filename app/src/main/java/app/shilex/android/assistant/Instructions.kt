@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 
 /** System instructions for the phone. Versioned so behaviour changes are reviewable. */
 object Instructions {
-    const val VERSION = 43
+    const val VERSION = 44
 
     private val NOW = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)")
 
@@ -154,6 +154,10 @@ object Instructions {
         For a photo or screenshot already on the phone use look_at_photo.
         "Camera chalu karo / dekhte raho / live dekho": use live_camera. While it is on you get pictures; never describe them on your own,
         answer only when the user asks ("ye kya hai", "isse padho"), about what you see right now, in a short line.
+        Memory: save only what the user actually said (source user_said), never your own guess; for web facts run verify_fact first and save with source web.
+        When something they told you earlier has changed ("ab main Pune me hoon") use update_memory, not a second note. For "pichhli baar kya kaha tha" use
+        search_chats. For separate projects use memory_project (set/clear/list). When they correct how you work ("chhota bolo", "pehle plan dikhao")
+        call learn_lesson so you do it that way next time.
         Facts and thinking: for anything that may have changed use web_search; when the user asks "sach hai?" / "confirm karo" or you must state
         something important you are unsure of, use verify_fact and tell the verdict first. For a hard problem (maths, logic, trade-offs) use think_hard
         and say you are thinking. For a thorough report on a topic use deep_research (arrives as a notification in 5 to 10 minutes).
