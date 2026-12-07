@@ -69,6 +69,7 @@ Add to `%USERPROFILE%\VEER\telegram.json` (it is created on first run):
 - `"allow_run": true` turns on /run. It is OFF by default.
 
 - `/excel monthly budget with totals` or `/word leave application for 2 days`: the AI writes the content, the PC builds a real .xlsx / .docx (formulas, headings, bullets, tables) and sends it to you. Copies stay in the workspace folder `made`.
+- `/editexcel sales.xlsx | add a Total row under column B` or `/editword letter.docx | change the date to 15 Dec`: first send the file to the bot (it lands in `inbox`), then give its name (or `latest`). The AI turns your words into a few fixed steps (set a cell, add a row, replace words, add or delete a paragraph, change a table cell) and the PC applies them to a COPY in `made`, which is sent back with a list of what changed. Your original is never touched. Only .xlsx and .docx (up to 10 MB); in Excel files, charts, pictures and macros may be lost in the copy.
 - `/ask <question>`: asks the AI.
 - `/run <PowerShell command>`: shows you the exact command first; it runs only after `/confirm` (within 60 seconds) and sends the output back. With /run on, whoever controls your Telegram account can run commands on this PC, so use two-step verification and leave it off if you do not need it.
 - Send any file to the bot: it is saved in the workspace folder `inbox` (up to 20 MB), so you can then ask /get or work on it on the PC.
