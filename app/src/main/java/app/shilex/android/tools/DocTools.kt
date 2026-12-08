@@ -32,7 +32,7 @@ object DocTools {
             val title = args.text("title").trim().ifEmpty { return Results.failed("no_title", "Ask what the document is called.") }
             val body = DocRules.clip(args.text("text")).ifBlank { return Results.failed("no_text", "Write the document text first.") }
             val format = DocRules.format(args.text("format"))
-            val bytes = if (format == "pdf") pdf(title, body) else (if (format == "md") "# $title\n\n$body" else "$title\n\n$body").toByteArray()
+            val bytes = if (format == "pdf") app.shilex.android.docs.DocFiles.pdf(title, body) else (if (format == "md") "# $title\n\n$body" else "$title\n\n$body").toByteArray()
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, DocRules.fileName(title, format))
                 put(MediaStore.MediaColumns.MIME_TYPE, DocRules.mime(format))
@@ -50,20 +50,6 @@ object DocTools {
             return host.openApp(view, "Document", "Saved in Documents/VEER as ${DocRules.fileName(title, format)} and opening now.")
         }
 
-        private fun pdf(title: String, body: String): ByteArray {
-            val doc = PdfDocument()
-            val text = Paint().apply { textSize = 12f }
-            val head = Paint().apply { textSize = 18f; isFakeBoldText = true }
-            val pages = DocRules.pages(DocRules.wrap(body))
-            pages.forEachIndexed { index, lines ->
-                val page = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, index + 1).create())
-                var y = 56f
-                if (index == 0) { page.canvas.drawText(title.take(45), 40f, y, head); y += 34f }
-                for (line in lines) { page.canvas.drawText(line, 40f, y, text); y += 16f }
-                doc.finishPage(page)
-            }
-            return ByteArrayOutputStream().also { doc.writeTo(it); doc.close() }.toByteArray()
-        }
     }
 
     private fun query(host: ToolHost, name: String?): List<Pair<Long, String>> {

@@ -47,30 +47,33 @@ class MarketDaily(private val context: Context) {
         else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, pending())
     }
 
+    /** Quotes for [list], and the names that could not be fetched. Blocking. */
+    fun fetchQuotes(list: List<String>, client: OkHttpClient = CLIENT): Pair<List<Quote>, List<String>> {
+        val quotes = mutableListOf<Quote>()
+        val missing = mutableListOf<String>()
+        list.forEach { symbol ->
+            // Two Yahoo hosts: if one is blocked or busy the other usually answers.
+            val quote = listOf("query1", "query2").firstNotNullOfOrNull { host ->
+                try {
+                    val request = Request.Builder()
+                        .url("https://$host.finance.yahoo.com/v8/finance/chart/${java.net.URLEncoder.encode(symbol, "UTF-8")}?range=5d&interval=1d")
+                        .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
+                        .build()
+                    client.newCall(request).execute().use { r -> if (r.isSuccessful) Markets.parseQuote(r.body?.string().orEmpty()) else null }
+                } catch (e: IOException) {
+                    null
+                } catch (e: org.json.JSONException) {
+                    null
+                }
+            }
+            if (quote != null) quotes += quote else missing += Markets.nameOf(symbol, "")
+        }
+        return quotes to missing
+    }
+
     /** Fetches [symbols] one by one; blocking, so call it off the main thread. */
     fun build(symbols: List<String>, client: OkHttpClient = CLIENT): String {
-        fun fetch(list: List<String>): Pair<List<Quote>, List<String>> {
-            val quotes = mutableListOf<Quote>()
-            val missing = mutableListOf<String>()
-            list.forEach { symbol ->
-                // Two Yahoo hosts: if one is blocked or busy the other usually answers.
-                val quote = listOf("query1", "query2").firstNotNullOfOrNull { host ->
-                    try {
-                        val request = Request.Builder()
-                            .url("https://$host.finance.yahoo.com/v8/finance/chart/${java.net.URLEncoder.encode(symbol, "UTF-8")}?range=5d&interval=1d")
-                            .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36")
-                            .build()
-                        client.newCall(request).execute().use { r -> if (r.isSuccessful) Markets.parseQuote(r.body?.string().orEmpty()) else null }
-                    } catch (e: IOException) {
-                        null
-                    } catch (e: org.json.JSONException) {
-                        null
-                    }
-                }
-                if (quote != null) quotes += quote else missing += Markets.nameOf(symbol, "")
-            }
-            return quotes to missing
-        }
+        fun fetch(list: List<String>) = fetchQuotes(list, client)
         val (mine, missingMine) = fetch(symbols)
         val (global, missingGlobal) = fetch(Markets.GLOBAL_CUES.filter { it !in symbols })
         return Markets.report(java.time.LocalDate.now(), mine, global, missingMine + missingGlobal)
