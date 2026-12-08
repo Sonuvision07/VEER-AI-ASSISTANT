@@ -204,3 +204,6 @@ The app counts, on your phone only, how often each tool worked or failed and the
 
 ## PC web tools
 "/page" fetches the link you give from your PC (not from this app) and sends its text to Gemini with your own key to summarise. "/fillform" sends the form's plain field names and your words to Gemini, shows you the result and types it only after you confirm; it never submits, and never fills passwords, cards or OTPs. "/note" stores text in the VEER folder on your PC.
+
+## Business, portfolio and invoices
+Your holdings (share, quantity, buy price), competitor names and invoice counter stay on your phone. "portfolio view" asks Yahoo Finance for the prices of the shares you hold, the same way the market report does. Business ideas, competitor checks, investment research and income ideas send your question (and competitor names or skills you mention) to Gemini with your own key and Google Search. "trade_risk" is a calculation on the phone. Invoices and the money spreadsheet are saved in Documents/VEER on your phone; nothing is sent to a client or recorded as income for you. Nothing here is investment advice.
