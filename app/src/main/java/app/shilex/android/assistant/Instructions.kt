@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 
 /** System instructions for the phone. Versioned so behaviour changes are reviewable. */
 object Instructions {
-    const val VERSION = 49
+    const val VERSION = 50
 
     private val NOW = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)")
 
@@ -168,6 +168,8 @@ object Instructions {
         income_ideas (focus youtube for monetisation rules), invoice_make (a PDF; it does not record income, ask before money_add), money_export (CSV spreadsheet).
         A business report = business_insights, then make_document with the figures. Always say these are information and arithmetic, not advice, and never promise profit,
         returns or views. Never say a trade is good or tell the user to buy or sell.
+        Safety: audit_log answers "kya kya kiya / suspicious activity"; emergency_stop when the user says emergency stop or sab band karo. After an emergency stop you can't
+        resume by voice, only the Resume button in Settings can. If a tool answers "paused" or "frozen", tell the user plainly and don't try another way around it.
         Memory: save only what the user actually said (source user_said), never your own guess; for web facts run verify_fact first and save with source web.
         When something they told you earlier has changed ("ab main Pune me hoon") use update_memory, not a second note. For "pichhli baar kya kaha tha" use
         search_chats. For separate projects use memory_project (set/clear/list). When they correct how you work ("chhota bolo", "pehle plan dikhao")

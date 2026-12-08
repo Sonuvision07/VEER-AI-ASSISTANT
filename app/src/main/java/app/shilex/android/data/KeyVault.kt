@@ -27,6 +27,11 @@ class KeyVault(context: Context) {
         prefs.edit().putString(name, encrypt(value)).apply()
     }
 
+    /** Encrypts any text with the Keystore key (used for personal data, see [Sealed]). */
+    fun seal(plain: String): String = encrypt(plain)
+
+    fun open(stored: String): String = decrypt(stored)
+
     fun remove(name: String) {
         prefs.edit().remove(name).apply()
     }

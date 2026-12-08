@@ -4,7 +4,7 @@ import android.content.Context
 
 /** Money entries and clients, kept only on this phone. */
 class MoneyStore(context: Context) {
-    private val prefs = context.getSharedPreferences("money", Context.MODE_PRIVATE)
+    private val prefs = app.shilex.android.data.SealedPrefs(context, "money")
 
     var entries: List<Entry>
         get() = Ledger.decode(prefs.getString("entries", null))

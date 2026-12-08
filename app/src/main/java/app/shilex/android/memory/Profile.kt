@@ -2,6 +2,7 @@ package app.shilex.android.memory
 
 import android.content.Context
 import app.shilex.android.control.LockedUse
+import app.shilex.android.data.SealedPrefs
 import org.json.JSONArray
 import java.util.Locale
 
@@ -55,7 +56,7 @@ object ProfileFacts {
 /** The profile kept in a private file on this phone. */
 class ProfileStore private constructor(context: Context) {
     private val app = context.applicationContext
-    private val prefs = app.getSharedPreferences("profile", Context.MODE_PRIVATE)
+    private val prefs = SealedPrefs(app, "profile")
 
     @Synchronized
     fun facts(): List<String> = ProfileFacts.decode(prefs.getString("facts", null))

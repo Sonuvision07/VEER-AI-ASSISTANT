@@ -2,6 +2,7 @@ package app.shilex.android.assistant
 
 import android.content.Context
 import app.shilex.android.control.LockedUse
+import app.shilex.android.data.Sealed
 import java.io.File
 import java.time.ZoneId
 
@@ -11,11 +12,11 @@ class ChatMemory private constructor(context: Context) {
     private val file = File(app.filesDir, "chat_history.json")
 
     @Synchronized
-    private fun read(): List<Said> = runCatching { ChatLog.decode(file.takeIf { it.exists() }?.readText()) }.getOrDefault(emptyList())
+    private fun read(): List<Said> = runCatching { ChatLog.decode(Sealed.readFile(app, file.takeIf { it.exists() }?.readText())) }.getOrDefault(emptyList())
 
     @Synchronized
     fun append(added: List<Said>) {
-        runCatching { file.writeText(ChatLog.encode(ChatLog.append(read(), added))) }
+        runCatching { file.writeText(Sealed.writeFile(app, ChatLog.encode(ChatLog.append(read(), added)))) }
     }
 
     @Synchronized

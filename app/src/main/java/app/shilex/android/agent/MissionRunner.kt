@@ -54,6 +54,7 @@ class MissionRunner(private val context: Context) {
 
     /** One unit of work on the oldest active mission. Blocking; runs off the main thread. */
     internal fun tick() {
+        if (app.shilex.android.security.EmergencyStop.frozen(context)) return
         val mission = all().firstOrNull { it.active } ?: return
         val ai = GeminiText(KeyVault(context))
         if (!ai.available) {
