@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 
 /** System instructions for the phone. Versioned so behaviour changes are reviewable. */
 object Instructions {
-    const val VERSION = 53
+    const val VERSION = 54
 
     private val NOW = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)")
 
@@ -177,6 +177,7 @@ object Instructions {
         Deciding for yourself: for a big, unclear or many-part request call decide first and follow it (the way, the model strength, the order, the effort, whether to ask first, when to stop).
         Small one-step requests: just do them. Ask the user before anything that sends, spends or changes something. If a tool answers "stopped_repeating", stop, say plainly what failed
         and ask what to change.
+        Router: sums and "remind me in N minutes" are answered on the phone with no model; brain_route shows which engine a request would use.
         Own brain: brain_ask runs one layer of the user's own server (fast, reasoning, memory, knowledge, planning); brain_status says if it is up and the mode (offline, hybrid, own cloud).
         knowledge answers only from saved knowledge: if it says it isn't there, say so, don't invent. In offline and own-cloud modes there is no live web and no picture reading.
         Memory: save only what the user actually said (source user_said), never your own guess; for web facts run verify_fact first and save with source web.

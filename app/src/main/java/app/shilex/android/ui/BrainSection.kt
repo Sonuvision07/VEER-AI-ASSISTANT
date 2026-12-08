@@ -37,6 +37,7 @@ fun BrainRows(context: android.content.Context) {
     var token by remember { mutableStateOf(vault.read(BrainConfig.TOKEN).orEmpty()) }
     var fast by remember { mutableStateOf(vault.read(BrainConfig.FAST).orEmpty()) }
     var reason by remember { mutableStateOf(vault.read(BrainConfig.REASON).orEmpty()) }
+    var code by remember { mutableStateOf(vault.read(BrainConfig.CODE).orEmpty()) }
     var note by remember { mutableStateOf("") }
     InfoRow(
         "AI Brain (apna dimaag)",
@@ -56,6 +57,7 @@ fun BrainRows(context: android.content.Context) {
     )
     OutlinedTextField(fast, { fast = it }, singleLine = true, label = { Text("Fast model (${LocalRules.DEFAULT_FAST})") }, modifier = Modifier.fillMaxWidth())
     OutlinedTextField(reason, { reason = it }, singleLine = true, label = { Text("Reasoning model (${LocalRules.DEFAULT_REASON})") }, modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(code, { code = it }, singleLine = true, label = { Text("Coding model (${LocalRules.DEFAULT_CODE})") }, modifier = Modifier.fillMaxWidth())
     TextButton(onClick = {
         val lanClean = if (lan.isBlank()) "" else LocalRules.cleanUrl(lan, cloud = false)
         val cloudClean = if (cloud.isBlank()) "" else LocalRules.cleanUrl(cloud, cloud = true)
@@ -65,13 +67,13 @@ fun BrainRows(context: android.content.Context) {
             else -> {
                 fun save(key: String, value: String) { if (value.isBlank()) vault.remove(key) else vault.write(key, value) }
                 save(BrainConfig.LAN, lanClean); save(BrainConfig.CLOUD, cloudClean); save(BrainConfig.TOKEN, token.trim())
-                save(BrainConfig.FAST, fast.trim()); save(BrainConfig.REASON, reason.trim()); vault.write(BrainConfig.MODE, mode.name)
+                save(BrainConfig.FAST, fast.trim()); save(BrainConfig.REASON, reason.trim()); save(BrainConfig.CODE, code.trim()); vault.write(BrainConfig.MODE, mode.name)
                 if (!LocalBrain.configured(vault)) { note = "Saved. Is mode ka server address khali hai, to app Gemini se chalega."; return@TextButton }
                 note = "Saved. Server check ho raha hai..."
                 scope.launch {
                     note = try {
                         val models = withContext(Dispatchers.IO) { LocalBrain.client(vault)!!.models() }
-                        val missing = listOf(BrainConfig.fastModel(vault), BrainConfig.reasonModel(vault), BrainConfig.embedModel(vault)).filterNot { LocalRules.installed(it, models) }
+                        val missing = listOf(BrainConfig.fastModel(vault), BrainConfig.reasonModel(vault), BrainConfig.codeModel(vault), BrainConfig.embedModel(vault)).filterNot { LocalRules.installed(it, models) }
                         if (missing.isEmpty()) "Server chal raha hai aur teeno models installed hain." else "Server chal raha hai, par ye models install nahi hain: ${missing.joinToString()} (ollama pull)."
                     } catch (e: LocalBrainException) { "Server nahi mila: ${e.message}." }
                 }
