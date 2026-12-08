@@ -1,0 +1,47 @@
+# VEER apna dimaag: Ollama + Open WebUI (+ optional HTTPS/token proxy) on one GPU box.
+# Start:  docker compose up -d        Cloud mode:  docker compose --profile cloud up -d
+services:
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    ports:
+      - "${LAN_IP:-127.0.0.1}:11434:11434"   # set LAN_IP=192.168.1.20 for the home network; never port-forward this
+    environment:
+      OLLAMA_KEEP_ALIVE: "30m"
+      OLLAMA_MAX_LOADED_MODELS: "2"
+    volumes:
+      - /storage/ai-data/ollama:/root/.ollama   # NFS share or a local disk
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    restart: unless-stopped
+    depends_on: [ollama]
+    ports:
+      - "${LAN_IP:-127.0.0.1}:8080:8080"
+    environment:
+      OLLAMA_BASE_URL: http://ollama:11434
+      ENABLE_SIGNUP: "false"
+    volumes:
+      - /storage/ai-data/open-webui:/app/backend/data
+
+  # Only for "Own cloud" mode: HTTPS + bearer token in front of Ollama.
+  caddy:
+    profiles: ["cloud"]
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["443:443", "80:80"]
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN, e.g. ai.example.com}
+      VEER_TOKEN: ${VEER_TOKEN:?set a long random token}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+volumes:
+  caddy-data:

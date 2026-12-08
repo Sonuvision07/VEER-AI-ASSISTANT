@@ -339,6 +339,10 @@ fun SettingsScreen(assistant: AssistantViewModel) {
             }
         }
 
+        Section("AI Brain") {
+            BrainRows(context)
+        }
+
         Section("Security") {
             var lockOn by remember { mutableStateOf(prefs.appLock) }
             var lockNote by remember { mutableStateOf("") }

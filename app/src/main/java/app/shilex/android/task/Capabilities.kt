@@ -129,6 +129,8 @@ object Capabilities {
         Capability("skill_run", "Use a skill", Risk.Low),
         Capability("skill_manage", "Manage skills", Risk.Medium),
         Capability("decide", "Decide how to do it", Risk.Low),
+        Capability("brain_ask", "Ask my own brain", Risk.Low),
+        Capability("brain_status", "Brain status", Risk.Low),
         Capability("make_document", "Make a document", Risk.Low),
         Capability("list_documents", "List documents", Risk.Low),
         Capability("read_document", "Read a document", Risk.Low),

@@ -1,5 +1,9 @@
 package app.shilex.android.telegram
 
+import app.shilex.android.brain.local.BrainConfig
+import app.shilex.android.brain.local.BrainMode
+import app.shilex.android.brain.local.LocalBrain
+import app.shilex.android.brain.local.LocalBrainException
 import app.shilex.android.data.KeyVault
 import app.shilex.android.tools.VisionParse
 import okhttp3.MediaType.Companion.toMediaType
@@ -13,10 +17,25 @@ import java.util.concurrent.TimeUnit
 
 /** One plain-text Gemini call with the user's own key, for writing posts and answering group questions. */
 class GeminiText(private val vault: KeyVault, private val client: OkHttpClient = CLIENT) {
-    val available: Boolean get() = vault.read(KeyVault.GEMINI_KEY) != null
+    val available: Boolean get() = vault.read(KeyVault.GEMINI_KEY) != null || LocalBrain.configured(vault)
+
+    /** Your own server first when one is set up. Offline and own-cloud modes never reach an external AI; Hybrid may, when the server fails. */
+    private fun askLocalFirst(prompt: String, media: Pair<String, ByteArray>?, deep: Boolean): String? {
+        if (!LocalBrain.configured(vault)) return null
+        val hybrid = BrainConfig.mode(vault) == BrainMode.Hybrid
+        if (media != null) {
+            if (hybrid) return null
+            throw TelegramException("Pictures and files need an external AI, which this brain mode doesn't use")
+        }
+        return try {
+            LocalBrain.ask(vault, prompt, deep)
+        } catch (e: LocalBrainException) {
+            if (hybrid) null else throw TelegramException("Local brain: ${e.message}")
+        }
+    }
 
     fun ask(prompt: String, media: Pair<String, ByteArray>? = null, deep: Boolean = false): String =
-        try { askGemini(prompt, media, deep) }
+        askLocalFirst(prompt, media, deep) ?: try { askGemini(prompt, media, deep) }
         catch (e: TelegramException) {
             if (media == null) app.shilex.android.brain.BackupAi.ask(vault, prompt) ?: throw e else throw e
         }
@@ -45,6 +64,10 @@ class GeminiText(private val vault: KeyVault, private val client: OkHttpClient =
     fun search(query: String): String = searchRaw("Answer briefly and factually using current web results. Question: $query")
 
     fun searchRaw(prompt: String): String {
+        // Live web search is Google's. In the local-only modes the local brain answers from what it knows, and says so.
+        if (LocalBrain.configured(vault) && BrainConfig.mode(vault) != BrainMode.Hybrid) {
+            return "(Local brain, no live web: may be out of date)\n" + (askLocalFirst(prompt, null, false) ?: "")
+        }
         val body = JSONObject()
             .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
             .put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject()))).toString()

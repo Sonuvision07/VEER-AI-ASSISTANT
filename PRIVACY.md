@@ -216,3 +216,6 @@ Skills you ask for are designed by Gemini with your own key (your request and an
 
 ## Decisions
 The "decide" tool works out, on your phone with fixed rules, how to do a request (which way, model strength, order, effort, when to ask you, when to stop). It sends nothing anywhere. After 3 failures in a row of the same tool the assistant stops using it until you speak again.
+
+## Independent brain (your own server)
+If you set a server in Settings, AI Brain (Ollama on your home network or your own HTTPS server), questions, missions, memory and knowledge lookups are sent to YOUR server instead of an external AI. Offline and Own-cloud modes never use an external AI (no Gemini, no backup AI, no live voice, no web search); Hybrid uses the external AI only when your server can't answer. The server address, token and model names are stored encrypted on your phone. Your server's data stays on your own hardware; this app adds no analytics to it.

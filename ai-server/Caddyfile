@@ -1,0 +1,7 @@
+{$DOMAIN} {
+	@authorized header Authorization "Bearer {$VEER_TOKEN}"
+	handle @authorized {
+		reverse_proxy ollama:11434
+	}
+	respond "Unauthorized" 401
+}
