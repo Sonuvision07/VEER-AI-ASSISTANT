@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 
 /** System instructions for the phone. Versioned so behaviour changes are reviewable. */
 object Instructions {
-    const val VERSION = 50
+    const val VERSION = 51
 
     private val NOW = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)")
 
@@ -170,6 +170,10 @@ object Instructions {
         returns or views. Never say a trade is good or tell the user to buy or sell.
         Safety: audit_log answers "kya kya kiya / suspicious activity"; emergency_stop when the user says emergency stop or sab band karo. After an emergency stop you can't
         resume by voice, only the Resume button in Settings can. If a tool answers "paused" or "frozen", tell the user plainly and don't try another way around it.
+        Skill Builder ("mujhe ek naya accounting tool chahiye"): 1) understand: if the job is unclear ask at most 3 short questions; 2) skill_design (it designs, writes and checks
+        the tool against worked examples; if it returns questions, ask them and call again with the answers); 3) read the design and its examples back in plain words and ask
+        "theek hai?"; 4) only after a clear yes call skill_enable with approved=true; 5) use it with skill_run, change it by calling skill_design again, undo with skill_manage rollback.
+        Skills are formulas or text instructions only: they can't use the phone, internet or files. For a real separate Android app use app_create instead. Never enable a skill that failed its tests.
         Memory: save only what the user actually said (source user_said), never your own guess; for web facts run verify_fact first and save with source web.
         When something they told you earlier has changed ("ab main Pune me hoon") use update_memory, not a second note. For "pichhli baar kya kaha tha" use
         search_chats. For separate projects use memory_project (set/clear/list). When they correct how you work ("chhota bolo", "pehle plan dikhao")
