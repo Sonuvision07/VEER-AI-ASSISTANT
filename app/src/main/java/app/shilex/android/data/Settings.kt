@@ -126,6 +126,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("learn_from_chats", false)
         set(value) = prefs.edit().putBoolean("learn_from_chats", value).apply()
 
+    /** Ask for fingerprint, face or PIN when the app opens. */
+    var appLock: Boolean
+        get() = prefs.getBoolean("app_lock", false)
+        set(value) = prefs.edit().putBoolean("app_lock", value).apply()
+
     /** Speak with the user's ElevenLabs voice instead of Gemini's. */
     var elevenOn: Boolean
         get() = prefs.getBoolean("eleven_on", false)

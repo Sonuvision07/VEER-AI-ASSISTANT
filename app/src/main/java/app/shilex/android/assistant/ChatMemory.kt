@@ -11,11 +11,11 @@ class ChatMemory private constructor(context: Context) {
     private val file = File(app.filesDir, "chat_history.json")
 
     @Synchronized
-    private fun read(): List<Said> = runCatching { ChatLog.decode(file.takeIf { it.exists() }?.readText()) }.getOrDefault(emptyList())
+    private fun read(): List<Said> = runCatching { ChatLog.decode(app.shilex.android.data.Sealed.readFile(app, file.takeIf { it.exists() }?.readText())) }.getOrDefault(emptyList())
 
     @Synchronized
     fun append(added: List<Said>) {
-        runCatching { file.writeText(ChatLog.encode(ChatLog.append(read(), added))) }
+        runCatching { file.writeText(app.shilex.android.data.Sealed.writeFile(app, ChatLog.encode(ChatLog.append(read(), added)))) }
     }
 
     @Synchronized

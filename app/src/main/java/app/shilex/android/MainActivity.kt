@@ -9,6 +9,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import android.view.WindowManager
 import androidx.lifecycle.lifecycleScope
@@ -25,11 +28,36 @@ import app.shilex.android.ui.ShilexApp
 
 class MainActivity : ComponentActivity() {
     private val assistant: AssistantViewModel by viewModels()
+    private var unlocked by mutableStateOf(true)
+    private var leftAt = 0L
+
+    private fun lockWanted() = app.shilex.android.data.Settings(this).appLock && app.shilex.android.security.AppLock.available(this)
+
+    private fun askUnlock() = app.shilex.android.security.AppLock.prompt(this) { ok ->
+        if (ok) unlocked = true else app.shilex.android.security.AuditLog.event(this, "app_unlock_failed")
+    }
+
+    override fun onStop() {
+        super.onStop()
+        leftAt = android.os.SystemClock.elapsedRealtime()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (unlocked && leftAt != 0L && lockWanted() &&
+            android.os.SystemClock.elapsedRealtime() - leftAt > app.shilex.android.security.AppLock.GRACE_MS
+        ) {
+            unlocked = false
+            askUnlock()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { ShilexApp(assistant) }
+        if (lockWanted()) unlocked = false
+        setContent { if (unlocked) ShilexApp(assistant) else app.shilex.android.ui.LockedScreen(onUnlock = { askUnlock() }) }
+        if (!unlocked) askUnlock()
         if (savedInstanceState == null) { listenIfAsked(intent); speakBriefIfAsked(intent) }
         runCatching { app.shilex.android.store.Store.updateConsent(this) }
         watchForBreaks()

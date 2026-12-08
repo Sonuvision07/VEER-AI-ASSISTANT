@@ -55,7 +55,7 @@ object ProfileFacts {
 /** The profile kept in a private file on this phone. */
 class ProfileStore private constructor(context: Context) {
     private val app = context.applicationContext
-    private val prefs = app.getSharedPreferences("profile", Context.MODE_PRIVATE)
+    private val prefs = app.shilex.android.data.SealedPrefs(app, "profile")
 
     @Synchronized
     fun facts(): List<String> = ProfileFacts.decode(prefs.getString("facts", null))

@@ -56,6 +56,7 @@ import app.shilex.android.tools.CreatorTools
 import app.shilex.android.tools.GrowthTools
 import app.shilex.android.tools.DocTools
 import app.shilex.android.tools.FinanceTools
+import app.shilex.android.tools.GuardTools
 import app.shilex.android.tools.WebTools
 import app.shilex.android.tools.MeetingTools
 import app.shilex.android.tools.MarketTools
@@ -106,11 +107,12 @@ class ToolRunner(
         CommsTools.all() + ClockTools.all() + ReminderTools.all() + MediaTools.all() + InfoTools.all() +
             // Play build: no tool lets Gemini read or operate the screen (Play's Accessibility policy).
             (if (BuildConfig.AI_SCREEN_CONTROL) ScreenTools.all() + BookingTools.all() else emptyList()) +
-            AppTools.all() + DeviceTools.all() + NotifyTools.all() + CalendarTools.all() + MailTools.all() + MemoryTools.all() + ImageTools.all() + VisionTools.all() + MathTools.all() + MarketTools.all() + MeetingTools.all() + ProfileTools.all() + ListTools.all() + WebTools.all() + BrainTools.all() + CreatorTools.all() + GrowthTools.all() + DocTools.all() + FinanceTools.all() +
+            AppTools.all() + DeviceTools.all() + NotifyTools.all() + CalendarTools.all() + MailTools.all() + MemoryTools.all() + ImageTools.all() + VisionTools.all() + MathTools.all() + MarketTools.all() + MeetingTools.all() + ProfileTools.all() + ListTools.all() + WebTools.all() + BrainTools.all() + CreatorTools.all() + GrowthTools.all() + DocTools.all() + FinanceTools.all() + GuardTools.all() +
             AgentTools.all() + PaymentTools.all() + HealthTools.all() + BusinessTools.all() + PcTools.all() + BriefingTools.all() + CodingTools.all() + MoneyTools.all() + SecurityTools.all() + TelegramTools.all() + VideoTools.all()
         ).associateBy { it.name }
 
     private val duplicates = DuplicateGuard()
+    private val suspicion = app.shilex.android.security.Suspicion()
     private val trust = TurnTrust()
     private val cancelled = Collections.synchronizedSet(mutableSetOf<String>())
     private class Pending(val intent: Intent, val label: String, val then: (suspend () -> String?)?)
@@ -139,6 +141,10 @@ class ToolRunner(
                 val clean = trust.mayLearn
                 val response = if (tool == null) {
                     Results.failed("unknown_tool", "There is no tool called ${call.name}.")
+                } else if (app.shilex.android.security.EmergencyStop.frozen(context) && call.name != "emergency_stop") {
+                    Results.failed("frozen", "Emergency stop is on, so nothing can be done. Tell the user to tap Resume in Settings, Security.")
+                } else if (suspicion.paused() && (sensitive || capability!!.risk >= Risk.Medium)) {
+                    Results.failed("paused", "Unusual activity was detected (too many risky or refused requests), so risky actions are paused for a few minutes. Tell the user and ask what they really want.")
                 } else if (LockedUse.locked(context) && !LockedUse.allowsTool(call.name)) {
                     Diag.i("tool: ${call.name} refused, phone locked")
                     Results.failed("locked", LockedUse.TOOL_REFUSAL)
@@ -164,6 +170,22 @@ class ToolRunner(
                     }
                 }
                 Diag.i("tool: ${call.name} -> ${response.optString("status")} ${response.optString("code")}".trim())
+                run {
+                    val code = response.optString("code")
+                    val outcome0 = response.optString("status")
+                    if (code != "frozen" && code != "paused" &&
+                        suspicion.note(sensitive, code in app.shilex.android.security.Suspicion.BLOCKED_CODES)
+                    ) {
+                        app.shilex.android.security.AuditLog.event(context, "suspicious_pause")
+                        Diag.w("tool: unusual activity, risky actions paused")
+                        ActivityLog.add(ActivityLog.Entry("Paused for 5 minutes", "Unusual activity: many risky or refused requests.", local = false))
+                    }
+                    if (capability != null && (capability.risk >= Risk.Medium || outcome0 != "done")) {
+                        app.shilex.android.security.AuditLog.record(context, call.name, capability.risk.name, outcome0, code)
+                    } else if (tool == null) {
+                        app.shilex.android.security.AuditLog.record(context, call.name, "none", outcome0, code)
+                    }
+                }
                 if (tool != null) trust.after(call.name)
                 if (tool != null) app.shilex.android.health.MistakeLog.record(context.filesDir, call.name, response.optString("status"), response.optString("code"))
                 val status = response.optString("status")

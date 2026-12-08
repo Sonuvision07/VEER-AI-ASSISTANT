@@ -121,6 +121,8 @@ object Capabilities {
         Capability("invoice_make", "Make an invoice", Risk.Medium),
         Capability("money_export", "Money spreadsheet", Risk.Low),
         Capability("income_ideas", "Income ideas", Risk.Medium),
+        Capability("audit_log", "Audit log", Risk.Low),
+        Capability("emergency_stop", "Emergency stop", Risk.Low),
         Capability("make_document", "Make a document", Risk.Low),
         Capability("list_documents", "List documents", Risk.Low),
         Capability("read_document", "Read a document", Risk.Low),

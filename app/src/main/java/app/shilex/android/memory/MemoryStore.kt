@@ -9,7 +9,7 @@ import org.json.JSONObject
  * another device (see data_extraction_rules.xml); a note reaches Gemini only when recalled.
  */
 class MemoryStore(context: Context) {
-    private val prefs = context.getSharedPreferences("memory", Context.MODE_PRIVATE)
+    private val prefs = app.shilex.android.data.SealedPrefs(context, "memory")
 
     fun notes(): List<Note> = array(NOTES).let { a ->
         (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Note(it.optString("t"), it.optLong("at"), Semantic.decode(it.optString("v")), it.optString("p")) } }

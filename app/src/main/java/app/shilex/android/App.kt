@@ -14,6 +14,7 @@ class App : Application() {
         Diag.start(DiagFile(filesDir))
         app.shilex.android.crash.CrashReporter.install(this)
         app.shilex.android.crash.CrashReporter.sendPending(this)
+        runCatching { app.shilex.android.data.Sealed.migrate(this) }
         FloatingOrb.sync(this)
         // Ads and billing (Play build) and statistics: failures here never stop anything else.
         runCatching { app.shilex.android.store.Store.start(this) }

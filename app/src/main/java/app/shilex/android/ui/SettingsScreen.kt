@@ -339,6 +339,32 @@ fun SettingsScreen(assistant: AssistantViewModel) {
             }
         }
 
+        Section("Security") {
+            var lockOn by remember { mutableStateOf(prefs.appLock) }
+            var lockNote by remember { mutableStateOf("") }
+            SwitchRow(
+                "App lock",
+                "Fingerprint, face ya phone PIN se hi app khulega (1 minute ke baad dobara). Voice se kaam karna isse nahi rukta; locked phone par pehle se sirf safe kaam chalte hain.",
+                lockOn,
+            ) { want ->
+                if (want && !context.getSystemService(android.app.KeyguardManager::class.java).isDeviceSecure) {
+                    lockNote = "Pehle phone me screen lock (PIN, pattern ya fingerprint) lagao."
+                } else { lockNote = ""; lockOn = want; prefs.appLock = want }
+            }
+            if (lockNote.isNotEmpty()) Text(lockNote, style = MaterialTheme.typography.bodySmall)
+            var stopped by remember { mutableStateOf(app.shilex.android.security.EmergencyStop.frozen(context)) }
+            InfoRow(
+                if (stopped) "Emergency stop ON" else "Emergency stop",
+                if (stopped) "Sab kaam band hain. Resume dabane tak koi action nahi chalega." else "Missions cancel, baat-cheet band, aur har action block jab tak Resume na dabao.",
+            ) {
+                if (stopped) {
+                    TextButton(onClick = { app.shilex.android.security.EmergencyStop.resume(context); stopped = false }) { Text("Resume") }
+                } else {
+                    TextButton(onClick = { app.shilex.android.security.EmergencyStop.activate(context); stopped = true }) { Text("STOP") }
+                }
+            }
+        }
+
         Section("Payment mode") {
             val mode = remember { app.shilex.android.payment.PaymentMode(context) }
             var payOn by remember { mutableStateOf(mode.on) }

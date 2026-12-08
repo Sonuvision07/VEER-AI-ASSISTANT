@@ -72,7 +72,17 @@ object Backup {
 
     /** Writes the backup into Downloads/VEER; returns the file name. */
     fun export(context: Context, passphrase: CharArray): String {
-        val data = FILES.associateWith { context.getSharedPreferences(it, Context.MODE_PRIVATE).all }
+        val vault = app.shilex.android.data.KeyVault(context)
+        // Personal files are encrypted with this phone's key, so the backup holds the plain text (then it is encrypted with the passphrase).
+        val data: Map<String, Map<String, Any?>> = FILES.associateWith { name ->
+            context.getSharedPreferences(name, Context.MODE_PRIVATE).all.mapNotNull { (k, v) ->
+                if (v is String) {
+                    app.shilex.android.data.Sealed.open(v) { s -> vault.open(s) }?.let { plain -> Pair<String, Any?>(k, plain) }
+                } else {
+                    Pair<String, Any?>(k, v)
+                }
+            }.toMap()
+        }
         val bytes = encrypt(toJson(data).toByteArray(), passphrase)
         val name = "veer-backup-" + java.time.LocalDate.now() + ".vbk"
         val values = ContentValues().apply {
@@ -97,6 +107,7 @@ object Backup {
             }
             edit.apply()
         }
+        app.shilex.android.data.Sealed.migrate(context)
         return files.size
     }
 }
