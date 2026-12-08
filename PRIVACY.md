@@ -210,3 +210,6 @@ Your holdings (share, quantity, buy price), competitor names and invoice counter
 
 ## Security
 Your notes, knowledge base, profile, money, clients, portfolio and past chat lines are stored encrypted with a key in the Android Keystore that never leaves the phone (older plain data is encrypted on the next start). The backup holds the plain text and is encrypted with your passphrase, so it can be restored on another phone. "App lock" uses Android's own fingerprint/face/PIN prompt; the app never sees your fingerprint. The audit log (audit.log, only on your phone) lists the time, tool name, risk level and result of actions, never message text, names or screen content. The emergency stop and the pause after unusual activity run only on your phone.
+
+## Skill Builder
+Skills you ask for are designed by Gemini with your own key (your request and answers are sent). A skill is stored encrypted on your phone and is only a formula or a text instruction: it has no access to your phone, files or the internet, and nothing is enabled without your yes. Using a text skill sends its inputs to Gemini; formula skills run fully offline on the phone. Skills are included in the encrypted backup.

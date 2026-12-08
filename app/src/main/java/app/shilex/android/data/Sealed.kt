@@ -8,7 +8,7 @@ import android.content.Context
  */
 object Sealed {
     const val MARK = "enc1:"
-    val FILES = listOf("memory", "profile", "money")
+    val FILES = listOf("memory", "profile", "money", "skills")
 
     fun isSealed(stored: String) = stored.startsWith(MARK)
 

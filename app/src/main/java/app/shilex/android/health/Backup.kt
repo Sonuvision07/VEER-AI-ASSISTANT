@@ -19,7 +19,7 @@ import javax.crypto.spec.SecretKeySpec
 object Backup {
     private val MAGIC = "VEERBK1".toByteArray()
     private const val ITERATIONS = 120_000
-    val FILES = listOf("memory", "profile", "money", "lists", "reminders", "briefing")
+    val FILES = listOf("memory", "profile", "money", "skills", "lists", "reminders", "briefing")
 
     fun encrypt(plain: ByteArray, passphrase: CharArray): ByteArray {
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
