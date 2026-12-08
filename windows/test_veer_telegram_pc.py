@@ -158,6 +158,38 @@ class TelegramPcTest(unittest.TestCase):
         self.assertEqual(strip_fence("```python\nprint(1)\n```"), "print(1)")
         tmp.cleanup()
 
+    def test_page_and_fillform_checks(self):
+        tmp, c, fake, _ = make()
+        c.config.gemini_key = "k"
+        self.assertIn("public https", c.handle(42, "/page http://x.com")[0][1])
+        self.assertIn("public https", c.handle(42, "/page https://localhost/")[0][1])
+        self.assertIn("Use /fillform", c.handle(42, "/fillform https://example.com")[0][1])
+        tmp.cleanup()
+
+    def test_fillform_needs_confirm_and_runs_nothing_before(self):
+        import veer_telegram_pc as m
+        tmp, c, fake, _ = make()
+        c.config.gemini_key = "k"
+        c.do = lambda kind, arg: (fake.calls.append((kind, arg)) or ('{"fullname": "Ravi"}' if kind == "form_plan" else "ok"))
+        with __import__("unittest.mock").mock.patch.object(m.veer_web, "public_https", return_value=True):
+            out = c.handle(42, "/fillform https://example.com/f | name Ravi")[0][1]
+        self.assertIn("fullname: Ravi", out)
+        self.assertIn("NOT submit", out)
+        self.assertNotIn("form_fill", [k for k, _ in fake.calls])
+        c.handle(42, "/confirm")
+        self.assertEqual(fake.calls[-1][0], "form_fill")
+        tmp.cleanup()
+
+    def test_notes_roundtrip(self):
+        tmp, c, fake, _ = make()
+        self.assertEqual(c.handle(42, "/notes")[0][1], "No notes yet.")
+        c.handle(42, "/note buy milk\nand eggs")
+        c.handle(42, "/note second")
+        out = c.handle(42, "/notes")[0][1]
+        self.assertIn("buy milk and eggs", out)
+        self.assertEqual(len(out.splitlines()), 2)
+        tmp.cleanup()
+
     def test_extract_json(self):
         self.assertEqual(extract_json('```json\n{"a": 1}\n```'), {"a": 1})
         self.assertIsNone(extract_json("no json here"))

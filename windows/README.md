@@ -97,3 +97,9 @@ The PC agent also starts a small server on 127.0.0.1:8766 and prints a token. To
 It accepts the same commands as the Telegram bot, needs the token, and dangerous commands still wait for /confirm (Jarvis asks you first). The server is not reachable from the internet; only your own Tailscale devices can reach it.
 
 `/digest` asks the AI to pick the mails that matter among your 10 latest, which need a reply and which can be ignored (needs gemini_key and mail in telegram.json).
+
+## Web, notes, files and code (new)
+- `/page https://...` reads a public page (https only; localhost and LAN addresses are refused) and sends a short summary. Pages that need JavaScript or a login give little text.
+- `/fillform https://... | name Ravi, city Pune`: the AI reads the page's plain form fields, maps ONLY the values you said, shows them, and after `/confirm` types them in a visible browser and stops. It never presses Submit and never touches password, card, OTP, hidden or file fields. Needs once: `pip install playwright` then `playwright install chromium`.
+- `/note text` and `/notes` keep short notes in the VEER workspace so you can carry work from phone to PC and back.
+- `/find word` searches file names in the workspace; `/organize` sorts the `inbox` folder into Documents, Sheets, Images, Videos, Audio, Archives, Other after `/confirm` (never deletes); `/code task` sends a Python script and does not run it.
