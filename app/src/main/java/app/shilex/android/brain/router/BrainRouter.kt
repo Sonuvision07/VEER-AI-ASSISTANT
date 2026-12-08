@@ -27,7 +27,7 @@ class ParsedReminder(val what: String, val inMinutes: Int)
  * Pure and deterministic (unit-tested). When unsure it answers Chat, the small model, never a guess that acts.
  */
 object BrainRouter {
-    private val TIME = Regex("""(?:\bin\s+)?(\d{1,4})\s*(minutes?|mins?|hours?|hrs?|ghante|ghanta|ghantay|minute|min)\b\s*(?:baad|bad|me|mein|later)?""")
+    private val TIME = Regex("""(?:\bin\s+)?(?<!\d)(\d{1,5})\s*(minutes?|mins?|hours?|hrs?|ghante|ghanta|ghantay|minute|min)\b\s*(?:baad|bad|me|mein|later)?""")
     private val REMIND = Regex("""remind me|reminder|yaad dila|याद दिला|yaad dilao|yaad dilana""")
     private val FILLER_WORDS = setOf("calculate", "calc", "what", "is", "whats", "kya", "hai", "kitna", "kitne", "hota", "hoga", "hain", "the", "of", "answer", "batao", "bata", "do", "plus", "minus", "times", "into", "multiplied", "by", "divided", "x", "percent", "ka", "ki", "please", "tell", "me", "find", "equals", "equal", "to", "jodo", "ghatao", "guna", "bhag")
     private val CODING = Regex("""\b(code|coding|function|python|kotlin|java|javascript|typescript|bug|compile|script|sql|regex|html|css|stack ?trace|exception|program|algorithm|git)\b|कोड|प्रोग्राम""")
