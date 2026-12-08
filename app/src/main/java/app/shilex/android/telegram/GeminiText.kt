@@ -21,6 +21,15 @@ class GeminiText(private val vault: KeyVault, private val client: OkHttpClient =
             if (media == null) app.shilex.android.brain.BackupAi.ask(vault, prompt) ?: throw e else throw e
         }
 
+    /** Raw JSON of the models this key can use. */
+    fun modelList(): String {
+        val key = vault.read(KeyVault.GEMINI_KEY) ?: throw TelegramException("No Gemini key")
+        return try {
+            client.newCall(Request.Builder().url("$BASE/models?pageSize=200").header("x-goog-api-key", key).build())
+                .execute().use { if (it.isSuccessful) it.body?.string().orEmpty() else throw TelegramException("Gemini refused the model list") }
+        } catch (e: IOException) { throw TelegramException("No connection to Gemini") }
+    }
+
     fun search(query: String): String = searchRaw("Answer briefly and factually using current web results. Question: $query")
 
     fun searchRaw(prompt: String): String {

@@ -198,3 +198,6 @@ Trend, competitor and strategy questions, scripts, title ideas, upload packs and
 
 ## Documents and PC files
 "make_document" saves documents you ask for in Documents/VEER on your phone; the text you ask for is written by Gemini with your own key. "read_document" reads only files this app made there. On the PC, "/organize" only moves files inside the VEER inbox folder after you confirm and never deletes; "/code" asks Gemini to write a script and sends it to you without running it.
+
+## Self-check of mistakes
+The app counts, on your phone only, how often each tool worked or failed and the failure code (for example "timeout"). No chat text, names or messages are stored in it. "improvement_ideas" sends those counts and warning class names to Gemini with your own key to write proposals; it never changes the app itself. "check_new_models" only asks Google which models your key can use.
