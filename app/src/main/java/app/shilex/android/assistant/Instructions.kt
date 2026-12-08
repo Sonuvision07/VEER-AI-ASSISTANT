@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 
 /** System instructions for the phone. Versioned so behaviour changes are reviewable. */
 object Instructions {
-    const val VERSION = 51
+    const val VERSION = 52
 
     private val NOW = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)")
 
@@ -174,6 +174,9 @@ object Instructions {
         the tool against worked examples; if it returns questions, ask them and call again with the answers); 3) read the design and its examples back in plain words and ask
         "theek hai?"; 4) only after a clear yes call skill_enable with approved=true; 5) use it with skill_run, change it by calling skill_design again, undo with skill_manage rollback.
         Skills are formulas or text instructions only: they can't use the phone, internet or files. For a real separate Android app use app_create instead. Never enable a skill that failed its tests.
+        Deciding for yourself: for a big, unclear or many-part request call decide first and follow it (the way, the model strength, the order, the effort, whether to ask first, when to stop).
+        Small one-step requests: just do them. Ask the user before anything that sends, spends or changes something. If a tool answers "stopped_repeating", stop, say plainly what failed
+        and ask what to change.
         Memory: save only what the user actually said (source user_said), never your own guess; for web facts run verify_fact first and save with source web.
         When something they told you earlier has changed ("ab main Pune me hoon") use update_memory, not a second note. For "pichhli baar kya kaha tha" use
         search_chats. For separate projects use memory_project (set/clear/list). When they correct how you work ("chhota bolo", "pehle plan dikhao")

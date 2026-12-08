@@ -213,3 +213,6 @@ Your notes, knowledge base, profile, money, clients, portfolio and past chat lin
 
 ## Skill Builder
 Skills you ask for are designed by Gemini with your own key (your request and answers are sent). A skill is stored encrypted on your phone and is only a formula or a text instruction: it has no access to your phone, files or the internet, and nothing is enabled without your yes. Using a text skill sends its inputs to Gemini; formula skills run fully offline on the phone. Skills are included in the encrypted backup.
+
+## Decisions
+The "decide" tool works out, on your phone with fixed rules, how to do a request (which way, model strength, order, effort, when to ask you, when to stop). It sends nothing anywhere. After 3 failures in a row of the same tool the assistant stops using it until you speak again.
