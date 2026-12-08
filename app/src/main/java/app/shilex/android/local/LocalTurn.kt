@@ -1,6 +1,7 @@
 package app.shilex.android.local
 
 import android.content.Context
+import app.shilex.android.brain.router.BrainRouter
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -340,7 +341,21 @@ class LocalTurn private constructor(private val context: Context) {
         }
     }
 
+    /** Sums and reminders are answered here with no AI at all, in every mode: faster, free, and works offline. */
+    private fun localEngine(text: String): String? {
+        BrainRouter.calculate(text)?.let { return it }
+        val r = BrainRouter.reminder(text) ?: return null
+        val notify = android.Manifest.permission.POST_NOTIFICATIONS
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            androidx.core.content.ContextCompat.checkSelfPermission(context, notify) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return null // the AI path asks for the permission
+        val due = java.time.LocalDateTime.now().plusMinutes(r.inMinutes.toLong()).withSecond(0).withNano(0)
+        app.shilex.android.reminders.Reminders(context).add(r.what, due)
+        return "Reminder set for ${app.shilex.android.reminders.ReminderRules.spoken(due)}: ${r.what}."
+    }
+
     private fun handOff(text: String?) {
+        text?.let { localEngine(it) }?.let { return reply(LocalResult(it)) }
         if (text != null && app.shilex.android.brain.local.LocalChat.available(context) &&
             (app.shilex.android.brain.local.LocalChat.localOnly(context) || !Network.online(context))
         ) {

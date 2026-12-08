@@ -219,3 +219,6 @@ The "decide" tool works out, on your phone with fixed rules, how to do a request
 
 ## Independent brain (your own server)
 If you set a server in Settings, AI Brain (Ollama on your home network or your own HTTPS server), questions, missions, memory and knowledge lookups are sent to YOUR server instead of an external AI. Offline and Own-cloud modes never use an external AI (no Gemini, no backup AI, no live voice, no web search); Hybrid uses the external AI only when your server can't answer. The server address, token and model names are stored encrypted on your phone. Your server's data stays on your own hardware; this app adds no analytics to it.
+
+## Brain router
+Before any AI runs, the phone sorts a request by kind on the device. Plain sums and "remind me in N minutes" are answered on the phone with no AI at all. Code questions go to your own coding model when your server is set up. Nothing about the routing is stored or sent.

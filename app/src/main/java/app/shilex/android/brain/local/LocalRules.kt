@@ -28,6 +28,7 @@ enum class Layer { Fast, Reasoning, Memory, Knowledge, Planning;
 object LocalRules {
     const val DEFAULT_FAST = "qwen2.5:3b"
     const val DEFAULT_REASON = "qwen2.5:14b"
+    const val DEFAULT_CODE = "qwen2.5-coder:7b"
     const val DEFAULT_EMBED = "nomic-embed-text"
     const val DEEP_PROMPT_CHARS = 500
 

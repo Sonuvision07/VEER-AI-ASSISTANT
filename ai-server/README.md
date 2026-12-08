@@ -21,6 +21,7 @@ Own cloud mode: Phone --HTTPS + token--> Caddy:443 --> Ollama
 |---|---|---|
 | Fast Brain | qwen2.5:3b | chhote sawal, commands |
 | Reasoning / Planning | qwen2.5:14b (Q4, ~9 GB) | mushkil sawal, plans |
+| Coding | qwen2.5-coder:7b | code, script, bug |
 | Memory / Knowledge | nomic-embed-text | embeddings, search rerank |
 
 Ek saath 3b + 14b ~12 GB me tight hota hai; Ollama zarurat par swap karta hai (pehla jawab slow).

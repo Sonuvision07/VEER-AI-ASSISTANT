@@ -1,6 +1,8 @@
 package app.shilex.android.brain.local
 
 import android.content.Context
+import app.shilex.android.brain.router.BrainRouter
+import app.shilex.android.brain.router.Route
 import app.shilex.android.data.KeyVault
 import app.shilex.android.memory.MemorySearch
 import app.shilex.android.memory.ProfileStore
@@ -14,8 +16,10 @@ object LocalBrain {
     /** Fast or Reasoning brain, chosen from the prompt unless [deep]. Used by everything that used to call Gemini for text. */
     fun ask(v: KeyVault, prompt: String, deep: Boolean, system: String? = null): String {
         val c = client(v) ?: throw LocalBrainException("No local brain is set up")
-        val layer = if (LocalRules.deepFor(prompt, deep)) Layer.Reasoning else Layer.Fast
-        return c.chat(BrainConfig.modelFor(v, layer), system, prompt)
+        val big = LocalRules.deepFor(prompt, deep)
+        // Code questions go to the coding model unless the job is already a big one.
+        if (!big && BrainRouter.route(prompt) == Route.Coding) return c.chat(BrainConfig.codeModel(v), system, prompt)
+        return c.chat(BrainConfig.modelFor(v, if (big) Layer.Reasoning else Layer.Fast), system, prompt)
     }
 
     /** One named layer. [context] is needed for the two retrieval layers (memory, knowledge). */
@@ -43,10 +47,19 @@ object LocalBrain {
     /** What a spoken question gets in the local-only modes: the profile and memory are added, the layer is picked from the words. */
     fun chat(context: Context, v: KeyVault, text: String, history: List<Pair<String, String>>): String {
         val c = client(v) ?: throw LocalBrainException("No local brain is set up")
-        val layer = LocalRules.layerFor(text)
+        val route = BrainRouter.route(text)
+        val layer = when (route) {
+            Route.Memory -> Layer.Memory
+            Route.Knowledge -> Layer.Knowledge
+            Route.Planning -> Layer.Planning
+            Route.Reasoning, Route.Research -> Layer.Reasoning
+            else -> Layer.Fast
+        }
         if (layer == Layer.Memory || layer == Layer.Knowledge || layer == Layer.Planning) return layer(context, v, layer, text)
         val facts = runCatching { ProfileStore.get(context).facts() }.getOrDefault(emptyList())
-        return c.chat(BrainConfig.modelFor(v, layer), LocalRules.systemPrompt(facts), text, history.takeLast(6))
+        val model = if (route == Route.Coding) BrainConfig.codeModel(v) else BrainConfig.modelFor(v, layer)
+        val answer = c.chat(model, LocalRules.systemPrompt(facts), text, history.takeLast(6))
+        return if (route == Route.Research) "(Local brain, no live web: may be out of date)\n$answer" else answer
     }
 }
 
