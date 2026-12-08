@@ -16,8 +16,12 @@ object InvoiceRules {
 
     /** "Logo x1 @ 5000; Hosting x2 @ 1200" (one per line or separated by ;). Lines that don't fit are skipped. */
     fun parseItems(text: String): List<Item> = text.split(';', '\n').map { it.trim().trimStart('•', '-', ' ') }.filter { it.isNotEmpty() }.mapNotNull { line ->
-        FULL.matchEntire(line)?.let { m -> make(m.groupValues[1], m.groupValues[2].toDouble(), m.groupValues[3].toDouble()) }
-            ?: SHORT.matchEntire(line)?.let { m -> make(m.groupValues[1], 1.0, m.groupValues[2].toDouble()) }
+        val full = FULL.matchEntire(line)
+        if (full != null) {
+            make(full.groupValues[1], full.groupValues[2].toDouble(), full.groupValues[3].toDouble())
+        } else {
+            SHORT.matchEntire(line)?.let { m -> make(m.groupValues[1], 1.0, m.groupValues[2].toDouble()) }
+        }
     }.take(MAX_ITEMS)
 
     private fun make(desc: String, qty: Double, rate: Double): Item? {
