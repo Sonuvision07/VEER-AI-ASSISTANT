@@ -37,21 +37,6 @@ class MainActivity : ComponentActivity() {
         if (ok) unlocked = true else app.shilex.android.security.AuditLog.event(this, "app_unlock_failed")
     }
 
-    override fun onStop() {
-        super.onStop()
-        leftAt = android.os.SystemClock.elapsedRealtime()
-    }
-
-    override fun onStart() {
-        super.onStart()
-        if (unlocked && leftAt != 0L && lockWanted() &&
-            android.os.SystemClock.elapsedRealtime() - leftAt > app.shilex.android.security.AppLock.GRACE_MS
-        ) {
-            unlocked = false
-            askUnlock()
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -120,6 +105,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (unlocked && leftAt != 0L && lockWanted() &&
+            android.os.SystemClock.elapsedRealtime() - leftAt > app.shilex.android.security.AppLock.GRACE_MS
+        ) {
+            unlocked = false
+            askUnlock()
+        }
         VoiceSession.get(this).screenVisible = true
         FloatingOrb.appVisible = true
         FloatingOrb.sync(this)
@@ -131,6 +122,7 @@ class MainActivity : ComponentActivity() {
     // Leaving the screen no longer stops listening: VoiceService keeps the session going.
     override fun onStop() {
         super.onStop()
+        leftAt = android.os.SystemClock.elapsedRealtime()
         VoiceSession.get(this).screenVisible = false
         FloatingOrb.appVisible = false
         FloatingOrb.sync(this)
