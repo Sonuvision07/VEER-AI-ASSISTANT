@@ -62,7 +62,7 @@ class MistakesTest {
     }
 
     @Test fun candidatesAndProbeReport() {
-        val all = listOf("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro", "gemini-3-pro-preview", "gemini-flash-latest")
+        val all = listOf("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro", "gemini-3-pro-preview")
         val c = ModelWatch.candidates(all, listOf("gemini-flash-latest"))
         assertEquals("gemini-flash-latest", c.first())
         assertTrue(c.containsAll(listOf("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro")))
