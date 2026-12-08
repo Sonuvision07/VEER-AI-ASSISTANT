@@ -111,6 +111,7 @@ object Capabilities {
         Capability("creator_pipeline", "Creator plan", Risk.Medium),
         Capability("my_mistakes", "My mistakes and fixes", Risk.Low),
         Capability("check_new_models", "Check new AI models", Risk.Low),
+        Capability("test_models", "Test AI models", Risk.Low),
         Capability("improvement_ideas", "Improvement ideas", Risk.Medium),
         Capability("make_document", "Make a document", Risk.Low),
         Capability("list_documents", "List documents", Risk.Low),
