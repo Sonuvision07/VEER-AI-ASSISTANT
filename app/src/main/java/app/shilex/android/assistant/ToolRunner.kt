@@ -56,6 +56,7 @@ import app.shilex.android.tools.CreatorTools
 import app.shilex.android.tools.GrowthTools
 import app.shilex.android.tools.DocTools
 import app.shilex.android.tools.FinanceTools
+import app.shilex.android.tools.DecisionTools
 import app.shilex.android.tools.GuardTools
 import app.shilex.android.tools.SkillTools
 import app.shilex.android.tools.WebTools
@@ -108,12 +109,13 @@ class ToolRunner(
         CommsTools.all() + ClockTools.all() + ReminderTools.all() + MediaTools.all() + InfoTools.all() +
             // Play build: no tool lets Gemini read or operate the screen (Play's Accessibility policy).
             (if (BuildConfig.AI_SCREEN_CONTROL) ScreenTools.all() + BookingTools.all() else emptyList()) +
-            AppTools.all() + DeviceTools.all() + NotifyTools.all() + CalendarTools.all() + MailTools.all() + MemoryTools.all() + ImageTools.all() + VisionTools.all() + MathTools.all() + MarketTools.all() + MeetingTools.all() + ProfileTools.all() + ListTools.all() + WebTools.all() + BrainTools.all() + CreatorTools.all() + GrowthTools.all() + DocTools.all() + FinanceTools.all() + GuardTools.all() + SkillTools.all() +
+            AppTools.all() + DeviceTools.all() + NotifyTools.all() + CalendarTools.all() + MailTools.all() + MemoryTools.all() + ImageTools.all() + VisionTools.all() + MathTools.all() + MarketTools.all() + MeetingTools.all() + ProfileTools.all() + ListTools.all() + WebTools.all() + BrainTools.all() + CreatorTools.all() + GrowthTools.all() + DocTools.all() + FinanceTools.all() + GuardTools.all() + DecisionTools.all() + SkillTools.all() +
             AgentTools.all() + PaymentTools.all() + HealthTools.all() + BusinessTools.all() + PcTools.all() + BriefingTools.all() + CodingTools.all() + MoneyTools.all() + SecurityTools.all() + TelegramTools.all() + VideoTools.all()
         ).associateBy { it.name }
 
     private val duplicates = DuplicateGuard()
     private val suspicion = app.shilex.android.security.Suspicion()
+    private val failStreak = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private val trust = TurnTrust()
     private val cancelled = Collections.synchronizedSet(mutableSetOf<String>())
     private class Pending(val intent: Intent, val label: String, val then: (suspend () -> String?)?)
@@ -146,6 +148,8 @@ class ToolRunner(
                     Results.failed("frozen", "Emergency stop is on, so nothing can be done. Tell the user to tap Resume in Settings, Security.")
                 } else if (suspicion.paused() && (sensitive || capability!!.risk >= Risk.Medium)) {
                     Results.failed("paused", "Unusual activity was detected (too many risky or refused requests), so risky actions are paused for a few minutes. Tell the user and ask what they really want.")
+                } else if ((failStreak[call.name] ?: 0) >= app.shilex.android.decision.DecisionRules.MAX_FAILS) {
+                    Results.failed("stopped_repeating", "${call.name} failed ${app.shilex.android.decision.DecisionRules.MAX_FAILS} times in a row, so I stop trying it. Tell the user plainly what went wrong and ask what to change; don't try the same thing again until they speak.")
                 } else if (LockedUse.locked(context) && !LockedUse.allowsTool(call.name)) {
                     Diag.i("tool: ${call.name} refused, phone locked")
                     Results.failed("locked", LockedUse.TOOL_REFUSAL)
@@ -171,6 +175,12 @@ class ToolRunner(
                     }
                 }
                 Diag.i("tool: ${call.name} -> ${response.optString("status")} ${response.optString("code")}".trim())
+                if (tool != null && response.optString("code") != "stopped_repeating") {
+                    when (response.optString("status")) {
+                        "failed" -> failStreak.merge(call.name, 1, Int::plus)
+                        "done" -> failStreak.remove(call.name)
+                    }
+                }
                 run {
                     val code = response.optString("code")
                     val outcome0 = response.optString("status")
@@ -210,6 +220,7 @@ class ToolRunner(
 
     /** The user spoke or typed: their words lead again ([TurnTrust]) and may answer a reply read-back. */
     fun userSpoke(text: String = "") {
+        failStreak.clear()
         trust.userSpoke()
         Replies.heard(text)
         heard.append(text)
