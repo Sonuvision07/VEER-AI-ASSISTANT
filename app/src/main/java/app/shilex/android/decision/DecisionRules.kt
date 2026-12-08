@@ -94,7 +94,7 @@ object DecisionRules {
         val permission = permission(tools.mapNotNull(riskOf))
         val big = BIG.containsMatchIn(t) || tasks.size > 3 || (tier == Tier.Deep && t.length > 300)
         val route = when {
-            t.trim().length < 6 -> Route.AskUser.also { reasons += "The request is too short to act on." }
+            t.trim().length < 8 -> Route.AskUser.also { reasons += "The request is too short to act on." }
             big -> Route.Mission.also { reasons += "It is big or has many parts, so it runs in the background as a mission." }
             tools.isNotEmpty() -> Route.UseTool.also { reasons += "A tool does this directly." }
             else -> Route.AnswerNow.also { reasons += "No tool is needed; answer in the conversation." }

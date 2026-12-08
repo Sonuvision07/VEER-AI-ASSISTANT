@@ -40,7 +40,7 @@ class DecisionTest {
 
     @Test fun orderPutsUrgentAndHarmlessFirstUnlessUserSetIt() {
         val tasks = listOf("Rahul ko whatsapp bhejo", "abhi ek alarm lagao", "kal ka mausam")
-        assertEquals(listOf("abhi ek alarm lagao", "kal ka mausam", "Rahul ko whatsapp bhejo"), DecisionRules.order(tasks, { t -> DecisionRules.tools(t).mapNotNull(riskOf).maxOrNull() }.let { f -> { x: String -> risks[x] } }, false))
+        assertEquals(listOf("abhi ek alarm lagao", "kal ka mausam", "Rahul ko whatsapp bhejo"), DecisionRules.order(tasks, riskOf, false))
         assertEquals(tasks, DecisionRules.order(tasks, riskOf, true))
         val d = DecisionRules.decide("pehle whatsapp bhejo phir alarm lagao", false, riskOf)
         assertEquals("whatsapp bhejo", d.order.first().removePrefix("pehle ").trim())
