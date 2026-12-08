@@ -18,7 +18,7 @@ import java.io.File
 
 /** The assistant looking at itself: its failures, the models available, and proposals for the next version. Proposals only. */
 object GrowthTools {
-    fun all(): List<PhoneTool> = listOf(MyMistakes, CheckModels, Ideas)
+    fun all(): List<PhoneTool> = listOf(MyMistakes, CheckModels, TestModels, Ideas)
 
     private object MyMistakes : PhoneTool {
         override val name = "my_mistakes"
@@ -46,6 +46,27 @@ object GrowthTools {
         override suspend fun run(args: JSONObject, host: ToolHost): JSONObject = try {
             val json = withContext(Dispatchers.IO) { GeminiText(KeyVault(host.context)).modelList() }
             Results.done(ModelWatch.summary(ModelWatch.textModels(json), BrainRules.TEXT_MODELS))
+        } catch (e: TelegramException) {
+            Results.failed("ai_failed", e.message.orEmpty())
+        }
+    }
+
+    private object TestModels : PhoneTool {
+        override val name = "test_models"
+
+        override fun declaration() = Schema.function(
+            name,
+            "Actually tries the Gemini models (the ones the app uses plus the newest stable flash, flash-lite and pro) with one small question each and " +
+                "reports which answered correctly and how fast. Uses a few tiny requests on the user's key. Reports only; changes nothing.",
+        )
+
+        override suspend fun run(args: JSONObject, host: ToolHost): JSONObject = try {
+            val ai = GeminiText(KeyVault(host.context))
+            val results = withContext(Dispatchers.IO) {
+                val all = ModelWatch.textModels(ai.modelList())
+                ModelWatch.candidates(all, BrainRules.TEXT_MODELS).map { it to ai.probe(it) }
+            }
+            Results.done(ModelWatch.probeReport(results))
         } catch (e: TelegramException) {
             Results.failed("ai_failed", e.message.orEmpty())
         }

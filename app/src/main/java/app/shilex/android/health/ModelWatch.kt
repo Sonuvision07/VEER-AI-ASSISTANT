@@ -27,4 +27,20 @@ object ModelWatch {
             "pro: ${pro.takeLast(3).joinToString().ifEmpty { "none" }}.\n" +
             "Preview models are listed apart: ${all.filter { "preview" in it }.take(4).joinToString().ifEmpty { "none" }}."
     }
+
+    /** One of each family to probe: newest stable flash, flash-lite and pro, plus the always-latest names the app uses. */
+    fun candidates(all: List<String>, used: List<String>): List<String> {
+        val stable = stable(all).sorted()
+        val picks = listOf(
+            stable.filter { "flash" in it && "lite" !in it }.lastOrNull(),
+            stable.filter { "flash" in it && "lite" in it }.lastOrNull(),
+            stable.filter { "pro" in it }.lastOrNull(),
+        )
+        return (used + picks.filterNotNull()).distinct().take(6)
+    }
+
+    fun probeReport(results: List<Pair<String, Long?>>): String =
+        if (results.isEmpty()) "No model was tested." else results.joinToString("\n") { (m, ms) ->
+            if (ms == null) "$m: did not answer correctly" else "$m: answered right in ${ms} ms"
+        } + "\nThis checks a quick maths question and speed only, not every skill."
 }

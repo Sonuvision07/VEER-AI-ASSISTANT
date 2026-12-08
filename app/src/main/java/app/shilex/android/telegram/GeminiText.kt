@@ -30,6 +30,18 @@ class GeminiText(private val vault: KeyVault, private val client: OkHttpClient =
         } catch (e: IOException) { throw TelegramException("No connection to Gemini") }
     }
 
+    /** Sends one tiny question to [model]; returns the answer time in ms, or null if it did not answer. */
+    fun probe(model: String): Long? {
+        val key = vault.read(KeyVault.GEMINI_KEY) ?: return null
+        val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", "What is 12 times 12? Reply with the number only.")))))
+        val start = System.currentTimeMillis()
+        return try {
+            client.newCall(Request.Builder().url("$BASE/models/$model:generateContent").header("x-goog-api-key", key)
+                .post(body.toString().toRequestBody("application/json".toMediaType())).build())
+                .execute().use { r -> if (r.isSuccessful && (r.body?.string().orEmpty()).contains("144")) System.currentTimeMillis() - start else null }
+        } catch (e: IOException) { null }
+    }
+
     fun search(query: String): String = searchRaw("Answer briefly and factually using current web results. Question: $query")
 
     fun searchRaw(prompt: String): String {

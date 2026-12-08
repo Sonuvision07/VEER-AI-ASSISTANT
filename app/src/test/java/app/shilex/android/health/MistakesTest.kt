@@ -60,4 +60,15 @@ class MistakesTest {
         assertTrue(ModelWatch.summary(all, listOf("a")).contains("gemini-2.5-flash"))
         assertTrue(ModelWatch.summary(emptyList(), listOf("a")).contains("Could not"))
     }
+
+    @Test fun candidatesAndProbeReport() {
+        val all = listOf("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro", "gemini-3-pro-preview", "gemini-flash-latest")
+        val c = ModelWatch.candidates(all, listOf("gemini-flash-latest"))
+        assertEquals("gemini-flash-latest", c.first())
+        assertTrue(c.containsAll(listOf("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro")))
+        assertEquals(c.size, c.toSet().size)
+        val report = ModelWatch.probeReport(listOf("a" to 420L, "b" to null))
+        assertTrue(report.contains("a: answered right in 420 ms"))
+        assertTrue(report.contains("b: did not answer correctly"))
+    }
 }
