@@ -201,3 +201,6 @@ Trend, competitor and strategy questions, scripts, title ideas, upload packs and
 
 ## Self-check of mistakes
 The app counts, on your phone only, how often each tool worked or failed and the failure code (for example "timeout"). No chat text, names or messages are stored in it. "improvement_ideas" sends those counts and warning class names to Gemini with your own key to write proposals; it never changes the app itself. "check_new_models" only asks Google which models your key can use.
+
+## PC web tools
+"/page" fetches the link you give from your PC (not from this app) and sends its text to Gemini with your own key to summarise. "/fillform" sends the form's plain field names and your words to Gemini, shows you the result and types it only after you confirm; it never submits, and never fills passwords, cards or OTPs. "/note" stores text in the VEER folder on your PC.
