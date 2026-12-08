@@ -330,7 +330,22 @@ class LocalTurn private constructor(private val context: Context) {
         if (result.reply.isEmpty()) main.postDelayed({ afterSpeech() }, SETTLE_MS) else say(result.reply)
     }
 
+    /** Answers with the user's own server (no external AI), then speaks it and keeps listening. */
+    private fun askLocalBrain(text: String) {
+        Diag.i("local: answering with the local brain")
+        _phase.value = LocalPhase.Idle
+        kotlin.concurrent.thread(name = "local-brain") {
+            val answer = app.shilex.android.brain.local.LocalChat.reply(context, text)
+            main.post { reply(LocalResult(answer)) }
+        }
+    }
+
     private fun handOff(text: String?) {
+        if (text != null && app.shilex.android.brain.local.LocalChat.available(context) &&
+            (app.shilex.android.brain.local.LocalChat.localOnly(context) || !Network.online(context))
+        ) {
+            return askLocalBrain(text)
+        }
         // No internet: say so now (instead of silence while Gemini retries) and offer to turn on Wi-Fi.
         if (!Network.online(context)) {
             Diag.i("local: offline, Gemini not tried")

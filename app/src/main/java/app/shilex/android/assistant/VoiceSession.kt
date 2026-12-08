@@ -20,6 +20,7 @@ import app.shilex.android.audio.VOICE_LEVEL
 import app.shilex.android.audio.headphonesConnected
 import app.shilex.android.audio.pcmLevel
 import app.shilex.android.data.KeyCheckResult
+import app.shilex.android.brain.local.BrainConfig
 import app.shilex.android.data.KeyVault
 import app.shilex.android.data.Settings
 import app.shilex.android.data.UsageStats
@@ -165,6 +166,11 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
 
     /** Call only after the mic is allowed. [firstText], heard or typed, goes to Gemini as the user's turn. */
     fun start(firstText: String? = null) {
+        // Own-server modes never open the live voice, which is an external AI.
+        if (BrainConfig.externalBlocked(KeyVault(app))) {
+            _state.update { it.copy(problem = BrainConfig.BLOCKED_NOTE) }
+            return
+        }
         // Typed during a session (floating orb): send now, or once connected.
         if (wanted && firstText != null) return tools.userSpoke(firstText).also {
             if (_state.value.phase == Phase.Connecting) pendingText = firstText else client.send(LiveProtocol.userTextMessage(firstText))
