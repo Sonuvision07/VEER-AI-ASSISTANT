@@ -180,7 +180,7 @@ object WorkforceRules {
         fun need(ok: Boolean, what: String) = if (ok) true to "" else false to what
         return when (role) {
             Role.Researcher -> need(t.length >= 150 && numbers(t) >= 2 && Regex("source|http|according|report|reuters|official|स्रोत").containsMatchIn(low), "it needs at least 2 figures or dates and a named source or link")
-            Role.Coder -> need(t.length >= 80 && Regex("```|\\bdef \\b|\\bfun \\b|\\bfunction\\b|\\bclass \\b|\\bimport \\b|=>").containsMatchIn(t), "it needs actual code or exact steps in a code block")
+            Role.Coder -> need(t.length >= 80 && Regex("```|\\bdef \\b|\\bfun \\b|function\\s*\\w*\\(|\\bclass \\b|\\bimport \\b|=>").containsMatchIn(t), "it needs actual code or exact steps in a code block")
             Role.Business -> need(bullets(t) >= 3 && numbers(t) >= 1, "it needs at least 3 concrete actions and a figure")
             Role.Finance -> need(numbers(t) >= 3 && Regex("risk|jokhim|not advice|not financial advice|salah|assum").containsMatchIn(low), "it needs at least 3 figures and a stated risk, assumption or 'not advice' note")
             Role.Creator -> need(t.length >= 150 && Regex("hook|title|script|thumbnail|call to action").containsMatchIn(low), "it needs a hook, title or script and a call to action")
