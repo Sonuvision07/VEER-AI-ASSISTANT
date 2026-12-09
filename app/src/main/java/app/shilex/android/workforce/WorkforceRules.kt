@@ -184,7 +184,7 @@ object WorkforceRules {
             Role.Business -> need(bullets(t) >= 3 && numbers(t) >= 1, "it needs at least 3 concrete actions and a figure")
             Role.Finance -> need(numbers(t) >= 3 && Regex("risk|jokhim|not advice|not financial advice|salah|assum").containsMatchIn(low), "it needs at least 3 figures and a stated risk, assumption or 'not advice' note")
             Role.Creator -> need(t.length >= 150 && Regex("hook|title|script|thumbnail|call to action").containsMatchIn(low), "it needs a hook, title or script and a call to action")
-            Role.Personal -> need(t.length >= 60 && Regex("\\d|kal|aaj|today|tomorrow|baje|subah|shaam|raat").containsMatchIn(low), "it needs a time or one clear action")
+            Role.Personal -> need(t.length >= 25 && Regex("\\d|kal|aaj|today|tomorrow|baje|subah|shaam|raat").containsMatchIn(low), "it needs a time or one clear action")
             Role.Security -> need(Regex("safe|risk|danger|threat|khatra|suspicious|secure|vulnerab").containsMatchIn(low) && Regex("should|do not|don't|avoid|never|karo|mat |enable|disable|update").containsMatchIn(low), "it needs a verdict and at least one do or don't action")
             Role.Learning -> need(bullets(t) >= 3 && Regex("day|week|hour|minute|din|ghant|mahin|month").containsMatchIn(low), "it needs at least 3 steps and a time estimate")
             Role.System -> need(bullets(t) >= 3 && Regex("check|verify|confirm|test|jaanch").containsMatchIn(low), "it needs at least 3 numbered steps and how to check each")
