@@ -103,3 +103,14 @@ It accepts the same commands as the Telegram bot, needs the token, and dangerous
 - `/fillform https://... | name Ravi, city Pune`: the AI reads the page's plain form fields, maps ONLY the values you said, shows them, and after `/confirm` types them in a visible browser and stops. It never presses Submit and never touches password, card, OTP, hidden or file fields. Needs once: `pip install playwright` then `playwright install chromium`.
 - `/note text` and `/notes` keep short notes in the VEER workspace so you can carry work from phone to PC and back.
 - `/find word` searches file names in the workspace; `/organize` sorts the `inbox` folder into Documents, Sheets, Images, Videos, Audio, Archives, Other after `/confirm` (never deletes); `/code task` sends a Python script and does not run it.
+
+## Module Builder (veer_modules.py)
+
+`/module new <what it should do>` in the PC bot makes VEER write a small **Python module** and take it through the whole pipeline: requirement, architecture, code + tests, sandbox build, automated tests, security scan, performance test. Nothing goes live by itself.
+
+- **Sandbox:** a separate Python process (`-I -B`, empty environment, no network, 15 s limit, output cap; memory/CPU limits on Linux/macOS only, not on Windows). The code may import only a short list of safe standard-library modules (no files, network, processes or reflection tricks); this static scan is defense in depth, not a perfect jail, so only deploy code you have read.
+- **Tests:** at least 3 tests must pass. **Performance:** the test suite is run 20 times and must finish in 5 s using under 64 MB.
+- **Approval:** `/module deploy <name>` shows what will happen and waits for `/confirm`. Before it goes live the files are checked against the recorded hash and scanned again; after it goes live the tests run on the live copy, and a failure undoes the deploy automatically.
+- **Use:** `/module run <name> <function> <json>` runs a live module in the sandbox. It refuses if the live file no longer matches what you approved.
+- **Rollback:** `/module rollback <name>` returns to the earlier version (or switches the module off). `/module remove <name>` deletes it (needs `/confirm`).
+- Modules are kept in `workspace\modules`. This never edits the PC agent, the phone app or any other program.

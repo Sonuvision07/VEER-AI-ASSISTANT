@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import veer_mail
+import veer_modules
 import veer_office
 import veer_web
 from veer_pc_agent import default_app_dir, safe_path
@@ -57,6 +58,8 @@ HELP = (
     "/find <word> - search file names in the VEER workspace\n"
     "/organize - sort the inbox folder into Documents, Sheets, Images, Videos, Audio, Archives, Other (you see the plan first, then /confirm)\n"
     "/code <task> - AI writes a Python script and sends it as a file (it does NOT run it; to run use /run if you turned it on)\n"
+    "/module new <what it should do> - VEER writes a small Python module, builds it in a sandbox, tests, scans and times it (nothing goes live)\n"
+    "/module list | show <name> | run <name> <function> <json> | rollback <name> | deploy <name> | remove <name> (deploy and remove need /confirm)\n"
     "/ask <question> - ask the AI, answer comes here\n"
     "/run <command> - run a PowerShell command (only if you turned it on; always needs /confirm)\n"
     "Send a file to this chat to save it in the PC's VEER workspace (inbox folder).\n"
@@ -356,6 +359,8 @@ class Controller:
                 return [("text", 'Use /code <what the script should do>. It needs "gemini_key" in telegram.json.')]
             path = self.do("code", arg)
             return [("file", Path(path)), ("text", "Script written. I did not run it. Read it first.")] if path else [("text", "Could not write that script. Try again with more detail.")]
+        if name == "module":
+            return self._module(arg)
         if name == "get":
             return self._get(arg)
         if name in ("shutdown", "restart"):
@@ -369,6 +374,8 @@ class Controller:
                 return [("text", self.do("form_fill", p.arg) or "Done.")]
             if p.action == "organize":
                 return [("text", f"Moved {organize_apply(self.workspace / 'inbox')} file(s).")]
+            if p.action in ("module_deploy", "module_remove"):
+                return [("text", self.do(p.action, p.arg) or "Done.")]
             if p.action == "mail_send":
                 return [("text", self.do("mail_send", p.arg) or "Sent.")]
             if p.action == "run":
@@ -379,6 +386,34 @@ class Controller:
             self.pending = None
             return [("text", "Cancelled.")]
         return [("text", "I don't know that command. /help")]
+
+    def _module(self, arg: str) -> list[tuple[str, object]]:
+        sub, _, rest = arg.strip().partition(" ")
+        sub, rest = sub.lower(), rest.strip()
+        if sub == "new":
+            if not rest or not self.config.gemini_key:
+                return [("text", 'Use /module new <what it should do>. It needs "gemini_key" in telegram.json.')]
+            return [("text", self.do("module_new", rest) or "Could not build that module.")]
+        if sub in ("list", ""):
+            return [("text", self.do("module_list", ""))]
+        name = rest.split(" ", 1)[0].lower()
+        if sub == "show":
+            return [("text", self.do("module_show", name))]
+        if sub == "rollback":
+            return [("text", self.do("module_rollback", name))]
+        if sub == "run":
+            parts = rest.split(" ", 2)
+            if len(parts) < 2:
+                return [("text", 'Use /module run <name> <function> <json arguments>, e.g. /module run gst_calc total {"amount": 1000}')]
+            return [("text", self.do("module_run", json.dumps({"name": parts[0].lower(), "function": parts[1], "args": parts[2] if len(parts) > 2 else ""})))]
+        if sub in ("deploy", "remove"):
+            if not name:
+                return [("text", f"Use /module {sub} <name>")]
+            self.pending = Pending("module_" + sub, self.clock() + CONFIRM_SECONDS, name)
+            what = ("Switch ON module '" + name + "'. It was tested, scanned and timed, and runs only in the sandbox. The previous live version is kept for /module rollback."
+                    if sub == "deploy" else "Delete module '" + name + "' and ALL its versions.")
+            return [("text", f"{what}\n\nSend /confirm within {CONFIRM_SECONDS} seconds, or /cancel.")]
+        return [("text", "Use /module new, list, show, run, rollback, deploy or remove.")]
 
     def _edit(self, name: str, arg: str) -> list[tuple[str, object]]:
         kind = "excel" if name == "editexcel" else "word"
@@ -620,6 +655,23 @@ def real_action(kind: str, arg: str) -> str:
         done = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", arg],
                               capture_output=True, text=True, timeout=120, cwd=str(_workspace()))
         return (done.stdout + done.stderr).strip()
+    if kind.startswith("module_"):
+        builder = veer_modules.ModuleBuilder(_workspace(), gemini_text)
+        if kind == "module_new":
+            return builder.new(arg).text()
+        if kind == "module_list":
+            return builder.list()
+        if kind == "module_show":
+            return builder.describe(arg)
+        if kind == "module_deploy":
+            return builder.deploy(arg)
+        if kind == "module_rollback":
+            return builder.rollback(arg)
+        if kind == "module_remove":
+            return builder.remove(arg)
+        if kind == "module_run":
+            request = json.loads(arg)
+            return builder.run(request["name"], request["function"], request["args"])
     if kind.startswith("mail_"):
         return mail_action(kind, arg)
     if kind == "shutdown":

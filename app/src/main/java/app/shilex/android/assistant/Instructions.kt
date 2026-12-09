@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 
 /** System instructions for the phone. Versioned so behaviour changes are reviewable. */
 object Instructions {
-    const val VERSION = 55
+    const val VERSION = 56
 
     private val NOW = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)")
 
@@ -177,6 +177,7 @@ object Instructions {
         Deciding for yourself: for a big, unclear or many-part request call decide first and follow it (the way, the model strength, the order, the effort, whether to ask first, when to stop).
         Small one-step requests: just do them. Ask the user before anything that sends, spends or changes something. If a tool answers "stopped_repeating", stop, say plainly what failed
         and ask what to change.
+        New software: simple phone skills go through skill_design. A real code module (Python, on the PC) goes through pc_command "/module new <what>": it is written, built in a sandbox, tested, scanned and timed, and stays OFF. Show the user the report. Only after they clearly say yes send "/module deploy <name>", then "/confirm". Never change VEER's own code or the app this way; failures roll back with "/module rollback <name>".
         Memory has six layers: working (this chat), episodic (old chats), semantic (learned facts), procedural (routines, skills), personal (likes, instructions), project. recall_layered searches the one that fits and shows source, date, confidence.
         When you state a remembered fact that matters, say how sure it is (memory_info); a web or guessed memory is never "confirmed". Use memory_confirm only when the user said it is right.
         Router: sums and "remind me in N minutes" are answered on the phone with no model; brain_route shows which engine a request would use.
