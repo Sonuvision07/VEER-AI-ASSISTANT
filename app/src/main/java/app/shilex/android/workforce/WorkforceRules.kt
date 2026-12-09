@@ -58,7 +58,7 @@ object WorkforceRules {
         Agent(
             Role.Business, "Business Agent", "Business operations: customers, pricing, clients, invoices, competitors and daily running.",
             setOf("business_insights", "business_ideas", "competitor_watch", "client_set", "client_list", "client_followup", "money_report", "invoice_make", "money_export", "income_ideas", "market_report", "make_document", "web_search", "read_page", "deep_research", "calendar_list", "reminder_set"),
-            Risk.Medium, "At least 3 concrete actions, with a figure (rupees or percent).", listOf(Role.Finance, Role.Content, Role.Quality),
+            Risk.Medium, "At least 3 concrete actions, with a figure (rupees or percent).", listOf(Role.Finance, Role.Creator, Role.Quality),
         ),
         Agent(
             Role.Finance, "Finance Agent", "Financial analysis: income and expenses, portfolio, trade risk, invoices and taxes. Analysis only, never a payment.",
