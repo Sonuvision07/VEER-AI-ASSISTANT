@@ -17,6 +17,9 @@ import app.shilex.android.memory.Knowledge
 import app.shilex.android.memory.MemoryStore
 import app.shilex.android.telegram.GeminiText
 import java.util.UUID
+import app.shilex.android.workforce.AgentLog
+import app.shilex.android.workforce.LogEntry
+import app.shilex.android.workforce.WorkforceRules
 import kotlin.concurrent.thread
 
 /**
@@ -64,24 +67,40 @@ class MissionRunner(private val context: Context) {
         try {
             when {
                 mission.state == MState.Planning -> {
-                    val steps = MissionRules.parsePlan(ai.ask(MissionRules.planPrompt(mission.goal)))
+                    val team = WorkforceRules.isTeam(mission.goal)
+                    var steps = MissionRules.parsePlan(ai.ask(MissionRules.planPrompt(mission.goal)))
+                    // The Mission Controller always has a plan: its own assignment when the model's plan can't be read, and Quality last.
+                    if (team) steps = WorkforceRules.withQuality(steps.ifEmpty { WorkforceRules.fallbackPlan(mission.goal) }, mission.goal)
                     if (steps.isEmpty()) throw IllegalStateException("no plan")
                     update(mission.id) { it.copy(state = MState.Running, steps = steps, failures = 0) }
                 }
                 MissionRules.nextIndex(mission) != null -> {
                     val i = MissionRules.nextIndex(mission)!!
-                    val prompt = MissionRules.stepPrompt(mission, i)
+                    val team = WorkforceRules.isTeam(mission.goal)
+                    val prompt = if (team) WorkforceRules.stepPrompt(mission, i) else MissionRules.stepPrompt(mission, i)
                     val step = mission.steps[i]
-                    val answer = if (step.role == Role.Researcher) ai.search(step.text + " (context: ${mission.goal})") else ai.ask(prompt)
-                    update(mission.id) { MissionRules.withResult(it, i, answer) }
+                    val answer = if (step.role == Role.Researcher) ai.search(step.text + " (context: ${mission.goal.removePrefix(WorkforceRules.TEAM_PREFIX)})") else ai.ask(prompt)
+                    if (!team) {
+                        update(mission.id) { MissionRules.withResult(it, i, answer) }
+                    } else {
+                        // Each agent has a measurable result: a first miss gets one retry with the reason, a second miss is kept but flagged.
+                        val (ok, why) = WorkforceRules.measure(step.role, answer)
+                        if (!ok && step.tries < 1) {
+                            update(mission.id) { WorkforceRules.withRetry(it, i, why) }
+                        } else {
+                            update(mission.id) { WorkforceRules.withMeasured(it, i, answer, ok) }
+                            AgentLog(context).add(LogEntry(step.role.id, mission.goal.removePrefix(WorkforceRules.TEAM_PREFIX).take(80), step.text.take(100), ok, step.tries + 1, System.currentTimeMillis()))
+                        }
+                    }
                 }
-                !mission.checked -> {
+                !mission.checked && !WorkforceRules.isTeam(mission.goal) -> {
                     // Before calling it done: check the work against the goal once, and add up to two steps if something is missing.
                     val more = runCatching { MissionRules.parseReview(ai.ask(MissionRules.reviewPrompt(mission), deep = true)) }.getOrDefault(emptyList())
                     update(mission.id) { it.copy(checked = true, steps = it.steps + more) }
                 }
                 else -> {
                     val prompt = when {
+                        WorkforceRules.isTeam(mission.goal) -> WorkforceRules.summaryPrompt(mission)
                         MissionRules.isPipeline(mission.goal) -> MissionRules.pipelineSummaryPrompt(mission)
                         MissionRules.isResearch(mission.goal) -> MissionRules.researchSummaryPrompt(mission)
                         else -> MissionRules.summaryPrompt(mission)
@@ -89,7 +108,7 @@ class MissionRunner(private val context: Context) {
                     val summary = ai.ask(prompt, deep = true).trim().take(MissionRules.summaryLimit(mission.goal))
                     update(mission.id) { it.copy(state = MState.Done, summary = summary) }
                     runCatching {
-                        MemoryStore(context).addKnowledge(Knowledge((if (MissionRules.isPipeline(mission.goal)) "Creator plan: " + mission.goal.removePrefix(MissionRules.PIPELINE_PREFIX).take(60) else if (MissionRules.isResearch(mission.goal)) "Research: " + mission.goal.removePrefix(MissionRules.RESEARCH_PREFIX).take(60) else "Mission: " + mission.goal.take(60)), summary, System.currentTimeMillis()))
+                        MemoryStore(context).addKnowledge(Knowledge((if (WorkforceRules.isTeam(mission.goal)) "Team: " + mission.goal.removePrefix(WorkforceRules.TEAM_PREFIX).take(60) else if (MissionRules.isPipeline(mission.goal)) "Creator plan: " + mission.goal.removePrefix(MissionRules.PIPELINE_PREFIX).take(60) else if (MissionRules.isResearch(mission.goal)) "Research: " + mission.goal.removePrefix(MissionRules.RESEARCH_PREFIX).take(60) else "Mission: " + mission.goal.take(60)), summary, System.currentTimeMillis()))
                     }
                     notify(mission.goal, summary)
                 }

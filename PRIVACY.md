@@ -228,3 +228,6 @@ Memory is kept in separate layers on your phone: working (this chat), episodic (
 
 ## Module Builder (PC)
 When you ask the PC bot for a new module, your request text is sent to Gemini (your own key on the PC) to write the code and tests. The code is built and run only on your PC, in a separate restricted process with no network, and stays off until you confirm. Nothing is uploaded other than the request and the code Gemini is asked to fix.
+
+## Agent team
+VEER has ten specialist agents led by a Mission Controller. When you start a team mission, its goal and each agent's step text go to Gemini (or your own server) like other missions. Each agent's task history (which goal, whether it met its check, how many tries) is kept encrypted on your phone only. Background agents only think, research and write; they never send, pay, log in or change the phone. "Work as one agent" limits the live assistant to that agent's tools for 15 minutes and is kept in memory only.

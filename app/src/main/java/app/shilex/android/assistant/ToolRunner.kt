@@ -42,6 +42,7 @@ import app.shilex.android.tools.MoneyTools
 import app.shilex.android.tools.SecurityTools
 import app.shilex.android.tools.TelegramTools
 import app.shilex.android.tools.VideoTools
+import app.shilex.android.tools.WorkforceTools
 import app.shilex.android.tools.BookingTools
 import app.shilex.android.tools.CalendarTools
 import app.shilex.android.tools.ClockTools
@@ -112,7 +113,7 @@ class ToolRunner(
             // Play build: no tool lets Gemini read or operate the screen (Play's Accessibility policy).
             (if (BuildConfig.AI_SCREEN_CONTROL) ScreenTools.all() + BookingTools.all() else emptyList()) +
             AppTools.all() + DeviceTools.all() + NotifyTools.all() + CalendarTools.all() + MailTools.all() + MemoryTools.all() + ImageTools.all() + VisionTools.all() + MathTools.all() + MarketTools.all() + MeetingTools.all() + ProfileTools.all() + ListTools.all() + WebTools.all() + BrainTools.all() + CreatorTools.all() + GrowthTools.all() + DocTools.all() + FinanceTools.all() + GuardTools.all() + LocalBrainTools.all() + LayerTools.all() + DecisionTools.all() + SkillTools.all() +
-            AgentTools.all() + PaymentTools.all() + HealthTools.all() + BusinessTools.all() + PcTools.all() + BriefingTools.all() + CodingTools.all() + MoneyTools.all() + SecurityTools.all() + TelegramTools.all() + VideoTools.all()
+            AgentTools.all() + PaymentTools.all() + HealthTools.all() + BusinessTools.all() + PcTools.all() + BriefingTools.all() + CodingTools.all() + MoneyTools.all() + SecurityTools.all() + TelegramTools.all() + VideoTools.all() + WorkforceTools.all()
         ).associateBy { it.name }
 
     private val duplicates = DuplicateGuard()
@@ -144,10 +145,13 @@ class ToolRunner(
                 val args = call.args.toString()
                 val sensitive = capability != null && capability.risk >= Risk.High
                 val clean = trust.mayLearn
+                val scopeNote = app.shilex.android.workforce.AgentScope.refusal(call.name)
                 val response = if (tool == null) {
                     Results.failed("unknown_tool", "There is no tool called ${call.name}.")
                 } else if (app.shilex.android.security.EmergencyStop.frozen(context) && call.name != "emergency_stop") {
                     Results.failed("frozen", "Emergency stop is on, so nothing can be done. Tell the user to tap Resume in Settings, Security.")
+                } else if (scopeNote != null) {
+                    Results.failed("outside_agent_scope", scopeNote)
                 } else if (suspicion.paused() && (sensitive || capability!!.risk >= Risk.Medium)) {
                     Results.failed("paused", "Unusual activity was detected (too many risky or refused requests), so risky actions are paused for a few minutes. Tell the user and ask what they really want.")
                 } else if ((failStreak[call.name] ?: 0) >= app.shilex.android.decision.DecisionRules.MAX_FAILS) {

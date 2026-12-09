@@ -135,6 +135,8 @@ object Capabilities {
         Capability("memory_info", "Where a memory came from", Risk.Low),
         Capability("memory_confirm", "Confirm a memory", Risk.Medium),
         Capability("memory_selftest", "Memory accuracy test", Risk.Low),
+        Capability("agent_team", "The agent team", Risk.Medium),
+        Capability("agent_focus", "Work as one agent", Risk.Low),
         Capability("brain_route", "Which engine handles this", Risk.Low),
         Capability("brain_status", "Brain status", Risk.Low),
         Capability("make_document", "Make a document", Risk.Low),
