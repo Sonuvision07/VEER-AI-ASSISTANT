@@ -37,7 +37,7 @@ object MemoryTools {
             if (MemoryRules.looksSecret(note)) {
                 return Results.failed("secret", "That looks like a password, PIN, code or card number. Say it isn't kept, for the user's safety.")
             }
-            val replaced = MemoryStore(host.context).addNote(note)
+            val replaced = MemoryStore(host.context).addNote(note, args.text("source"))
             Diag.i("memory: note saved")
             return Results.done(if (replaced == null) "Remembered on this phone." else "Remembered, and replaced the older note: \"${replaced.take(80)}\".")
         }
@@ -97,7 +97,7 @@ object MemoryTools {
             if (MemoryRules.looksSecret(title + " " + text)) {
                 return Results.failed("secret", "That looks like a password, PIN, code or card number. Say it isn't kept, for the user's safety.")
             }
-            MemoryStore(host.context).addKnowledge(Knowledge(title, text, System.currentTimeMillis()))
+            MemoryStore(host.context).addKnowledge(Knowledge(title, text, System.currentTimeMillis()), args.text("source"))
             return Results.done("Saved to the knowledge base on this phone.")
         }
     }

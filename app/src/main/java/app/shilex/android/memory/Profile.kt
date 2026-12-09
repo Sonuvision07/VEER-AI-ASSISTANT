@@ -3,6 +3,9 @@ package app.shilex.android.memory
 import android.content.Context
 import app.shilex.android.control.LockedUse
 import app.shilex.android.data.SealedPrefs
+import app.shilex.android.memory.layers.MemoryLayer
+import app.shilex.android.memory.layers.MemoryLedger
+import app.shilex.android.memory.layers.Source
 import org.json.JSONArray
 import java.util.Locale
 
@@ -57,15 +60,22 @@ object ProfileFacts {
 class ProfileStore private constructor(context: Context) {
     private val app = context.applicationContext
     private val prefs = SealedPrefs(app, "profile")
+    private val ledger = MemoryLedger(app)
 
     @Synchronized
     fun facts(): List<String> = ProfileFacts.decode(prefs.getString("facts", null))
 
     /** False when the fact was empty or looked secret. */
     @Synchronized
-    fun add(fact: String): Boolean {
-        val next = ProfileFacts.add(facts(), fact) ?: return false
+    fun add(fact: String, source: String = ""): Boolean {
+        val before = facts()
+        val next = ProfileFacts.add(before, fact) ?: return false
         prefs.edit().putString("facts", ProfileFacts.encode(next)).apply()
+        // A correction ("name: Sonu" after "name: Raj") keeps what it replaced as history.
+        val clean = fact.replace(Regex("\\s+"), " ").trim().take(ProfileFacts.MAX_FACT)
+        val key = ProfileFacts.key(clean)
+        val replaced = key?.let { k -> before.firstOrNull { ProfileFacts.key(it) == k && !it.equals(clean, ignoreCase = true) } }
+        ledger.record(MemoryLayer.Personal, clean, Source.parse(source), replaced = replaced)
         return true
     }
 
