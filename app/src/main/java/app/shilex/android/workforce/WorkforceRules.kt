@@ -48,7 +48,7 @@ object WorkforceRules {
         Agent(
             Role.Researcher, "Research Agent", "Research and facts: find current, sourced information and say what is uncertain.",
             setOf("web_search", "open_web_search", "read_page", "deep_research", "verify_fact", "think_hard", "research_report", "save_knowledge", "search_chats", "mission_start"),
-            Risk.Medium, "A write-up with at least 2 figures or dates and a named source or link.", listOf(Role.Analyst, Role.Business, Role.Finance, Role.Quality),
+            Risk.Medium, "A write-up with at least 2 figures or dates and a named source or link.", listOf(Role.Business, Role.Finance, Role.Quality),
         ),
         Agent(
             Role.Coder, "Coding Agent", "Software development: design, write and explain code, build modules and apps, never run unchecked code.",
@@ -180,7 +180,7 @@ object WorkforceRules {
         fun need(ok: Boolean, what: String) = if (ok) true to "" else false to what
         return when (role) {
             Role.Researcher -> need(t.length >= 150 && numbers(t) >= 2 && Regex("source|http|according|report|reuters|official|स्रोत").containsMatchIn(low), "it needs at least 2 figures or dates and a named source or link")
-            Role.Coder -> need(t.length >= 120 && Regex("```|\\bdef \\b|\\bfun \\b|\\bfunction\\b|\\bclass \\b|\\bimport \\b|=>").containsMatchIn(t), "it needs actual code or exact steps in a code block")
+            Role.Coder -> need(t.length >= 80 && Regex("```|\\bdef \\b|\\bfun \\b|\\bfunction\\b|\\bclass \\b|\\bimport \\b|=>").containsMatchIn(t), "it needs actual code or exact steps in a code block")
             Role.Business -> need(bullets(t) >= 3 && numbers(t) >= 1, "it needs at least 3 concrete actions and a figure")
             Role.Finance -> need(numbers(t) >= 3 && Regex("risk|jokhim|not advice|not financial advice|salah|assum").containsMatchIn(low), "it needs at least 3 figures and a stated risk, assumption or 'not advice' note")
             Role.Creator -> need(t.length >= 150 && Regex("hook|title|script|thumbnail|call to action").containsMatchIn(low), "it needs a hook, title or script and a call to action")
