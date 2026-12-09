@@ -25,6 +25,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -132,6 +134,7 @@ fun SettingsScreen(assistant: AssistantViewModel) {
         LockScreenSection()
 
         Section("Backup") { BackupRows2(context) }
+        Section("Sync (phone, PC, cloud)") { SyncRows(context) }
 
         Section("Live camera") {
             InfoRow(
@@ -757,4 +760,61 @@ private fun BackupRows2(context: android.content.Context) {
         TextButton(enabled = pass.length >= 8, onClick = { pick.launch(arrayOf("*/*")) }) { Text("Restore karo") }
     }
     if (note.isNotBlank()) Text(note, style = MaterialTheme.typography.bodySmall)
+}
+
+
+@Composable
+private fun SyncRows(context: android.content.Context) {
+    val vault = remember { app.shilex.android.data.KeyVault(context) }
+    val run = app.shilex.android.sync.SyncRunner
+    var url by remember { mutableStateOf(vault.read(run.URL).orEmpty()) }
+    var token by remember { mutableStateOf(vault.read(run.TOKEN).orEmpty()) }
+    var device by remember { mutableStateOf(vault.read(run.DEVICE) ?: "phone") }
+    var account by remember { mutableStateOf(vault.read(run.ACCOUNT) ?: "me") }
+    var pass by remember { mutableStateOf(vault.read(run.PASS).orEmpty()) }
+    var note by remember { mutableStateOf(run.status(context)) }
+    var busy by remember { mutableStateOf(false) }
+    var confirmRestore by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    InfoRow(
+        "Apna sync server (optional)",
+        "Notes, knowledge, profile aur routines phone, PC aur cloud me barabar rehte hain. Server aapka apna hota hai; data passphrase se encrypt hoke jata hai, server sirf band dabba dekhta hai. Internet na ho to phone aur PC apne aap chalte hain; sirf cloud wale kaam rukte hain.",
+    )
+    @Composable fun field(value: String, label: String, secret: Boolean = false, set: (String) -> Unit) = androidx.compose.material3.OutlinedTextField(
+        value = value, onValueChange = { set(it.trim()) }, singleLine = true, label = { Text(label) }, modifier = Modifier.fillMaxWidth(),
+        visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+    )
+    field(url, "Server URL (https://...)") { url = it }
+    field(token, "Device token", secret = true) { token = it }
+    field(device, "Is phone ka naam (letters/numbers)") { device = it }
+    field(account, "Account naam (sab devices par same)") { account = it }
+    field(pass, "Sync passphrase (sab devices par same, 8+)", secret = true) { pass = it }
+    Row {
+        TextButton(enabled = !busy && url.isNotBlank() && token.isNotBlank() && pass.length >= 8 && run.DEVICE_NAME.matches(device), onClick = {
+            if (app.shilex.android.brain.local.LocalRules.cleanUrl(url, cloud = false) == null) { note = "Server URL sahi nahi hai."; return@TextButton }
+            vault.write(run.URL, url); vault.write(run.TOKEN, token); vault.write(run.DEVICE, device); vault.write(run.ACCOUNT, account.ifBlank { "me" }); vault.write(run.PASS, pass)
+            busy = true; note = "Sync chal raha hai..."
+            scope.launch { note = withContext(kotlinx.coroutines.Dispatchers.IO) { run.syncNow(context) }; busy = false }
+        }) { Text("Save aur sync karo") }
+        TextButton(enabled = !busy, onClick = {
+            vault.remove(run.URL); vault.remove(run.TOKEN); vault.remove(run.PASS); note = "Sync band. Phone ka data phone par hi hai."
+        }) { Text("Sync band karo") }
+    }
+    Row {
+        TextButton(enabled = !busy && run.configured(vault), onClick = {
+            busy = true; scope.launch { note = withContext(kotlinx.coroutines.Dispatchers.IO) { run.uploadBackup(context) }; busy = false }
+        }) { Text("Cloud backup") }
+        TextButton(enabled = !busy && run.configured(vault), onClick = { confirmRestore = true }) { Text("Cloud se restore") }
+    }
+    if (confirmRestore) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirmRestore = false },
+        title = { Text("Cloud backup se restore?") },
+        text = { Text("Phone ka abhi ka personal data cloud backup se badal jayega.") },
+        confirmButton = { TextButton(onClick = {
+            confirmRestore = false; busy = true
+            scope.launch { note = withContext(kotlinx.coroutines.Dispatchers.IO) { run.restoreBackup(context) }; busy = false }
+        }) { Text("Haan, restore karo") } },
+        dismissButton = { TextButton(onClick = { confirmRestore = false }) { Text("Nahi") } },
+    )
+    Text(note, style = MaterialTheme.typography.bodySmall)
 }

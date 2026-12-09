@@ -40,6 +40,31 @@ class MemoryStore(context: Context) {
         return old?.text
     }
 
+    /** Sync: puts a note exactly as another device has it (no "same thing" replacement, no active project). */
+    fun putNoteRaw(text: String, project: String, at: Long) {
+        if (notes().any { it.text == text && it.project == project }) return
+        saveNotes((notes() + Note(text, at.takeIf { it > 0 } ?: System.currentTimeMillis(), project = project)).takeLast(MemoryRules.MAX_NOTES))
+        ledger.record(layer(project), text, Source.Synced)
+    }
+
+    fun removeNoteRaw(text: String, project: String) {
+        val all = notes()
+        val gone = all.filter { it.text == text && it.project == project }
+        if (gone.isNotEmpty()) { saveNotes(all - gone.toSet()); ledger.remove(text) }
+    }
+
+    fun putKnowledgeRaw(item: Knowledge) {
+        val others = knowledge().filterNot { it.title.equals(item.title, ignoreCase = true) && it.project == item.project }
+        saveKnowledge((others + item).takeLast(MemoryRules.MAX_KNOWLEDGE))
+        ledger.record(layer(item.project), LedgerRules.knowledgeKey(item.title, item.text), Source.Synced)
+    }
+
+    fun removeKnowledgeRaw(title: String, project: String) {
+        val all = knowledge()
+        val gone = all.filter { it.title.equals(title, ignoreCase = true) && it.project == project }
+        if (gone.isNotEmpty()) { saveKnowledge(all - gone.toSet()); gone.forEach { ledger.remove(LedgerRules.knowledgeKey(it.title, it.text)) } }
+    }
+
     /** Replaces the best-matching note, knowledge item or nothing; returns what it was, or null. */
     fun update(query: String, newText: String): String? {
         val note = MemoryRules.find(query, notes(), limit = 1).firstOrNull()
@@ -131,7 +156,7 @@ class MemoryStore(context: Context) {
 
     fun clearNotes() = saveNotes(emptyList())
 
-    private fun savedRoutines() = routines().filter { it !== MemoryRules.GOOD_MORNING }
+    fun savedRoutines() = routines().filter { it !== MemoryRules.GOOD_MORNING }
 
     private fun saveNotes(notes: List<Note>) = prefs.edit().putString(
         NOTES,

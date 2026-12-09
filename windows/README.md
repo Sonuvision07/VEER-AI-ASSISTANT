@@ -114,3 +114,12 @@ It accepts the same commands as the Telegram bot, needs the token, and dangerous
 - **Use:** `/module run <name> <function> <json>` runs a live module in the sandbox. It refuses if the live file no longer matches what you approved.
 - **Rollback:** `/module rollback <name>` returns to the earlier version (or switches the module off). `/module remove <name>` deletes it (needs `/confirm`).
 - Modules are kept in `workspace\modules`. This never edits the PC agent, the phone app or any other program.
+
+## Sync with the phone and cloud (veer_sync.py)
+Optional. Add a `cloud` section to `telegram.json`:
+
+```json
+"cloud": {"url": "https://your-server", "token": "<device token>", "device": "pc", "account": "me", "passphrase": "<same on every device>"}
+```
+
+Then `/sync` syncs the notes file now, and the agent also does it every 60 s and runs small tasks sent from the phone (`note`, `notes`, `find`, `status` only). If the server or the internet is down, the agent keeps working and tries again later. Needs `pip install cryptography`. Details: `docs/SYNC.md`.

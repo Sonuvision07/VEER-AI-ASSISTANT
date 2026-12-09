@@ -1,0 +1,162 @@
+{
+ "key": {
+  "passphrase": "correct horse battery",
+  "account": "sonu",
+  "iterations": 200000,
+  "keyHex": "0db7db0be53d64618992042dbbc94dc9530c4bcb492426cdc0e6fd523aef47d9"
+ },
+ "cipher": {
+  "id": "n1abcdef",
+  "kind": "note",
+  "nonceHex": "000102030405060708090a0b",
+  "plain": "{\"text\":\"Doodh lana\",\"project\":\"\",\"at\":1700000000000}",
+  "blob": "AAECAwQFBgcICQoLv6txLaZDWFnNPbuBIDjofSiRUo974FQLdGcwlUGf+k5MK5QsMVJpY2Mreyj1+EjARRMg/Mm9uOqyUWW35mR3uWD7Yb49"
+ },
+ "merge": [
+  {
+   "name": "newer put beats older put",
+   "a": {
+    "ts": 200,
+    "dev": "phone",
+    "del": false
+   },
+   "b": {
+    "ts": 100,
+    "dev": "pc",
+    "del": false
+   },
+   "aWins": true
+  },
+  {
+   "name": "older put loses",
+   "a": {
+    "ts": 100,
+    "dev": "phone",
+    "del": false
+   },
+   "b": {
+    "ts": 200,
+    "dev": "pc",
+    "del": false
+   },
+   "aWins": false
+  },
+  {
+   "name": "same time: higher device name wins",
+   "a": {
+    "ts": 100,
+    "dev": "phone",
+    "del": false
+   },
+   "b": {
+    "ts": 100,
+    "dev": "pc",
+    "del": false
+   },
+   "aWins": true
+  },
+  {
+   "name": "same time: lower device name loses",
+   "a": {
+    "ts": 100,
+    "dev": "android",
+    "del": false
+   },
+   "b": {
+    "ts": 100,
+    "dev": "pc",
+    "del": false
+   },
+   "aWins": false
+  },
+  {
+   "name": "newer delete beats put",
+   "a": {
+    "ts": 300,
+    "dev": "phone",
+    "del": true
+   },
+   "b": {
+    "ts": 200,
+    "dev": "pc",
+    "del": false
+   },
+   "aWins": true
+  },
+  {
+   "name": "older delete loses to put",
+   "a": {
+    "ts": 100,
+    "dev": "phone",
+    "del": true
+   },
+   "b": {
+    "ts": 200,
+    "dev": "pc",
+    "del": false
+   },
+   "aWins": false
+  },
+  {
+   "name": "identical version keeps what is stored",
+   "a": {
+    "ts": 100,
+    "dev": "pc",
+    "del": false
+   },
+   "b": {
+    "ts": 100,
+    "dev": "pc",
+    "del": false
+   },
+   "aWins": false
+  },
+  {
+   "name": "nothing stored: anything wins",
+   "a": {
+    "ts": 1,
+    "dev": "pc",
+    "del": false
+   },
+   "b": null,
+   "aWins": true
+  }
+ ],
+ "ids": [
+  {
+   "kind": "note",
+   "project": "",
+   "text": "Doodh lana",
+   "id": "20f6960a3f6aba018d0c91977dd6e829"
+  },
+  {
+   "kind": "note",
+   "project": "shop",
+   "text": "GST bharna",
+   "id": "ca94c32081934601e15654cf6b2f81d2"
+  },
+  {
+   "kind": "knowledge",
+   "project": "",
+   "title": "GST steps",
+   "id": "3133f0c0f0f298f08255027e0da12227"
+  },
+  {
+   "kind": "profile",
+   "key": "name",
+   "text": "name: Sonu",
+   "id": "669808e2cf3879f2c5ccb34cd678ec6c"
+  },
+  {
+   "kind": "profile",
+   "key": null,
+   "text": "likes chai",
+   "id": "6cf96bae2b247edff0a98b3993caaca3"
+  },
+  {
+   "kind": "routine",
+   "name": "Good Night!",
+   "id": "25ed4ae9bafc596779eeb342b7a7d636"
+  }
+ ]
+}

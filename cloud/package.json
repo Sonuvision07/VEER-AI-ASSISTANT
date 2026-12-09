@@ -1,0 +1,9 @@
+{
+  "name": "veer-cloud-sync",
+  "version": "1.0.0",
+  "private": true,
+  "description": "VEER sync server: stores end-to-end encrypted items, tasks and backups for your own devices. No dependencies.",
+  "license": "GPL-3.0-or-later",
+  "scripts": { "start": "node server.js", "test": "node --test test/sync.test.js" },
+  "engines": { "node": ">=20" }
+}

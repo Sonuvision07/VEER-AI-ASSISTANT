@@ -24,6 +24,7 @@ enum class Source(val label: String, val base: Int) {
     UserSaid("you said it", 90),
     Document("a file or document", 80),
     Chat("learned from a chat", 75),
+    Synced("synced from another device", 75),
     Web("the web, not checked", 55),
     Inferred("a guess", 35);
 
@@ -33,6 +34,7 @@ enum class Source(val label: String, val base: Int) {
             null, "", "user_said", "user", "said" -> UserSaid
             "file", "document" -> Document
             "chat" -> Chat
+            "sync", "synced" -> Synced
             "web" -> Web
             else -> Inferred
         }

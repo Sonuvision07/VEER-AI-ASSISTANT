@@ -42,6 +42,7 @@ import app.shilex.android.tools.MoneyTools
 import app.shilex.android.tools.SecurityTools
 import app.shilex.android.tools.TelegramTools
 import app.shilex.android.tools.VideoTools
+import app.shilex.android.tools.SyncTools
 import app.shilex.android.tools.WorkforceTools
 import app.shilex.android.tools.BookingTools
 import app.shilex.android.tools.CalendarTools
@@ -113,7 +114,7 @@ class ToolRunner(
             // Play build: no tool lets Gemini read or operate the screen (Play's Accessibility policy).
             (if (BuildConfig.AI_SCREEN_CONTROL) ScreenTools.all() + BookingTools.all() else emptyList()) +
             AppTools.all() + DeviceTools.all() + NotifyTools.all() + CalendarTools.all() + MailTools.all() + MemoryTools.all() + ImageTools.all() + VisionTools.all() + MathTools.all() + MarketTools.all() + MeetingTools.all() + ProfileTools.all() + ListTools.all() + WebTools.all() + BrainTools.all() + CreatorTools.all() + GrowthTools.all() + DocTools.all() + FinanceTools.all() + GuardTools.all() + LocalBrainTools.all() + LayerTools.all() + DecisionTools.all() + SkillTools.all() +
-            AgentTools.all() + PaymentTools.all() + HealthTools.all() + BusinessTools.all() + PcTools.all() + BriefingTools.all() + CodingTools.all() + MoneyTools.all() + SecurityTools.all() + TelegramTools.all() + VideoTools.all() + WorkforceTools.all()
+            AgentTools.all() + PaymentTools.all() + HealthTools.all() + BusinessTools.all() + PcTools.all() + BriefingTools.all() + CodingTools.all() + MoneyTools.all() + SecurityTools.all() + TelegramTools.all() + VideoTools.all() + WorkforceTools.all() + SyncTools.all()
         ).associateBy { it.name }
 
     private val duplicates = DuplicateGuard()
