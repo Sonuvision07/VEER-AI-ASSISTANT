@@ -11,6 +11,13 @@ enum class Role(val id: String, val brief: String) {
     Planner("planner", "You are a practical planner. Give concrete, ordered actions with who/when/how long."),
     Creator("creator", "You are a content creator for YouTube and social media. Give hooks, scripts, titles and posting ideas that fit current trends."),
     Coder("coder", "You are a senior software engineer. Give the design and the exact steps or code needed, short and correct."),
+    Business("business", "You are a business operations specialist for a small Indian business. Give practical steps for customers, pricing, sales, suppliers and daily running, with numbers."),
+    Finance("finance", "You are a careful financial analyst. Use numbers, state your assumptions and the risks, never promise returns. This is analysis, not financial advice."),
+    Personal("personal", "You are a personal helper for daily life: schedules, reminders, trips, shopping, family and health habits. Be practical and specific about when and how."),
+    Security("security", "You are a security reviewer. Look for risks (scams, privacy leaks, weak settings, unsafe code or permissions) and give clear do and don't actions."),
+    Learning("learning", "You are a teacher and study planner. Explain simply, build a step-by-step learning path with time estimates and practice tasks."),
+    System("system", "You are a systems engineer for the user's phone, PC and home server. Give exact setup, checks and fixes, and how to undo each change."),
+    Quality("quality", "You are a strict quality tester. Check the team's work against the goal and the facts. Start with VERDICT: PASS or VERDICT: FAIL, then the reasons and the exact fixes."),
     ;
 
     companion object {
@@ -20,7 +27,8 @@ enum class Role(val id: String, val brief: String) {
 
 enum class MState { Planning, Running, Done, Failed, Cancelled }
 
-data class MStep(val text: String, val role: Role, val result: String? = null)
+/** [ok] is the result of the agent's own measurable check (null until the step is done); [tries] attempts made; [note] why an attempt was rejected. */
+data class MStep(val text: String, val role: Role, val result: String? = null, val ok: Boolean? = null, val tries: Int = 0, val note: String = "")
 
 data class Mission(
     val id: String,
@@ -54,9 +62,11 @@ object MissionRules {
 
     fun isResearch(goal: String) = goal.startsWith(RESEARCH_PREFIX)
 
+    private fun isTeam(goal: String) = app.shilex.android.workforce.WorkforceRules.isTeam(goal)
+
     fun isPipeline(goal: String) = goal.startsWith(PIPELINE_PREFIX)
 
-    fun summaryLimit(goal: String) = if (isResearch(goal) || isPipeline(goal)) RESEARCH_SUMMARY else MAX_RESULT
+    fun summaryLimit(goal: String) = if (isResearch(goal) || isPipeline(goal) || isTeam(goal)) RESEARCH_SUMMARY else MAX_RESULT
 
     fun pipelinePlanPrompt(goal: String): String =
         "A YouTube creator wants a full plan for this niche: ${goal.removePrefix(PIPELINE_PREFIX)}. Answer ONLY with JSON, exactly these 6 steps in this order: " +
@@ -114,6 +124,7 @@ object MissionRules {
     }
 
     fun planPrompt(goal: String): String =
+        if (app.shilex.android.workforce.WorkforceRules.isTeam(goal)) app.shilex.android.workforce.WorkforceRules.planPrompt(goal) else
         if (isPipeline(goal)) pipelinePlanPrompt(goal) else
         if (isResearch(goal)) researchPlanPrompt(goal) else
         "Break this goal into $MAX_STEPS or fewer concrete steps that an AI can do by itself with web research and writing " +
@@ -187,7 +198,7 @@ object MissionRules {
     fun encode(list: List<Mission>): String = JSONArray(list.map { m ->
         JSONObject().put("id", m.id).put("goal", m.goal).put("state", m.state.name).put("summary", m.summary)
             .put("failures", m.failures).put("at", m.createdAt).put("chk", m.checked)
-            .put("steps", JSONArray(m.steps.map { JSONObject().put("t", it.text).put("r", it.role.id).apply { it.result?.let { x -> put("x", x) } } }))
+            .put("steps", JSONArray(m.steps.map { JSONObject().put("t", it.text).put("r", it.role.id).apply { it.result?.let { x -> put("x", x) }; it.ok?.let { k -> put("k", k) }; if (it.tries > 0) put("n", it.tries); if (it.note.isNotEmpty()) put("w", it.note) } }))
     }).toString()
 
     fun decode(json: String?): List<Mission> = runCatching {
@@ -198,7 +209,7 @@ object MissionRules {
             Mission(
                 o.optString("id"), o.optString("goal"),
                 runCatching { MState.valueOf(o.optString("state")) }.getOrDefault(MState.Failed),
-                (0 until steps.length()).mapNotNull { j -> steps.optJSONObject(j)?.let { MStep(it.optString("t"), Role.of(it.optString("r")), it.optString("x").ifEmpty { null }) } },
+                (0 until steps.length()).mapNotNull { j -> steps.optJSONObject(j)?.let { MStep(it.optString("t"), Role.of(it.optString("r")), it.optString("x").ifEmpty { null }, if (it.has("k")) it.optBoolean("k") else null, it.optInt("n"), it.optString("w")) } },
                 o.optString("summary"), o.optInt("failures"), o.optLong("at"), o.optBoolean("chk"),
             ).takeIf { it.id.isNotEmpty() }
         }
