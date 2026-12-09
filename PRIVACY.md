@@ -231,3 +231,6 @@ When you ask the PC bot for a new module, your request text is sent to Gemini (y
 
 ## Agent team
 VEER has ten specialist agents led by a Mission Controller. When you start a team mission, its goal and each agent's step text go to Gemini (or your own server) like other missions. Each agent's task history (which goal, whether it met its check, how many tries) is kept encrypted on your phone only. Background agents only think, research and write; they never send, pay, log in or change the phone. "Work as one agent" limits the live assistant to that agent's tools for 15 minutes and is kept in memory only.
+
+## Sync (optional)
+If you set up your own sync server, your notes, knowledge, profile facts and routines (and the PC's notes file) are encrypted on the device with a key made from your passphrase before they leave it. The server you run sees only ids, kinds, times, device names and ciphertext. Tasks sent to the PC and their results are encrypted the same way. Cloud backups are the same encrypted backup file as the local one. Money, health, chats, API keys and tokens are never synced. With no server set up, nothing is sent anywhere.

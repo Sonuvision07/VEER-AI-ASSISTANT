@@ -16,6 +16,8 @@ class App : Application() {
         app.shilex.android.crash.CrashReporter.sendPending(this)
         runCatching { app.shilex.android.data.Sealed.migrate(this) }
         FloatingOrb.sync(this)
+        // Sync is optional and runs off the main thread; with no server or no internet it quietly does nothing.
+        Thread { runCatching { app.shilex.android.sync.SyncRunner.syncNow(this) } }.start()
         // Ads and billing (Play build) and statistics: failures here never stop anything else.
         runCatching { app.shilex.android.store.Store.start(this) }
         runCatching { app.shilex.android.data.UsageStats.applyConsent(this) }

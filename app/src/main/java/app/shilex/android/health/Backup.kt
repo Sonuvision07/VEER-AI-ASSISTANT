@@ -70,8 +70,10 @@ object Backup {
         }
     }.getOrNull()
 
-    /** Writes the backup into Downloads/VEER; returns the file name. */
-    fun export(context: Context, passphrase: CharArray): String {
+    /** The encrypted backup as bytes (same as the file), for the cloud copy. */
+    fun snapshot(context: Context, passphrase: CharArray): ByteArray = encrypt(plainJson(context).toByteArray(), passphrase)
+
+    private fun plainJson(context: Context): String {
         val vault = app.shilex.android.data.KeyVault(context)
         // Personal files are encrypted with this phone's key, so the backup holds the plain text (then it is encrypted with the passphrase).
         val data: Map<String, Map<String, Any?>> = FILES.associateWith { name ->
@@ -83,7 +85,12 @@ object Backup {
                 }
             }.toMap()
         }
-        val bytes = encrypt(toJson(data).toByteArray(), passphrase)
+        return toJson(data)
+    }
+
+    /** Writes the backup into Downloads/VEER; returns the file name. */
+    fun export(context: Context, passphrase: CharArray): String {
+        val bytes = snapshot(context, passphrase)
         val name = "veer-backup-" + java.time.LocalDate.now() + ".vbk"
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)

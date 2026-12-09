@@ -86,6 +86,14 @@ class ProfileStore private constructor(context: Context) {
         return removed
     }
 
+    /** Sync: removes exactly this fact. */
+    @Synchronized
+    fun removeExact(fact: String) {
+        val before = facts()
+        val next = before.filterNot { it.equals(fact, ignoreCase = true) }
+        if (next.size != before.size) prefs.edit().putString("facts", ProfileFacts.encode(next)).apply()
+    }
+
     /** For Gemini's instructions; nothing while the phone is locked. */
     fun blockUnlessLocked(): String = if (LockedUse.locked(app)) "" else ProfileFacts.block(facts())
 

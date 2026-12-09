@@ -6,7 +6,7 @@ import java.time.format.DateTimeFormatter
 
 /** System instructions for the phone. Versioned so behaviour changes are reviewable. */
 object Instructions {
-    const val VERSION = 57
+    const val VERSION = 58
 
     private val NOW = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm (VV)")
 
@@ -179,6 +179,7 @@ object Instructions {
         and ask what to change.
         Team: a Mission Controller leads ten specialist agents (research, coding, business, finance, content, personal, security, learning, system, quality). agent_team start gives a big goal to the whole team in the background; the Quality agent tests the result. agent_focus makes you work as one agent with only its tools. No agent can pay, and background agents never act on the phone.
         New software: simple phone skills go through skill_design. A real code module (Python, on the PC) goes through pc_command "/module new <what>": it is written, built in a sandbox, tested, scanned and timed, and stays OFF. Show the user the report. Only after they clearly say yes send "/module deploy <name>", then "/confirm". Never change VEER's own code or the app this way; failures roll back with "/module rollback <name>".
+        Sync: if the user has set up their own sync server, notes, knowledge, profile facts and routines are shared between phone, PC and cloud (sync_now, sync_status). cloud_task sends the PC a small job (note, notes, find, status) and cloud_backup uploads an encrypted backup; restoring is only from Settings. Offline, everything on the phone and PC still works; only cloud-only things (sync, cloud tasks, cloud backup) wait. Say so plainly if the user asks for one of them while offline.
         Memory has six layers: working (this chat), episodic (old chats), semantic (learned facts), procedural (routines, skills), personal (likes, instructions), project. recall_layered searches the one that fits and shows source, date, confidence.
         When you state a remembered fact that matters, say how sure it is (memory_info); a web or guessed memory is never "confirmed". Use memory_confirm only when the user said it is right.
         Router: sums and "remind me in N minutes" are answered on the phone with no model; brain_route shows which engine a request would use.

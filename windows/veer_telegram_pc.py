@@ -23,6 +23,7 @@ from pathlib import Path
 import veer_mail
 import veer_modules
 import veer_office
+import veer_sync
 import veer_web
 from veer_pc_agent import default_app_dir, safe_path
 
@@ -60,6 +61,7 @@ HELP = (
     "/code <task> - AI writes a Python script and sends it as a file (it does NOT run it; to run use /run if you turned it on)\n"
     "/module new <what it should do> - VEER writes a small Python module, builds it in a sandbox, tests, scans and times it (nothing goes live)\n"
     "/module list | show <name> | run <name> <function> <json> | rollback <name> | deploy <name> | remove <name> (deploy and remove need /confirm)\n"
+    "/sync - sync notes with your phone through your VEER sync server now (needs a \"cloud\" section in telegram.json)\n"
     "/ask <question> - ask the AI, answer comes here\n"
     "/run <command> - run a PowerShell command (only if you turned it on; always needs /confirm)\n"
     "Send a file to this chat to save it in the PC's VEER workspace (inbox folder).\n"
@@ -205,6 +207,7 @@ class Config:
     allow_run: bool = False
     mail: dict = field(default_factory=dict)
     link_token: str = ""
+    cloud: dict = field(default_factory=dict)
 
     @staticmethod
     def path(app_dir: Path | None = None) -> Path:
@@ -227,14 +230,15 @@ class Config:
         return cls(token, int(chat) if chat is not None else None, apps,
                    str(data.get("gemini_key", "")), bool(data.get("allow_run", False)),
                    data.get("mail") if isinstance(data.get("mail"), dict) else {},
-                   str(data.get("link_token", "")))
+                   str(data.get("link_token", "")),
+                   data.get("cloud") if isinstance(data.get("cloud"), dict) else {})
 
     def save(self, app_dir: Path | None = None) -> None:
         p = self.path(app_dir)
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps({"token": self.token, "chat_id": self.chat_id, "apps": self.apps,
                                    "gemini_key": self.gemini_key, "allow_run": self.allow_run,
-                                   "mail": self.mail, "link_token": self.link_token}), encoding="utf-8")
+                                   "mail": self.mail, "link_token": self.link_token, "cloud": self.cloud}), encoding="utf-8")
         try:
             os.chmod(p, 0o600)
         except OSError:
@@ -359,6 +363,8 @@ class Controller:
                 return [("text", 'Use /code <what the script should do>. It needs "gemini_key" in telegram.json.')]
             path = self.do("code", arg)
             return [("file", Path(path)), ("text", "Script written. I did not run it. Read it first.")] if path else [("text", "Could not write that script. Try again with more detail.")]
+        if name == "sync":
+            return [("text", self.do("sync", "") or "Sync is not set up. Add a \"cloud\" section to telegram.json (see cloud/README.md).")]
         if name == "module":
             return self._module(arg)
         if name == "get":
@@ -655,6 +661,9 @@ def real_action(kind: str, arg: str) -> str:
         done = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", arg],
                               capture_output=True, text=True, timeout=120, cwd=str(_workspace()))
         return (done.stdout + done.stderr).strip()
+    if kind == "sync":
+        engine = veer_sync.from_config(_CONFIG.cloud if _CONFIG else {}, _workspace(), default_app_dir())
+        return engine.try_sync() if engine else ""
     if kind.startswith("module_"):
         builder = veer_modules.ModuleBuilder(_workspace(), gemini_text)
         if kind == "module_new":
@@ -822,6 +831,34 @@ class Bot:
         urllib.request.urlopen(req, timeout=120).read()
 
 
+def start_sync_loop(config, workspace, app_dir, controller, lock) -> None:
+    """Background sync with the phone through your own sync server. Offline or not set up: it just waits, nothing else is affected."""
+    engine = veer_sync.from_config(config.cloud, workspace, app_dir)
+    if engine is None:
+        return
+
+    def handler(kind, text):
+        return veer_sync.run_task(kind, text, workspace, lambda: real_action("status", ""), lambda q: controller._find(q))
+
+    def loop():
+        last = ""
+        while True:
+            try:
+                with lock:
+                    message = engine.try_sync()
+                    if not message.startswith(("offline", "the sync server refused")):
+                        veer_sync.poll_tasks(engine.client, engine.key, handler)
+            except Exception as e:  # sync must never take the PC agent down
+                message = f"sync error: {type(e).__name__}"
+            if message != last and not message.endswith("sent 0, received 0"):
+                print(message)
+            last = message
+            time.sleep(60)
+
+    threading.Thread(target=loop, daemon=True).start()
+    print("Sync with the phone is on (every minute).")
+
+
 def main() -> None:
     app_dir = default_app_dir()
     config = Config.load(app_dir)
@@ -852,6 +889,7 @@ def main() -> None:
         print(f"Pairing: in Telegram, send your bot this message:  /pair {controller.pair_code}")
     else:
         print("Paired chat found. Listening. Press Ctrl+C to stop.")
+    start_sync_loop(config, workspace, app_dir, controller, lock)
     offset = 0
     while True:
         try:
