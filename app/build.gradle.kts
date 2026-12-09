@@ -100,6 +100,7 @@ android {
     // Android calls such as Log do nothing in local unit tests instead of throwing.
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.all { it.testLogging { events("failed"); showStandardStreams = true } }
     }
 }
 

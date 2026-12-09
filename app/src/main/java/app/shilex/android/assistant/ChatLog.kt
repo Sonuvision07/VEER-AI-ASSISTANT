@@ -12,7 +12,7 @@ data class Said(val fromUser: Boolean, val text: String, val time: Long)
 
 /** The kept record of past chats and how it is shown to Gemini. Pure, so it is unit-tested. */
 object ChatLog {
-    const val MAX_LINES = 400
+    const val MAX_LINES = 2000
     const val MAX_LINE = 300
     const val MAX_BLOCK = 6000
 

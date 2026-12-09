@@ -27,9 +27,9 @@ class ChatLogTest {
         assertEquals(ChatLog.MAX_LINE, a[0].text.length)
         assertEquals("ok", a[1].text)
         var many = emptyList<Said>()
-        for (i in 1..500) many = ChatLog.append(many, listOf(said(true, "m$i")))
+        for (i in 1..ChatLog.MAX_LINES + 100) many = ChatLog.append(many, listOf(said(true, "m$i")))
         assertEquals(ChatLog.MAX_LINES, many.size)
-        assertEquals("m500", many.last().text)
+        assertEquals("m${ChatLog.MAX_LINES + 100}", many.last().text)
         assertEquals("m101", many.first().text)
     }
 

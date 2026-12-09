@@ -67,6 +67,8 @@ object LocalBrain {
 object LocalChat {
     private val history = ArrayDeque<Pair<String, String>>()
 
+    @Synchronized fun size(): Int = history.size
+
     fun localOnly(context: Context): Boolean = KeyVault(context).let { BrainConfig.configured(it) && BrainConfig.mode(it) != BrainMode.Hybrid }
 
     fun available(context: Context): Boolean = BrainConfig.configured(KeyVault(context))

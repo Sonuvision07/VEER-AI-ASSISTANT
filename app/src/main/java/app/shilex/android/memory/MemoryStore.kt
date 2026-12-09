@@ -1,6 +1,10 @@
 package app.shilex.android.memory
 
 import android.content.Context
+import app.shilex.android.memory.layers.LedgerRules
+import app.shilex.android.memory.layers.MemoryLayer
+import app.shilex.android.memory.layers.MemoryLedger
+import app.shilex.android.memory.layers.Source
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -10,6 +14,9 @@ import org.json.JSONObject
  */
 class MemoryStore(context: Context) {
     private val prefs = app.shilex.android.data.SealedPrefs(context, "memory")
+    private val ledger = MemoryLedger(context)
+
+    private fun layer(project: String) = if (project.isEmpty()) MemoryLayer.Semantic else MemoryLayer.Project
 
     fun notes(): List<Note> = array(NOTES).let { a ->
         (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Note(it.optString("t"), it.optLong("at"), Semantic.decode(it.optString("v")), it.optString("p")) } }
@@ -24,11 +31,12 @@ class MemoryStore(context: Context) {
      * Saves a note in the active project. An older note about the same thing is replaced, so memory
      * doesn't keep two answers; that old text is returned.
      */
-    fun addNote(text: String): String? {
+    fun addNote(text: String, source: String = ""): String? {
         val project = activeProject
         val old = notes().firstOrNull { it.project == project && MemoryRules.sameThing(it.text, text) }
         val kept = (notes().filter { it !== old } + Note(text, System.currentTimeMillis(), project = project)).takeLast(MemoryRules.MAX_NOTES)
         saveNotes(kept)
+        ledger.record(layer(project), text, Source.parse(source), replaced = old?.text)
         return old?.text
     }
 
@@ -37,11 +45,13 @@ class MemoryStore(context: Context) {
         val note = MemoryRules.find(query, notes(), limit = 1).firstOrNull()
         if (note != null) {
             saveNotes(notes().map { if (it.text == note.text) Note(newText, System.currentTimeMillis(), project = it.project) else it })
+            ledger.record(layer(note.project), newText, Source.UserSaid, replaced = note.text)
             return note.text
         }
         val words = query.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
         val item = knowledge().firstOrNull { k -> words.isNotEmpty() && words.all { it in k.title.lowercase() || it in k.text.lowercase() } } ?: return null
         saveKnowledge(knowledge().map { if (it.title == item.title) item.copy(text = newText, atMillis = System.currentTimeMillis(), vec = null) else it })
+        ledger.record(layer(item.project), LedgerRules.knowledgeKey(item.title, newText), Source.UserSaid, replaced = LedgerRules.knowledgeKey(item.title, item.text))
         return item.title + ": " + item.text
     }
 
@@ -53,7 +63,7 @@ class MemoryStore(context: Context) {
     fun forget(query: String): Int {
         val all = notes()
         val gone = if (query.trim().equals("all", ignoreCase = true)) all else MemoryRules.find(query, all, limit = 1)
-        if (gone.isNotEmpty()) saveNotes(all - gone.toSet())
+        if (gone.isNotEmpty()) { saveNotes(all - gone.toSet()); gone.forEach { ledger.remove(it.text) } }
         return gone.size
     }
 
@@ -73,6 +83,7 @@ class MemoryStore(context: Context) {
     fun saveRoutine(routine: Routine) {
         val others = savedRoutines().filter { MemoryRules.key(it.name) != MemoryRules.key(routine.name) }
         writeRoutines((others + routine).takeLast(MemoryRules.MAX_ROUTINES))
+        ledger.record(MemoryLayer.Procedural, routine.name + ": " + routine.steps.joinToString("; "), Source.UserSaid)
     }
 
     fun deleteRoutine(name: String) = writeRoutines(savedRoutines().filter { MemoryRules.key(it.name) != MemoryRules.key(name) })
@@ -90,10 +101,12 @@ class MemoryStore(context: Context) {
     }
 
     /** Saves or replaces the item with the same title. */
-    fun addKnowledge(item: Knowledge) {
+    fun addKnowledge(item: Knowledge, source: String = "") {
         val toSave = if (item.project.isEmpty()) item.copy(project = activeProject) else item
         val others = knowledge().filter { it.title.equals(toSave.title, ignoreCase = true).not() }
+        val old = knowledge().firstOrNull { it.title.equals(toSave.title, ignoreCase = true) }
         saveKnowledge((others + toSave).takeLast(MemoryRules.MAX_KNOWLEDGE))
+        ledger.record(layer(toSave.project), LedgerRules.knowledgeKey(toSave.title, toSave.text), Source.parse(source), replaced = old?.let { LedgerRules.knowledgeKey(it.title, it.text) })
     }
 
     fun setKnowledgeVectors(vectors: Map<String, FloatArray>) {
@@ -107,7 +120,7 @@ class MemoryStore(context: Context) {
         val words = query.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
         val gone = if (query.trim().equals("all", true)) all else if (words.isEmpty()) emptyList() else
             all.filter { k -> words.all { it in k.title.lowercase() || it in k.text.lowercase() } }
-        if (gone.isNotEmpty()) saveKnowledge(all - gone.toSet())
+        if (gone.isNotEmpty()) { saveKnowledge(all - gone.toSet()); gone.forEach { ledger.remove(LedgerRules.knowledgeKey(it.title, it.text)) } }
         return gone.size
     }
 

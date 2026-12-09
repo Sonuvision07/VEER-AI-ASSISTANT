@@ -92,7 +92,7 @@ class VoiceSession private constructor(private val app: Application) : LiveClien
             runCatching {
                 val answer = GeminiText(vault).ask(LearnRules.prompt(lines))
                 val profile = ProfileStore.get(app)
-                LearnRules.parseFacts(answer).filter { MemoryRules.supported(it, lines) }.forEach { profile.add(it) }
+                LearnRules.parseFacts(answer).filter { MemoryRules.supported(it, lines) }.forEach { profile.add(it, "chat") }
             }
         }
     }

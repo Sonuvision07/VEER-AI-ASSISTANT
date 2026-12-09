@@ -222,3 +222,6 @@ If you set a server in Settings, AI Brain (Ollama on your home network or your o
 
 ## Brain router
 Before any AI runs, the phone sorts a request by kind on the device. Plain sums and "remind me in N minutes" are answered on the phone with no AI at all. Code questions go to your own coding model when your server is set up. Nothing about the routing is stored or sent.
+
+## Memory layers
+Memory is kept in separate layers on your phone: working (this chat), episodic (old chats), semantic (learned facts), procedural (routines and skills), personal (likes and instructions) and project. Each saved memory also gets a small record: where it came from (you, a file, a chat, the web, a guess), when it was saved and changed, what it said before, how sure the app is, and whether you confirmed it. These records are encrypted on the phone like the memories, are not sent anywhere, and are deleted when you forget the memory. The kept chat history now holds up to 2000 lines (it was 400).
