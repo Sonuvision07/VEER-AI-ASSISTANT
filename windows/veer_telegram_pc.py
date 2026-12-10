@@ -25,6 +25,7 @@ import veer_mail
 import veer_modules
 import veer_office
 import veer_sync
+import veer_watchdog
 import veer_web
 from veer_pc_agent import default_app_dir, safe_path
 
@@ -62,6 +63,7 @@ HELP = (
     "/code <task> - AI writes a Python script and sends it as a file (it does NOT run it; to run use /run if you turned it on)\n"
     "/module new <what it should do> - VEER writes a small Python module, builds it in a sandbox, tests, scans and times it (nothing goes live)\n"
     "/module list | show <name> | run <name> <function> <json> | rollback <name> | deploy <name> | remove <name> (deploy and remove need /confirm)\n"
+    "/health - is the local AI server up, disk space, GPU heat (auto-restart of a crashed local Ollama only if \"watchdog\": {\"enabled\": true} is in telegram.json)\n"
     "/hw - show the GPU and which local AI models fit it for speed\n"
     "/sync - sync notes with your phone through your VEER sync server now (needs a \"cloud\" section in telegram.json)\n"
     "/ask <question> - ask the AI, answer comes here\n"
@@ -210,6 +212,7 @@ class Config:
     mail: dict = field(default_factory=dict)
     link_token: str = ""
     cloud: dict = field(default_factory=dict)
+    watchdog: dict = field(default_factory=dict)
 
     @staticmethod
     def path(app_dir: Path | None = None) -> Path:
@@ -233,14 +236,15 @@ class Config:
                    str(data.get("gemini_key", "")), bool(data.get("allow_run", False)),
                    data.get("mail") if isinstance(data.get("mail"), dict) else {},
                    str(data.get("link_token", "")),
-                   data.get("cloud") if isinstance(data.get("cloud"), dict) else {})
+                   data.get("cloud") if isinstance(data.get("cloud"), dict) else {},
+                   data.get("watchdog") if isinstance(data.get("watchdog"), dict) else {})
 
     def save(self, app_dir: Path | None = None) -> None:
         p = self.path(app_dir)
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps({"token": self.token, "chat_id": self.chat_id, "apps": self.apps,
                                    "gemini_key": self.gemini_key, "allow_run": self.allow_run,
-                                   "mail": self.mail, "link_token": self.link_token, "cloud": self.cloud}), encoding="utf-8")
+                                   "mail": self.mail, "link_token": self.link_token, "cloud": self.cloud, "watchdog": self.watchdog}), encoding="utf-8")
         try:
             os.chmod(p, 0o600)
         except OSError:
@@ -365,6 +369,8 @@ class Controller:
                 return [("text", 'Use /code <what the script should do>. It needs "gemini_key" in telegram.json.')]
             path = self.do("code", arg)
             return [("file", Path(path)), ("text", "Script written. I did not run it. Read it first.")] if path else [("text", "Could not write that script. Try again with more detail.")]
+        if name == "health":
+            return [("text", veer_watchdog.Watchdog(**_watchdog_args(self.config)).report())]
         if name == "hw":
             return [("text", veer_hw.report())]
         if name == "sync":
@@ -863,6 +869,31 @@ def start_sync_loop(config, workspace, app_dir, controller, lock) -> None:
     print("Sync with the phone is on (every minute).")
 
 
+def _watchdog_args(config) -> dict:
+    w = config.watchdog if isinstance(config.watchdog, dict) else {}
+    return {"url": str(w.get("ollama_url") or "http://127.0.0.1:11434"), "enabled": bool(w.get("enabled", False))}
+
+
+def start_watchdog_loop(config) -> None:
+    """Brings a crashed LOCAL Ollama back, only when switched on. Watching a remote server never restarts anything."""
+    dog = veer_watchdog.Watchdog(**_watchdog_args(config))
+    if not dog.enabled:
+        return
+
+    def loop():
+        while True:
+            try:
+                message = dog.tick()
+                if message:
+                    print(message)
+            except Exception as e:  # the watchdog must never take the PC agent down
+                print(f"watchdog error: {type(e).__name__}")
+            time.sleep(30)
+
+    threading.Thread(target=loop, daemon=True).start()
+    print("Watchdog is on: a crashed local Ollama will be restarted (at most 3 times an hour).")
+
+
 def main() -> None:
     app_dir = default_app_dir()
     config = Config.load(app_dir)
@@ -894,6 +925,7 @@ def main() -> None:
     else:
         print("Paired chat found. Listening. Press Ctrl+C to stop.")
     start_sync_loop(config, workspace, app_dir, controller, lock)
+    start_watchdog_loop(config)
     offset = 0
     while True:
         try:

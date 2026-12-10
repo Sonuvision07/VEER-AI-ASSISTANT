@@ -31,7 +31,7 @@ class TurnTrust {
 
     companion object {
         /** What JARVIS keeps about the user: planted text must not change it. */
-        val SELF_WRITES = setOf("remember", "forget", "routine_save", "profile_add", "profile_remove", "memory_confirm", "agent_focus", "library_add", "library_manage", "cloud_task", "cloud_backup", "telegram_queue_add", "telegram_write_posts", "money_add", "money_undo", "client_set", "short_make", "video_edit")
+        val SELF_WRITES = setOf("remember", "forget", "routine_save", "profile_add", "profile_remove", "memory_confirm", "agent_focus", "library_add", "library_manage", "health_repair", "cloud_task", "cloud_backup", "telegram_queue_add", "telegram_write_posts", "money_add", "money_undo", "client_set", "short_make", "video_edit")
 
         /** Tools whose results include another app's screen text or other people's notifications. */
         val READS_OUTSIDE_TEXT = setOf(

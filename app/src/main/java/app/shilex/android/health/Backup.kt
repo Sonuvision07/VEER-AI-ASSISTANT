@@ -73,7 +73,7 @@ object Backup {
     /** The encrypted backup as bytes (same as the file), for the cloud copy. */
     fun snapshot(context: Context, passphrase: CharArray): ByteArray = encrypt(plainJson(context).toByteArray(), passphrase)
 
-    private fun plainJson(context: Context): String {
+    internal fun plainJson(context: Context): String {
         val vault = app.shilex.android.data.KeyVault(context)
         // Personal files are encrypted with this phone's key, so the backup holds the plain text (then it is encrypted with the passphrase).
         val data: Map<String, Map<String, Any?>> = FILES.associateWith { name ->
@@ -104,6 +104,11 @@ object Backup {
     /** Restores from a backup file's bytes. Returns how many preference files came back, or null for a wrong passphrase / file. */
     fun restore(context: Context, bytes: ByteArray, passphrase: CharArray): Int? {
         val files = fromJson(String(decrypt(bytes, passphrase) ?: return null)) ?: return null
+        return applyFiles(context, files)
+    }
+
+    /** Puts parsed backup groups back into the personal preference files (only those in [FILES]). */
+    internal fun applyFiles(context: Context, files: Map<String, Map<String, Any>>): Int {
         files.forEach { (name, map) ->
             val edit = context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear()
             map.forEach { (k, v) ->

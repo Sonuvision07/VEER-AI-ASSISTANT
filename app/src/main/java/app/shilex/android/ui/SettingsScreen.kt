@@ -135,6 +135,7 @@ fun SettingsScreen(assistant: AssistantViewModel) {
 
         Section("Backup") { BackupRows2(context) }
         Section("Sync (phone, PC, cloud)") { SyncRows(context) }
+        Section("Health") { HealthRows(context) }
 
         Section("Live camera") {
             InfoRow(
@@ -817,4 +818,48 @@ private fun SyncRows(context: android.content.Context) {
         dismissButton = { TextButton(onClick = { confirmRestore = false }) { Text("Nahi") } },
     )
     Text(note, style = MaterialTheme.typography.bodySmall)
+}
+
+
+@Composable
+private fun HealthRows(context: android.content.Context) {
+    var note by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    InfoRow(
+        "VEER ki apni sehat",
+        "Memory, crash, services, servers, backup aur safety boundary jaanchta hai. VEER apni security, permissions ya keys kamzor nahi kar sakta: neeche ke do restore/accept buttons sirf aap dabate ho.",
+    )
+    Row {
+        TextButton(enabled = !busy, onClick = {
+            busy = true; note = "Jaanch chal rahi hai..."
+            scope.launch { note = withContext(kotlinx.coroutines.Dispatchers.IO) { app.shilex.android.selfhealth.HealthRunner.deep(context).text() }; busy = false }
+        }) { Text("Health check") }
+        TextButton(enabled = !busy, onClick = {
+            busy = true
+            scope.launch { note = withContext(kotlinx.coroutines.Dispatchers.IO) { app.shilex.android.selfhealth.HealthRunner.repair(context) }; busy = false }
+        }) { Text("Safe repair") }
+    }
+    Row {
+        TextButton(enabled = !busy, onClick = { confirm = "restore" }) { Text("Update se pehle ka data wapas") }
+        TextButton(enabled = !busy, onClick = { confirm = "baseline" }) { Text("Safety baseline accept") }
+    }
+    if (confirm.isNotEmpty()) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirm = "" },
+        title = { Text(if (confirm == "restore") "Pehle ka data wapas laayein?" else "Naya safety baseline?") },
+        text = { Text(if (confirm == "restore") "Update se pehle ka personal data (notes, profile, lists...) wapas aayega; abhi ka data badal jayega." else "Abhi ki security settings ko theek maana jayega. Sirf tab dabao jab badlav aapne khud kiya ho.") },
+        confirmButton = { TextButton(onClick = {
+            val what = confirm; confirm = ""; busy = true
+            scope.launch {
+                note = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    if (what == "restore") app.shilex.android.selfhealth.SnapshotStore(context).restore()?.let { "$it groups of data restored." } ?: "No readable snapshot."
+                    else { app.shilex.android.selfhealth.BoundaryStore(context).setBaseline(app.shilex.android.selfhealth.HealthRunner.snapshot(context)); app.shilex.android.security.AuditLog.event(context, "boundary_baseline_accepted"); "New baseline saved." }
+                }
+                busy = false
+            }
+        }) { Text("Haan") } },
+        dismissButton = { TextButton(onClick = { confirm = "" }) { Text("Nahi") } },
+    )
+    if (note.isNotEmpty()) Text(note, style = MaterialTheme.typography.bodySmall)
 }
