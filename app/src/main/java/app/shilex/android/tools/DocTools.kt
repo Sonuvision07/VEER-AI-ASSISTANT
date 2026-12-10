@@ -14,7 +14,7 @@ import java.io.ByteArrayOutputStream
 object DocTools {
     fun all(): List<PhoneTool> = listOf(MakeDocument, ListDocuments, ReadDocument)
 
-    private val files get() = MediaStore.Files.getContentUri("external")
+    internal val files get() = MediaStore.Files.getContentUri("external")
 
     private object MakeDocument : PhoneTool {
         override val name = "make_document"
@@ -52,7 +52,7 @@ object DocTools {
 
     }
 
-    private fun query(host: ToolHost, name: String?): List<Pair<Long, String>> {
+    internal fun query(host: ToolHost, name: String?): List<Pair<Long, String>> {
         val selection = "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?" + if (name != null) " AND ${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?" else ""
         val argsList = listOfNotNull("${DocRules.FOLDER}%", name?.let { "%$it%" }).toTypedArray()
         val out = mutableListOf<Pair<Long, String>>()

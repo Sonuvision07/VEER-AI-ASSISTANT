@@ -24,7 +24,7 @@ object PageText {
     }
 
     /** Readable text from [html]: no scripts, styles or tags; at most [MAX_CHARS]. */
-    fun extract(html: String): String {
+    fun extract(html: String, max: Int = MAX_CHARS): String {
         var s = html
         s = Regex("(?is)<(script|style|noscript|svg|head)\\b.*?</\\1>").replace(s, " ")
         s = Regex("(?is)<!--.*?-->").replace(s, " ")
@@ -33,6 +33,6 @@ object PageText {
         s = s.replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
             .replace("&quot;", "\"").replace("&#39;", "'").replace("&rsquo;", "'")
         val lines = s.lines().map { it.replace(Regex("[ \\t]+"), " ").trim() }.filter { it.length > 1 }
-        return lines.joinToString("\n").take(MAX_CHARS)
+        return lines.joinToString("\n").take(max)
     }
 }

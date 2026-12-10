@@ -47,7 +47,7 @@ object WorkforceRules {
     val agents: List<Agent> = listOf(
         Agent(
             Role.Researcher, "Research Agent", "Research and facts: find current, sourced information and say what is uncertain.",
-            setOf("web_search", "open_web_search", "read_page", "deep_research", "verify_fact", "think_hard", "research_report", "save_knowledge", "search_chats", "mission_start"),
+            setOf("web_search", "open_web_search", "read_page", "deep_research", "verify_fact", "think_hard", "research_report", "save_knowledge", "search_chats", "mission_start", "library_add", "library_search", "library_compare", "library_check", "library_paper", "library_graph", "library_manage"),
             Risk.Medium, "A write-up with at least 2 figures or dates and a named source or link.", listOf(Role.Business, Role.Finance, Role.Quality),
         ),
         Agent(
@@ -82,7 +82,7 @@ object WorkforceRules {
         ),
         Agent(
             Role.Learning, "Learning Agent", "Education and skills: study plans, simple explanations, practice tasks and saved notes.",
-            setOf("web_search", "deep_research", "read_page", "save_knowledge", "recall", "recall_layered", "make_document", "lists", "think_hard", "learn_lesson", "verify_fact", "reminder_set", "play_video"),
+            setOf("web_search", "deep_research", "read_page", "save_knowledge", "recall", "recall_layered", "make_document", "lists", "think_hard", "learn_lesson", "verify_fact", "reminder_set", "play_video", "library_add", "library_search", "library_paper", "library_graph"),
             Risk.Medium, "A step-by-step path with at least 3 steps and a time estimate.", listOf(Role.Researcher, Role.Quality),
         ),
         Agent(

@@ -111,7 +111,7 @@ object StreamLines {
 
 /** Which tool calls may run side by side: only plain reads that touch no screen, no files and no other tool's result. */
 object ParallelPlan {
-    val SAFE = setOf("get_current_datetime", "get_weather", "recall", "calculate", "memory_info", "brain_route", "brain_status", "brain_ask", "sync_status", "list_documents")
+    val SAFE = setOf("get_current_datetime", "get_weather", "recall", "calculate", "memory_info", "brain_route", "brain_status", "brain_ask", "sync_status", "list_documents", "library_search", "library_check")
 
     /** Groups call indexes: neighbouring safe calls share a batch (run together); every other call is a batch alone, in order. */
     fun batches(names: List<String>, safe: Set<String> = SAFE): List<List<Int>> {
