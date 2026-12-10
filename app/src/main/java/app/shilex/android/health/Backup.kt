@@ -115,6 +115,7 @@ object Backup {
             edit.apply()
         }
         app.shilex.android.data.Sealed.migrate(context)
+        app.shilex.android.memory.MemoryStore.invalidate()
         return files.size
     }
 }

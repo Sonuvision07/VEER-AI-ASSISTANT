@@ -137,6 +137,7 @@ object Capabilities {
         Capability("memory_selftest", "Memory accuracy test", Risk.Low),
         Capability("agent_team", "The agent team", Risk.Medium),
         Capability("agent_focus", "Work as one agent", Risk.Low),
+        Capability("speed_report", "Speed report", Risk.Low),
         Capability("sync_now", "Sync with my other devices", Risk.Low),
         Capability("sync_status", "Sync status", Risk.Low),
         Capability("cloud_task", "Send a task to the PC", Risk.Medium),

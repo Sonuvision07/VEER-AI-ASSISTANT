@@ -20,6 +20,7 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import veer_hw
 import veer_mail
 import veer_modules
 import veer_office
@@ -61,6 +62,7 @@ HELP = (
     "/code <task> - AI writes a Python script and sends it as a file (it does NOT run it; to run use /run if you turned it on)\n"
     "/module new <what it should do> - VEER writes a small Python module, builds it in a sandbox, tests, scans and times it (nothing goes live)\n"
     "/module list | show <name> | run <name> <function> <json> | rollback <name> | deploy <name> | remove <name> (deploy and remove need /confirm)\n"
+    "/hw - show the GPU and which local AI models fit it for speed\n"
     "/sync - sync notes with your phone through your VEER sync server now (needs a \"cloud\" section in telegram.json)\n"
     "/ask <question> - ask the AI, answer comes here\n"
     "/run <command> - run a PowerShell command (only if you turned it on; always needs /confirm)\n"
@@ -363,6 +365,8 @@ class Controller:
                 return [("text", 'Use /code <what the script should do>. It needs "gemini_key" in telegram.json.')]
             path = self.do("code", arg)
             return [("file", Path(path)), ("text", "Script written. I did not run it. Read it first.")] if path else [("text", "Could not write that script. Try again with more detail.")]
+        if name == "hw":
+            return [("text", veer_hw.report())]
         if name == "sync":
             return [("text", self.do("sync", "") or "Sync is not set up. Add a \"cloud\" section to telegram.json (see cloud/README.md).")]
         if name == "module":

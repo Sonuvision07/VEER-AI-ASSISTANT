@@ -335,9 +335,24 @@ class LocalTurn private constructor(private val context: Context) {
     private fun askLocalBrain(text: String) {
         Diag.i("local: answering with the local brain")
         _phase.value = LocalPhase.Idle
+        val queue = ArrayDeque<String>()
+        var finished = false
+        var speaking = false
+        // Runs on the main thread: speaks the next finished sentence, or ends the turn when all are spoken.
+        fun pump() {
+            if (speaking) return
+            val next = queue.removeFirstOrNull()
+            if (next != null) {
+                speaking = true
+                afterSpeech = { speaking = false; pump() }
+                say(next)
+            } else if (finished) {
+                reply(LocalResult(""))
+            }
+        }
         kotlin.concurrent.thread(name = "local-brain") {
-            val answer = app.shilex.android.brain.local.LocalChat.reply(context, text)
-            main.post { reply(LocalResult(answer)) }
+            app.shilex.android.brain.local.LocalChat.replyStreaming(context, text) { sentence -> main.post { queue.addLast(sentence); pump() } }
+            main.post { finished = true; pump() }
         }
     }
 
