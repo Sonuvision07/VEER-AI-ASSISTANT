@@ -19,7 +19,20 @@ object VideoJobs {
     private const val CHANNEL = "video"
     private const val NOTIFICATION_ID = 7700
 
+    /** What the last job is doing or how it ended, so VEER can answer "did my video come out?" even if the notification was missed. */
+    @Volatile var lastState = "idle"
+    @Volatile var lastText = ""
+    @Volatile var lastAt = 0L
+
+    fun summary(now: Long = System.currentTimeMillis()): String = when (lastState) {
+        "idle" -> "No video has been made since the app started."
+        else -> "$lastState: $lastText (${(now - lastAt) / 1000} seconds ago)"
+    }
+
     fun notify(context: Context, title: String, text: String, open: PendingIntent? = null, ongoing: Boolean = false) {
+        lastState = if (ongoing) "working" else if (title.contains("ready", true)) "done" else "failed"
+        lastText = text.ifEmpty { title }
+        lastAt = System.currentTimeMillis()
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Video maker", NotificationManager.IMPORTANCE_DEFAULT))
         val builder = NotificationCompat.Builder(context, CHANNEL)

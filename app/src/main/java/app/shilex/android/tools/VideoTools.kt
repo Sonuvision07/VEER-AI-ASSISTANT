@@ -26,7 +26,7 @@ import org.json.JSONObject
 
 /** Makes a Short from an idea in the background and tells the user with a notification when it is ready. */
 object VideoTools {
-    fun all(): List<PhoneTool> = listOf(ShortMake, VideoEdit)
+    fun all(): List<PhoneTool> = listOf(ShortMake, VideoEdit, ShortStatus)
 
     private object ShortMake : PhoneTool {
         override val name = "short_make"
@@ -72,8 +72,15 @@ object VideoTools {
                     VideoJobs.busy.set(false)
                 }
             }
-            return Results.done("Started a ${seconds}-second video. It takes a few minutes (longer videos take longer); a notification says when the Short is ready in Movies/VEER. Tell the user to keep the app open meanwhile.")
+            val notes = if (androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) "" else " Notifications are OFF for VEER, so tell the user to turn them on or ask you with short_status."
+            return Results.done("Started a ${seconds}-second video.$notes Use short_status to check on it; never say it is finished until short_status says done. It takes a few minutes (longer videos take longer); a notification says when the Short is ready in Movies/VEER. Tell the user to keep the app open meanwhile.")
         }
+    }
+
+    private object ShortStatus : PhoneTool {
+        override val name = "short_status"
+        override fun declaration() = Schema.function(name, "Says whether the video being made is still working, finished or failed, and why. Use it when the user asks about their video.")
+        override suspend fun run(args: JSONObject, host: ToolHost): JSONObject = Results.done(VideoJobs.summary())
     }
 
     private val PERMISSION =

@@ -61,9 +61,14 @@ class GeminiText(private val vault: KeyVault, private val client: OkHttpClient =
         } catch (e: IOException) { null }
     }
 
-    fun search(query: String): String = searchRaw("Answer briefly and factually using current web results. Question: $query")
+    fun search(query: String): String {
+        app.shilex.android.brain.SearchCache.get(query)?.let { return it }
+        val answer = searchRaw("Answer briefly and factually using current web results. Question: $query", query)
+        if (!answer.startsWith("(")) app.shilex.android.brain.SearchCache.put(query, answer)
+        return answer
+    }
 
-    fun searchRaw(prompt: String): String {
+    fun searchRaw(prompt: String, query: String? = null): String {
         // Live web search is Google's. In the local-only modes the local brain answers from what it knows, and says so.
         if (LocalBrain.configured(vault) && BrainConfig.mode(vault) != BrainMode.Hybrid) {
             return "(Local brain, no live web: may be out of date)\n" + (askLocalFirst(prompt, null, false) ?: "")
@@ -76,6 +81,10 @@ class GeminiText(private val vault: KeyVault, private val client: OkHttpClient =
                 ?: throw TelegramException("Search gave no answer")
             app.shilex.android.brain.BrainRules.format(answer)
         } catch (e: TelegramException) {
+            // Gemini's free search limit is used up (or it is down): a key-less search still gives live results.
+            query?.let { app.shilex.android.brain.FreeSearch.lookup(it) }?.let {
+                return "(Free web search, Gemini's search limit is used up. Raw results, read them and answer briefly)\n$it"
+            }
             val backup = app.shilex.android.brain.BackupAi.ask(vault, prompt)
             if (backup != null) "(Backup AI, no live web: may be out of date)\n$backup" else throw e
         }
