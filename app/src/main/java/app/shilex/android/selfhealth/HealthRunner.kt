@@ -23,7 +23,7 @@ import app.shilex.android.data.Sealed
 import app.shilex.android.data.SealedPrefs
 import app.shilex.android.data.Settings
 import app.shilex.android.health.HealthRules
-import app.shilex.android.health.Mistakes
+import app.shilex.android.health.MistakeLog
 import app.shilex.android.library.LibraryStore
 import app.shilex.android.memory.MemoryRules
 import app.shilex.android.memory.MemoryStore
@@ -167,7 +167,7 @@ object HealthRunner {
     }
 
     private fun errors(c: Context): List<Check> {
-        val stats = Mistakes.load(c.filesDir)
+        val stats = MistakeLog.load(c.filesDir)
         val log = runCatching { File(c.filesDir, DiagFile.NAME).takeIf { it.exists() }?.readText().orEmpty() }.getOrDefault("")
         val r = ErrorAnalysis.analyse(stats, HealthRules.warnings(log, 60), System.currentTimeMillis())
         return if (r.tools.none { it.recent && it.rate >= 50 }) listOf(Check("errors", "repeating errors", Level.Ok, if (r.tools.isEmpty()) "none" else "${r.tools.size} tools with old failures; run the error analysis"))
@@ -205,7 +205,7 @@ object HealthRunner {
     fun regressionText(c: Context): String = Regression.run(RegressionCases.pure() + RegressionCases.device(c)).text()
 
     fun errorText(c: Context): String {
-        val stats = Mistakes.load(c.filesDir)
+        val stats = MistakeLog.load(c.filesDir)
         val log = runCatching { File(c.filesDir, DiagFile.NAME).takeIf { it.exists() }?.readText().orEmpty() }.getOrDefault("")
         return ErrorAnalysis.text(ErrorAnalysis.analyse(stats, HealthRules.warnings(log, 60), System.currentTimeMillis()))
     }
