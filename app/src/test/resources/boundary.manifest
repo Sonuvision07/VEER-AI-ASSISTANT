@@ -6,6 +6,7 @@ risk:app_list=Low
 risk:app_status=Medium
 risk:audit_log=Low
 risk:backup_verify=Low
+risk:book_tickets=Financial
 risk:brain_ask=Low
 risk:brain_route=Low
 risk:brain_status=Low
