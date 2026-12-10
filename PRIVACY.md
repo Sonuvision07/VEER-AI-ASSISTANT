@@ -234,3 +234,6 @@ VEER has ten specialist agents led by a Mission Controller. When you start a tea
 
 ## Sync (optional)
 If you set up your own sync server, your notes, knowledge, profile facts and routines (and the PC's notes file) are encrypted on the device with a key made from your passphrase before they leave it. The server you run sees only ids, kinds, times, device names and ciphertext. Tasks sent to the PC and their results are encrypted the same way. Cloud backups are the same encrypted backup file as the local one. Money, health, chats, API keys and tokens are never synced. With no server set up, nothing is sent anywhere.
+
+## Library (saved knowledge)
+Pages, search answers and documents you save to VEER's library are stored encrypted on the phone only. They are not synced and not part of the backup. Saving from a link or a search contacts that site or your search provider; searching, comparing and checking the library do not use the internet.
