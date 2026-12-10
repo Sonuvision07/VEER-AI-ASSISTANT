@@ -36,6 +36,7 @@ import app.shilex.android.tools.MoneyTools
 import app.shilex.android.tools.CodingTools
 import app.shilex.android.tools.VideoTools
 import app.shilex.android.tools.LibraryTools
+import app.shilex.android.tools.SelfHealthTools
 import app.shilex.android.tools.SpeedTools
 import app.shilex.android.tools.SyncTools
 import app.shilex.android.tools.WorkforceTools
@@ -64,7 +65,7 @@ class TaskTest {
     fun everyToolIsInTheRegistry() {
         val tools = (
             CommsTools.all() + ClockTools.all() + ReminderTools.all() + MediaTools.all() + InfoTools.all() +
-                ScreenTools.all() + AppTools.all() + BookingTools.all() + DeviceTools.all() + NotifyTools.all() + CalendarTools.all() + MailTools.all() + MemoryTools.all() + ImageTools.all() + VisionTools.all() + MathTools.all() + MarketTools.all() + BriefingTools.all() + TelegramTools.all() + MoneyTools.all() + CodingTools.all() + VideoTools.all() + WorkforceTools.all() + SecurityTools.all() + MeetingTools.all() + ProfileTools.all() + ListTools.all() + WebTools.all() + BrainTools.all() + CreatorTools.all() + GrowthTools.all() + DocTools.all() + FinanceTools.all() + GuardTools.all() + LocalBrainTools.all() + LayerTools.all() + DecisionTools.all() + SkillTools.all() + AgentTools.all() + PaymentTools.all() + HealthTools.all() + BusinessTools.all() + PcTools.all() + SyncTools.all() + SpeedTools.all() + LibraryTools.all()
+                ScreenTools.all() + AppTools.all() + BookingTools.all() + DeviceTools.all() + NotifyTools.all() + CalendarTools.all() + MailTools.all() + MemoryTools.all() + ImageTools.all() + VisionTools.all() + MathTools.all() + MarketTools.all() + BriefingTools.all() + TelegramTools.all() + MoneyTools.all() + CodingTools.all() + VideoTools.all() + WorkforceTools.all() + SecurityTools.all() + MeetingTools.all() + ProfileTools.all() + ListTools.all() + WebTools.all() + BrainTools.all() + CreatorTools.all() + GrowthTools.all() + DocTools.all() + FinanceTools.all() + GuardTools.all() + LocalBrainTools.all() + LayerTools.all() + DecisionTools.all() + SkillTools.all() + AgentTools.all() + PaymentTools.all() + HealthTools.all() + BusinessTools.all() + PcTools.all() + SyncTools.all() + SpeedTools.all() + LibraryTools.all() + SelfHealthTools.all()
             ).map { it.name }
         assertEquals(tools.toSet(), Capabilities.tools)
         assertNull(Capabilities.of("pay_now"))

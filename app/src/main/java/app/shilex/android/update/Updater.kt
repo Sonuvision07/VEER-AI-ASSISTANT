@@ -189,6 +189,7 @@ object Updater {
         installing = update
         mutable.value = UpdateState.Downloading(update, 0)
         scope.launch {
+            runCatching { app.shilex.android.selfhealth.SafeUpdate.beforeInstall(app) } // data snapshot first, so a bad build can be rolled back
             try {
                 downloadAndCommit(app, update)
             } catch (e: Exception) {

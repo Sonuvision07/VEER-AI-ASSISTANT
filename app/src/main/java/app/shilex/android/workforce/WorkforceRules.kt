@@ -87,7 +87,7 @@ object WorkforceRules {
         ),
         Agent(
             Role.System, "System Agent", "Infrastructure: the assistant's own health, models, the home AI server, PC setup, backups and settings.",
-            setOf("self_check", "check_new_models", "test_models", "improvement_ideas", "my_mistakes", "device_control", "open_settings_panel", "pc_command", "memory_selftest"),
+            setOf("self_check", "check_new_models", "test_models", "improvement_ideas", "my_mistakes", "device_control", "open_settings_panel", "pc_command", "memory_selftest", "health_check", "health_repair", "backup_verify"),
             Risk.Medium, "At least 3 numbered steps, each with a check that it worked.", listOf(Role.Security, Role.Quality),
         ),
         Agent(
