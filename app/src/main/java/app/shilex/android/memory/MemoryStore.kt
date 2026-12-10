@@ -18,9 +18,10 @@ class MemoryStore(context: Context) {
 
     private fun layer(project: String) = if (project.isEmpty()) MemoryLayer.Semantic else MemoryLayer.Project
 
-    fun notes(): List<Note> = array(NOTES).let { a ->
+    /** Decoded once and kept until something is written (the decrypt + JSON + vector decode is the slow part of every lookup). */
+    fun notes(): List<Note> = notesCache ?: array(NOTES).let { a ->
         (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { Note(it.optString("t"), it.optLong("at"), Semantic.decode(it.optString("v")), it.optString("p")) } }
-    }
+    }.also { notesCache = it }
 
     /** The project new notes and knowledge belong to; empty is the general memory. */
     var activeProject: String
@@ -119,11 +120,11 @@ class MemoryStore(context: Context) {
         saveNotes(notes().map { n -> vectors[n.text]?.let { n.copy(vec = it) } ?: n })
     }
 
-    fun knowledge(): List<Knowledge> = array(KNOWLEDGE).let { a ->
+    fun knowledge(): List<Knowledge> = knowledgeCache ?: array(KNOWLEDGE).let { a ->
         (0 until a.length()).mapNotNull { i ->
             a.optJSONObject(i)?.let { Knowledge(it.optString("title"), it.optString("t"), it.optLong("at"), Semantic.decode(it.optString("v")), it.optString("p")) }
         }
-    }
+    }.also { knowledgeCache = it }
 
     /** Saves or replaces the item with the same title. */
     fun addKnowledge(item: Knowledge, source: String = "") {
@@ -149,19 +150,25 @@ class MemoryStore(context: Context) {
         return gone.size
     }
 
-    private fun saveKnowledge(items: List<Knowledge>) = prefs.edit().putString(
-        KNOWLEDGE,
-        JSONArray(items.map { JSONObject().put("title", it.title).put("t", it.text).put("at", it.atMillis).put("p", it.project).apply { it.vec?.let { v -> put("v", Semantic.encode(v)) } } }).toString(),
-    ).apply()
+    private fun saveKnowledge(items: List<Knowledge>) {
+        prefs.edit().putString(
+            KNOWLEDGE,
+            JSONArray(items.map { JSONObject().put("title", it.title).put("t", it.text).put("at", it.atMillis).put("p", it.project).apply { it.vec?.let { v -> put("v", Semantic.encode(v)) } } }).toString(),
+        ).apply()
+        invalidate() // after the write, so a reader in between can't keep the old copy
+    }
 
     fun clearNotes() = saveNotes(emptyList())
 
     fun savedRoutines() = routines().filter { it !== MemoryRules.GOOD_MORNING }
 
-    private fun saveNotes(notes: List<Note>) = prefs.edit().putString(
-        NOTES,
-        JSONArray(notes.map { JSONObject().put("t", it.text).put("at", it.atMillis).put("p", it.project).apply { it.vec?.let { v -> put("v", Semantic.encode(v)) } } }).toString(),
-    ).apply()
+    private fun saveNotes(notes: List<Note>) {
+        prefs.edit().putString(
+            NOTES,
+            JSONArray(notes.map { JSONObject().put("t", it.text).put("at", it.atMillis).put("p", it.project).apply { it.vec?.let { v -> put("v", Semantic.encode(v)) } } }).toString(),
+        ).apply()
+        invalidate()
+    }
 
     private fun writeRoutines(routines: List<Routine>) = prefs.edit().putString(
         ROUTINES,
@@ -170,9 +177,19 @@ class MemoryStore(context: Context) {
 
     private fun array(key: String) = runCatching { JSONArray(prefs.getString(key, "[]")) }.getOrDefault(JSONArray())
 
-    private companion object {
-        const val NOTES = "notes"
-        const val ROUTINES = "routines"
-        const val KNOWLEDGE = "knowledge"
+    companion object {
+        @Volatile private var notesCache: List<Note>? = null
+        @Volatile private var knowledgeCache: List<Knowledge>? = null
+
+        /** Forgets what was read, so the next lookup reads the stored copy again. Called on every write, and after a restore. */
+        fun invalidate() {
+            notesCache = null
+            knowledgeCache = null
+            MemorySearch.clearCache()
+        }
+
+        private const val NOTES = "notes"
+        private const val ROUTINES = "routines"
+        private const val KNOWLEDGE = "knowledge"
     }
 }

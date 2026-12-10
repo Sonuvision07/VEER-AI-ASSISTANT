@@ -42,6 +42,7 @@ import app.shilex.android.tools.MoneyTools
 import app.shilex.android.tools.SecurityTools
 import app.shilex.android.tools.TelegramTools
 import app.shilex.android.tools.VideoTools
+import app.shilex.android.tools.SpeedTools
 import app.shilex.android.tools.SyncTools
 import app.shilex.android.tools.WorkforceTools
 import app.shilex.android.tools.BookingTools
@@ -87,6 +88,7 @@ import java.util.Collections
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
@@ -114,7 +116,7 @@ class ToolRunner(
             // Play build: no tool lets Gemini read or operate the screen (Play's Accessibility policy).
             (if (BuildConfig.AI_SCREEN_CONTROL) ScreenTools.all() + BookingTools.all() else emptyList()) +
             AppTools.all() + DeviceTools.all() + NotifyTools.all() + CalendarTools.all() + MailTools.all() + MemoryTools.all() + ImageTools.all() + VisionTools.all() + MathTools.all() + MarketTools.all() + MeetingTools.all() + ProfileTools.all() + ListTools.all() + WebTools.all() + BrainTools.all() + CreatorTools.all() + GrowthTools.all() + DocTools.all() + FinanceTools.all() + GuardTools.all() + LocalBrainTools.all() + LayerTools.all() + DecisionTools.all() + SkillTools.all() +
-            AgentTools.all() + PaymentTools.all() + HealthTools.all() + BusinessTools.all() + PcTools.all() + BriefingTools.all() + CodingTools.all() + MoneyTools.all() + SecurityTools.all() + TelegramTools.all() + VideoTools.all() + WorkforceTools.all() + SyncTools.all()
+            AgentTools.all() + PaymentTools.all() + HealthTools.all() + BusinessTools.all() + PcTools.all() + BriefingTools.all() + CodingTools.all() + MoneyTools.all() + SecurityTools.all() + TelegramTools.all() + VideoTools.all() + WorkforceTools.all() + SyncTools.all() + SpeedTools.all()
         ).associateBy { it.name }
 
     private val duplicates = DuplicateGuard()
@@ -139,7 +141,8 @@ class ToolRunner(
         calls.forEach { used += SkippedSteps.Used(it.name, it.args.optString("action")) }
         if (calls.any { it.name in DICTATION_TOOLS }) dictatingAt = android.os.SystemClock.elapsedRealtime()
         scope.launch(Dispatchers.Default) {
-            val results = calls.map { call ->
+            val batchStart = System.nanoTime()
+            val results = runPlanned(calls) { call ->
                 // Only tools in the capability registry run; the model can't invent others.
                 val capability = Capabilities.of(call.name)
                 val tool = tools[call.name]?.takeIf { capability != null }
@@ -217,8 +220,21 @@ class ToolRunner(
                 ActivityLog.add(ActivityLog.Entry(capability?.title ?: ActivityLog.toolLabel(call.name), outcome, local = false))
                 FunctionResult(call.id, call.name, response)
             }
+            if (calls.size > 1) app.shilex.android.speed.Perf.record(app.shilex.android.speed.Op.MultiStep, (System.nanoTime() - batchStart) / 1_000_000)
             answer(results.filterNot { it.id in cancelled })
         }
+    }
+
+    /** Plain reads that sit next to each other run together; everything else runs one at a time, in order. Results keep the call order. */
+    private suspend fun runPlanned(calls: List<FunctionCall>, one: suspend (FunctionCall) -> FunctionResult): List<FunctionResult> {
+        val out = arrayOfNulls<FunctionResult>(calls.size)
+        for (batch in app.shilex.android.speed.ParallelPlan.batches(calls.map { it.name })) {
+            if (batch.size == 1) out[batch[0]] = one(calls[batch[0]])
+            else kotlinx.coroutines.coroutineScope {
+                batch.map { i -> i to async { one(calls[i]) } }.forEach { (i, d) -> out[i] = d.await() }
+            }
+        }
+        return out.map { it!! }
     }
 
     fun cancel(ids: List<String>) {

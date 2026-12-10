@@ -29,7 +29,11 @@ class LocalActions(private val context: Context) {
 
     private val nav = NavActions(context)
 
-    fun run(command: LocalCommand, heardFrom: Long = android.os.SystemClock.elapsedRealtime()): LocalResult = when (command) {
+    /** Times the action itself (not the listening before it) for the speed report. */
+    fun run(command: LocalCommand, heardFrom: Long = android.os.SystemClock.elapsedRealtime()): LocalResult =
+        app.shilex.android.speed.Perf.time(app.shilex.android.speed.Op.SimpleCommand) { runCommand(command, heardFrom) }
+
+    private fun runCommand(command: LocalCommand, heardFrom: Long): LocalResult = when (command) {
         is LocalCommand.SetVolume -> setVolume(command.percent)
         is LocalCommand.StepVolume -> {
             val direction = if (command.up) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
