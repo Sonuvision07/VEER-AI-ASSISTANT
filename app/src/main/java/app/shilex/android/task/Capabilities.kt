@@ -101,6 +101,7 @@ object Capabilities {
         Capability("scam_check", "Check a message for scams", Risk.Low),
         Capability("security_check", "Phone safety check-up", Risk.Medium),
         Capability("short_make", "Make a Short video", Risk.Medium),
+        Capability("short_status", "Check the video", Risk.Low),
         Capability("creator_research", "Creator research", Risk.Medium),
         Capability("write_script", "Write a script", Risk.Medium),
         Capability("title_thumbnail_ideas", "Titles and thumbnails", Risk.Medium),

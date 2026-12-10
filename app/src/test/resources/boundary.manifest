@@ -112,6 +112,7 @@ risk:set_timer=Low
 risk:share_image=High
 risk:share_to_youtube=High
 risk:short_make=Medium
+risk:short_status=Low
 risk:skill_design=Medium
 risk:skill_enable=High
 risk:skill_manage=Medium

@@ -69,7 +69,7 @@ class VideoMaker(private val context: Context, private val voice: String) {
             ?: throw VideoException("Gemini didn't write a usable plan. Try again with a clearer idea.")
 
         progress("Drawing ${plan.scenes.size} pictures")
-        val images = drawPictures(key, plan)
+        val images = drawPictures(key, plan, progress)
 
         progress("Recording the voice")
         val wav = speak(key, plan.scenes.joinToString(" ") { it.narration })
@@ -86,29 +86,33 @@ class VideoMaker(private val context: Context, private val voice: String) {
 
     // ---- pictures ----
 
-    private fun drawPictures(key: String, plan: Plan): List<File> {
-        val models = client.newCall(Request.Builder().url("$API/models?pageSize=200").header("x-goog-api-key", key).build()).execute()
-            .use { r -> if (r.isSuccessful) r.body?.string().orEmpty() else "" }
-        val model = ImageParse.pickModel(models.ifEmpty { "{}" })
-            ?: throw VideoException("This Gemini key has no picture model. Pictures may need billing turned on in Google AI Studio.")
+    /** Never fails the whole video: Gemini first, then a free picture service, then a plain card. */
+    private fun drawPictures(key: String, plan: Plan, progress: (String) -> Unit): List<File> {
+        val models = runCatching {
+            client.newCall(Request.Builder().url("$API/models?pageSize=200").header("x-goog-api-key", key).build()).execute()
+                .use { r -> if (r.isSuccessful) r.body?.string().orEmpty() else "" }
+        }.getOrDefault("")
+        var model = ImageParse.pickModel(models.ifEmpty { "{}" })
+        var geminiFailures = 0
+        var freeFailures = 0
         val files = mutableListOf<File>()
-        var failures = 0
         plan.scenes.forEachIndexed { i, scene ->
             val file = File(work, "scene$i.img")
-            val picture = runCatching { image(key, model, scene.imagePrompt) }.getOrNull()
-            if (picture != null) {
-                file.writeBytes(picture.bytes)
-                files += file
-            } else {
-                failures++
-                // Keep going with the previous picture rather than losing the whole video.
-                val previous = files.lastOrNull() ?: return@forEachIndexed
-                previous.copyTo(file, overwrite = true)
-                files += file
+            val gemini = if (model != null) runCatching { image(key, model!!, scene.imagePrompt) }.getOrNull() else null
+            when {
+                gemini != null -> file.writeBytes(gemini.bytes)
+                else -> {
+                    if (model != null && ++geminiFailures >= 2) model = null // limit or billing: stop asking Gemini
+                    if (!PictureFallback.download(scene.imagePrompt, i + 1, file)) {
+                        freeFailures++
+                        PictureFallback.card(i, file)
+                    }
+                }
             }
+            files += file
         }
-        if (files.size < plan.scenes.size) throw VideoException("Gemini couldn't draw the pictures (limit or billing). Try again later.")
-        if (failures > plan.scenes.size / 2) throw VideoException("Most pictures failed. Try again later.")
+        if (geminiFailures > 0 || model == null) progress("Gemini couldn't draw, used another picture source")
+        if (freeFailures == plan.scenes.size) progress("Pictures not available now, using plain colour cards")
         return files
     }
 
