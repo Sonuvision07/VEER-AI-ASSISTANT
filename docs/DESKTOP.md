@@ -1,0 +1,28 @@
+# VEER Desktop (VEER on the PC)
+
+The VEER assistant on your Windows PC, with the same memory as the phone.
+
+## Start
+1. Python 3.10+ and `pip install cryptography` (only for sync).
+2. In `windows/`: `python veer_desktop.py`. First run makes `%USERPROFILE%\VEER\desktop.json` with a private token.
+3. Add an AI to `desktop.json`: `"ollama_url": "http://127.0.0.1:11434", "model": "llama3.1"` for your own server, and/or `"gemini_key": "..."`. If `telegram.json` is already there, its `gemini_key` and `cloud` section are used automatically.
+4. Open the link the program prints (`http://127.0.0.1:8770/?t=...`) in Chrome or Edge. Buttons: mic (speak), speaker (read replies aloud). Voice uses the browser's own speech; nothing extra to install.
+
+## What it does
+Chat in Hinglish or any language; remember and recall notes; keep lasting facts ("name: Sonu"); forget; web search (Gemini's Google search while its free limit lasts, then DuckDuckGo with no key); read a public https page; sync now.
+
+## Same memory as the phone
+Notes, knowledge, facts and routines use the phone's item ids and the same end-to-end encrypted sync server (`docs/SYNC.md`, `"cloud"` section, same account and passphrase). The PC syncs every minute. Notes added on the PC show up on the phone after its next sync and the other way round.
+
+## Safety (same rules as the phone)
+- Only a fixed list of tools (`TOOLS` in `veer_desktop.py`). No shell, no files, no settings, no way to change a rule. A test checks no tool name suggests running programs or changing files.
+- After a web search or page was read, saving or deleting memory in that same turn is refused (web text can't steer it), like the phone's rule.
+- The page opens only on this PC: bound to 127.0.0.1, private token in the link, other host names (DNS rebinding) and other websites are refused. Requests are never logged.
+- The sync key is made from your passphrase on this PC; the server sees only ciphertext.
+
+## Honest limits
+- It is a chat assistant, not the whole phone app. Not on the PC: phone control, camera, notifications, Short videos, the library/knowledge tools, workforce agents, health check. Those stay on the phone (and the Telegram PC agent keeps doing PC tasks).
+- Tools are called through a plain text line, so a small local model may sometimes answer without using a tool. Gemini or a bigger model does this better.
+- Voice needs Chrome or Edge and an internet connection for recognition (the browser sends speech to its own service). Hindi is set; change `r.lang` in the page for another language.
+- Only notes, knowledge, facts and routines sync. Money, health, chat history, keys are never synced.
+- Windows only tested by unit tests (and a real local server in the tests), not on your PC.

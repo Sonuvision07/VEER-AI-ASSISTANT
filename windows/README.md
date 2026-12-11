@@ -126,3 +126,6 @@ Then `/sync` syncs the notes file now, and the agent also does it every 60 s and
 
 ## Health and watchdog (veer_watchdog.py)
 `/health` shows whether the local AI server answers, free disk space and GPU heat. To let the agent restart a crashed **local** Ollama, add `"watchdog": {"enabled": true}` to `telegram.json` (optional `"ollama_url"`). It tries at most 3 times an hour with growing waits, never touches a remote server, and changes nothing else. See `docs/HEALTH.md`.
+
+## VEER Desktop (veer_desktop.py)
+Chat assistant on the PC with voice and phone-synced memory: `python veer_desktop.py`, then open the printed link. See `docs/DESKTOP.md`.
