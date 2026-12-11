@@ -26,3 +26,6 @@ Notes, knowledge, facts and routines use the phone's item ids and the same end-t
 - Voice needs Chrome or Edge and an internet connection for recognition (the browser sends speech to its own service). Hindi is set; change `r.lang` in the page for another language.
 - Only notes, knowledge, facts and routines sync. Money, health, chat history, keys are never synced.
 - Windows only tested by unit tests (and a real local server in the tests), not on your PC.
+
+## Gaali mode (optional, off by default)
+Say "gaali mode on" and VEER saves the fact `style: gaali mode on`; from then on it talks like a close friend in casual Hinglish banter with everyday swear words, as light roasting. "Gaali mode off" removes it. Because it is a normal profile fact it syncs, so phone and PC both switch together. Limits written into the instructions: no slurs about caste, religion, gender, disability, race or any community; no abusing any other person by name; it stops when you sound sad, worried or unwell, for money and safety steps, and in anything written for other people (emails, messages, posts, captions, videos). A web page can't turn it on (same rule as all memory writes).

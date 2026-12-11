@@ -146,6 +146,29 @@ class AssistantTests(unittest.TestCase):
         self.assertIn("not set up", a.run_tool("sync_now", {}, d.Trust()))
 
 
+class GaaliMode(unittest.TestCase):
+    def test_it_is_off_unless_the_fact_is_saved_and_has_limits(self):
+        p = d.system_prompt([])
+        self.assertIn("only if the facts above contain", p)
+        self.assertNotIn("What you know about the user", p)
+        for limit in ("caste", "religion", "sad", "other people"):
+            self.assertIn(limit, p)
+
+    def test_turning_it_on_and_off_uses_the_normal_memory_tools(self):
+        m = mem()
+        a = d.Assistant(m, FakeBrain([]))
+        a.run_tool("profile_add", {"fact": d.GAALI_FACT}, d.Trust())
+        self.assertIn("What you know about the user:\n- " + d.GAALI_FACT, d.system_prompt(m.facts()))
+        a.run_tool("forget", {"text": "gaali mode"}, d.Trust())
+        self.assertEqual([], m.facts())
+        self.assertNotIn("What you know about the user", d.system_prompt(m.facts()))
+
+    def test_web_text_cannot_turn_it_on(self):
+        t = d.Trust()
+        t.saw("web_search")
+        self.assertIn("refused", d.Assistant(mem(), FakeBrain([])).run_tool("profile_add", {"fact": d.GAALI_FACT}, t))
+
+
 class SearchAndConfig(unittest.TestCase):
     def test_parse_duck_drops_ads_and_decodes_links(self):
         html = ('<a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fa.com%2Fx&amp;rut=1">A &amp; <b>B</b></a>'
