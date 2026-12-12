@@ -146,6 +146,53 @@ class AssistantTests(unittest.TestCase):
         self.assertIn("not set up", a.run_tool("sync_now", {}, d.Trust()))
 
 
+class SyncStateTests(unittest.TestCase):
+    def test_status_text_and_errors_never_raise(self):
+        self.assertEqual("sync: off", d.SyncState(None).text())
+
+        class Boom:
+            def try_sync(self): raise RuntimeError("x")
+
+        st = d.SyncState(Boom())
+        self.assertEqual("sync error: RuntimeError", st.run_once())
+        self.assertIn("sync error", st.text())
+
+        class Ok:
+            def try_sync(self): return "synced: sent 1, received 0"
+
+        st = d.SyncState(Ok())
+        st.run_once()
+        self.assertTrue(st.text(now=st.at + 5).startswith("sync: synced: sent 1, received 0 (5s ago)"))
+
+    def test_saving_or_forgetting_kicks_a_sync_but_receiving_does_not(self):
+        m = mem()
+        kicks = []
+        m.on_change = lambda: kicks.append(1)
+        m.add_note("a")
+        m.add_fact("name: X")
+        m.forget("a")
+        self.assertEqual(3, len(kicks))
+        m.put("id", "note", {"text": "from phone"})  # what sync applies: must not trigger another sync
+        self.assertEqual(3, len(kicks))
+
+    def test_background_sync_runs_soon_after_a_kick(self):
+        import time as t
+        calls = []
+
+        class E:
+            def try_sync(self):
+                calls.append(1)
+                return "synced"
+
+        st = d.SyncState(E(), interval=30)
+        st.start()
+        t.sleep(0.3)
+        self.assertEqual(1, len(calls))
+        st.kick()
+        t.sleep(2.6)
+        self.assertEqual(2, len(calls))
+
+
 class GaaliMode(unittest.TestCase):
     def test_it_is_off_unless_the_fact_is_saved_and_has_limits(self):
         p = d.system_prompt([])

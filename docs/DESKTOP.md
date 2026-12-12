@@ -12,7 +12,7 @@ The VEER assistant on your Windows PC, with the same memory as the phone.
 Chat in Hinglish or any language; remember and recall notes; keep lasting facts ("name: Sonu"); forget; web search (Gemini's Google search while its free limit lasts, then DuckDuckGo with no key); read a public https page; sync now.
 
 ## Same memory as the phone
-Notes, knowledge, facts and routines use the phone's item ids and the same end-to-end encrypted sync server (`docs/SYNC.md`, `"cloud"` section, same account and passphrase). The PC syncs every minute. Notes added on the PC show up on the phone after its next sync and the other way round.
+Notes, knowledge, facts and routines use the phone's item ids and the same end-to-end encrypted sync server (`docs/SYNC.md`, `"cloud"` section, same account and passphrase). The PC syncs every minute and also a couple of seconds after it saves or forgets something; the page header shows how the last sync went. Notes added on the PC show up on the phone after its next sync and the other way round.
 
 ## Safety (same rules as the phone)
 - Only a fixed list of tools (`TOOLS` in `veer_desktop.py`). No shell, no files, no settings, no way to change a rule. A test checks no tool name suggests running programs or changing files.
