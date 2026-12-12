@@ -35,3 +35,8 @@ Say "gaali mode on" and VEER saves the fact `style: gaali mode on`; from then on
 - **Fast:** answers appear as they are written (with your Ollama server) and are spoken sentence by sentence, so you hear the start while the rest is still coming.
 - **Instant, no AI:** time ("time kya hua"), date, arithmetic ("12 x 3", "2^10") and timers ("5 minute ka timer") answer at once. Timers ring in the page (keep it open). Maths is plain arithmetic only.
 - Limits: voice needs Chrome or Edge (speech goes to the browser's own service); in hands-free mode a noisy room or loud speakers can make it hear itself, headphones help. A timer is lost if the page is closed. Gemini answers arrive whole (no piece by piece).
+
+## Several things at once (background tasks)
+Say `bg: <task>` (or "peeche: ...") or just ask for a long job ("do phones ka comparison karke batao"); VEER starts it on its own and you keep chatting. When it finishes, the result appears in the chat (and is read aloud in hands-free mode). `jobs` lists them, `cancel 2` stops one. Up to 4 at a time, each stops waiting after 3 minutes. Timers also run alongside.
+Safety: a background task is read-only. It can search, read public pages and recall, but cannot save, forget, sync or start more tasks. Web text can't start a task either (same rule as memory writes).
+Limits: tasks live only while the program runs (closing it loses them); a task that is "cancelled" or "timed out" stops being waited for, the AI call itself may finish quietly in the background; several tasks at once use more of your Gemini limit or your PC's GPU, so a small PC will answer slower.

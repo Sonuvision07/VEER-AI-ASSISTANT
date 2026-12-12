@@ -236,6 +236,93 @@ class StreamTests(unittest.TestCase):
         self.assertIn("did not answer", "".join(d.Brain({"ollama_url": "http://x"}, down).chat_stream("s", [])))
 
 
+class JobsTests(unittest.TestCase):
+    class Worker:
+        def __init__(self, gate, answer="done!"):
+            self.gate, self.answer = gate, answer
+
+        def reply(self, task):
+            self.gate.wait(5)
+            return f"{self.answer}: {task}"
+
+    def wait_for(self, cond, secs=3):
+        import time as t
+        end = t.time() + secs
+        while t.time() < end and not cond():
+            t.sleep(0.02)
+        return cond()
+
+    def test_several_tasks_run_at_the_same_time_and_report_once(self):
+        gate = threading.Event()
+        jobs = d.Jobs(lambda: self.Worker(gate))
+        self.assertIn("started task #1", jobs.start("research A"))
+        self.assertIn("started task #2", jobs.start("research B"))
+        self.assertEqual([], jobs.take_finished())  # both still running at once
+        self.assertIn("#1 running", jobs.text())
+        self.assertIn("#2 running", jobs.text())
+        gate.set()
+        self.assertTrue(self.wait_for(lambda: len(jobs.items) == 2 and all(j["state"] == "done" for j in jobs.items.values())))
+        got = jobs.take_finished()
+        self.assertEqual(["done!: research A", "done!: research B"], sorted(g["result"] for g in got))
+        self.assertEqual([], jobs.take_finished())  # each result is shown once
+
+    def test_limit_cancel_timeout_and_failure(self):
+        gate = threading.Event()
+        now = [1000.0]
+        jobs = d.Jobs(lambda: self.Worker(gate), clock=lambda: now[0])
+        for i in range(d.Jobs.MAX_RUNNING):
+            jobs.start(f"t{i}")
+        self.assertIn("already", jobs.start("one too many"))
+        self.assertEqual("no task given", jobs.start("   "))
+        self.assertIn("cancelled", jobs.cancel(1))
+        self.assertIn("no such", jobs.cancel(1))
+        self.assertIn("started", jobs.start("now there is room"))
+        now[0] += d.Jobs.TIMEOUT + 1
+        out = jobs.take_finished()
+        self.assertTrue(all(o["state"] == "timed out" for o in out) and out)
+        gate.set()
+
+        def boom():
+            raise RuntimeError("x")
+        bad = d.Jobs(boom)
+        bad.start("x")
+        self.assertTrue(self.wait_for(lambda: bad.items[1]["state"] == "failed"))
+
+    def test_workers_are_read_only_and_cannot_start_jobs(self):
+        brain = FakeBrain([])
+        w = d.Assistant(mem(), brain, jobs=d.Jobs(lambda: None), readonly=True)
+        for tool, args in (("remember", {"text": "x"}), ("forget", {"text": "x"}), ("profile_add", {"fact": "a: b"}), ("background", {"task": "x"}), ("sync_now", {})):
+            self.assertIn("refused", w.run_tool(tool, args, d.Trust()), tool)
+        self.assertEqual({}, w.memory.snapshot())
+        self.assertNotIn("refused", w.run_tool("recall", {"query": "x"}, d.Trust()))
+
+    def test_web_text_cannot_start_a_job(self):
+        t = d.Trust()
+        t.saw("web_search")
+        self.assertIn("refused", t.check("background"))
+
+    def test_direct_commands_and_the_ai_tool(self):
+        gate = threading.Event()
+        jobs = d.Jobs(lambda: self.Worker(gate))
+        a = d.Assistant(mem(), FakeBrain([]), jobs=jobs)  # the AI is never asked for these
+        out = "".join(v for k, v in a.reply_stream("bg: compare two phones") if k == "text")
+        self.assertIn("started task #1", out)
+        self.assertIn("#1 running", "".join(v for k, v in a.reply_stream("jobs") if k == "text"))
+        self.assertIn("cancelled", "".join(v for k, v in a.reply_stream("cancel 1") if k == "text"))
+        tool = d.Assistant(mem(), FakeBrain(['TOOL: {"name":"background","args":{"task":"research x"}}', "Shuru kar diya."]), jobs=jobs)
+        self.assertEqual("Shuru kar diya.", tool.reply("research x peeche karo"))
+        self.assertIn("#2", jobs.text())
+        gate.set()
+
+    def test_chat_stays_free_while_a_job_runs(self):
+        gate = threading.Event()
+        jobs = d.Jobs(lambda: self.Worker(gate))
+        jobs.start("long")
+        a = d.Assistant(mem(), FakeBrain(["hello"]), jobs=jobs)
+        self.assertEqual("hello", a.reply("hi"))  # answered although the job is still running
+        gate.set()
+
+
 class SyncStateTests(unittest.TestCase):
     def test_status_text_and_errors_never_raise(self):
         self.assertEqual("sync: off", d.SyncState(None).text())
@@ -390,6 +477,11 @@ class ServerTests(unittest.TestCase):
         code, out = self.req("/chat-stream", token="tok", data=body)
         self.assertEqual(200, code)
         self.assertEqual("2+3 = 5", json.loads(out.decode().splitlines()[0])["text"])
+
+    def test_jobs_endpoint_needs_the_token(self):
+        self.assertEqual(404, self.req("/jobs")[0])
+        self.assertEqual(404, self.req("/jobs", token="bad")[0])
+        self.assertEqual(200, self.req("/jobs", token="tok")[0])
 
     def test_status_needs_the_token(self):
         self.assertEqual(404, self.req("/status")[0])
