@@ -96,6 +96,8 @@ class Memory:
         with self.lock:
             return dict(self.items)
 
+    on_change = None  # set by the app: called after the assistant (not the sync itself) changed something
+
     def put(self, id_: str, kind: str, payload: dict) -> None:
         if kind in self.kinds and isinstance(payload, dict):
             with self.lock:
@@ -113,6 +115,8 @@ class Memory:
         if not text:
             return "nothing to save"
         self.put(veer_sync.item_id("note", "", text), "note", {"text": text, "project": "", "at": int(self.clock() * 1000)})
+        if self.on_change:
+            self.on_change()
         return "saved"
 
     def add_fact(self, fact: str) -> str:
@@ -120,6 +124,8 @@ class Memory:
         if not fact:
             return "nothing to save"
         self.put(profile_id(fact), "profile", {"text": fact})
+        if self.on_change:
+            self.on_change()
         return "saved"
 
     def text_of(self, kind: str, p: dict) -> str:
@@ -150,6 +156,8 @@ class Memory:
                 self.items.pop(i)
             if hits:
                 self._save()
+        if hits and self.on_change:
+            self.on_change()
         return f"deleted {min(len(hits), 3)}" if hits else "nothing matched"
 
     def facts(self) -> list[str]:
@@ -329,6 +337,49 @@ class Assistant:
         return text
 
 
+class SyncState:
+    """Runs the sync in the background, right after a change (not only every minute), and remembers how the last one went."""
+
+    def __init__(self, engine, interval: float = 60.0):
+        self.engine, self.interval = engine, interval
+        self.last = "not set up" if engine is None else "waiting for the first sync"
+        self.at = 0.0
+        self.kick_event = threading.Event()
+
+    def run_once(self) -> str:
+        if self.engine is None:
+            return self.last
+        try:
+            self.last = self.engine.try_sync()
+        except Exception as e:  # sync never stops the assistant
+            self.last = f"sync error: {type(e).__name__}"
+        self.at = time.time()
+        return self.last
+
+    def kick(self) -> None:
+        self.kick_event.set()
+
+    def start(self) -> None:
+        if self.engine is None:
+            return
+
+        def loop():
+            while True:
+                self.run_once()
+                self.kick_event.wait(self.interval)
+                if self.kick_event.is_set():
+                    time.sleep(2)  # let a burst of changes finish, then send them together
+                    self.kick_event.clear()
+
+        threading.Thread(target=loop, daemon=True).start()
+
+    def text(self, now: float | None = None) -> str:
+        if self.engine is None:
+            return "sync: off"
+        ago = "" if not self.at else f" ({int((now or time.time()) - self.at)}s ago)"
+        return f"sync: {self.last}{ago}"
+
+
 # ---- config, sync, and the local page -----------------------------------------------------------------------------------------
 def load_config(app_dir: Path) -> dict:
     """desktop.json; the Gemini key and sync settings fall back to telegram.json so you don't type them twice."""
@@ -394,6 +445,8 @@ async function send(t){if(!t.trim())return;add('u',t);const w=add('a','...');
 try{const r=await fetch('/chat',{method:'POST',headers:{'X-VEER-Token':T,'Content-Type':'application/json'},body:JSON.stringify({message:t})});
 const j=await r.json();w.textContent=j.reply||j.error||'(no answer)';if(speak&&j.reply){const u=new SpeechSynthesisUtterance(j.reply);speechSynthesis.speak(u)}}
 catch(e){w.textContent='Could not reach VEER on this PC.'}}
+async function st(){try{const r=await fetch('/status',{headers:{'X-VEER-Token':T}});const j=await r.json();document.getElementById('s').textContent='VEER on this PC · '+j.status}catch(e){document.getElementById('s').textContent='VEER on this PC · not reachable'}}
+st();setInterval(st,15000);
 document.getElementById('f').onsubmit=e=>{e.preventDefault();const q=document.getElementById('q');const t=q.value;q.value='';send(t)};
 document.getElementById('spk').onclick=e=>{speak=!speak;e.target.style.opacity=speak?1:.5};
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;const mic=document.getElementById('mic');
@@ -401,7 +454,7 @@ if(!SR)mic.style.display='none';else mic.onclick=()=>{const r=new SR();r.lang='h
 </script>"""
 
 
-def make_handler(assistant: Assistant, token: str, lock: threading.Lock):
+def make_handler(assistant: Assistant, token: str, lock: threading.Lock, status=lambda: ""):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *a):  # never log requests (they hold the private link and your words)
             pass
@@ -420,8 +473,11 @@ def make_handler(assistant: Assistant, token: str, lock: threading.Lock):
 
         def do_GET(self):
             q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-            if urllib.parse.urlparse(self.path).path == "/" and self._ok((q.get("t") or [""])[0]):
+            path = urllib.parse.urlparse(self.path).path
+            if path == "/" and self._ok((q.get("t") or [""])[0]):
                 self._send(200, PAGE.encode(), "text/html; charset=utf-8")
+            elif path == "/status" and self._ok(self.headers.get("X-VEER-Token", "")):
+                self._send(200, json.dumps({"status": status()}).encode(), "application/json")
             else:
                 self._send(404, b"not found", "text/plain")
 
@@ -451,18 +507,11 @@ def main() -> None:
     memory = Memory(app_dir / "desktop_memory.json")
     engine = make_sync(cfg, memory, app_dir)
     lock = threading.Lock()
-    sync_now = (lambda: engine.try_sync()) if engine else None
-    assistant = Assistant(memory, Brain(cfg), sync_now)
-    if engine:
-        def loop():
-            while True:
-                try:
-                    engine.try_sync()
-                except Exception:
-                    pass  # sync never stops the assistant
-                time.sleep(60)
-        threading.Thread(target=loop, daemon=True).start()
-    server = ThreadingHTTPServer(("127.0.0.1", PORT), make_handler(assistant, cfg["token"], lock))
+    sync = SyncState(engine)
+    memory.on_change = sync.kick
+    assistant = Assistant(memory, Brain(cfg), sync.run_once if engine else None)
+    sync.start()
+    server = ThreadingHTTPServer(("127.0.0.1", PORT), make_handler(assistant, cfg["token"], lock, sync.text))
     print(f"VEER Desktop is running. Open this link (only works on this PC):\nhttp://127.0.0.1:{PORT}/?t={cfg['token']}")
     print("Memory sync with the phone is " + ("on (every minute)." if engine else "off (add a \"cloud\" section, see docs/SYNC.md)."))
     if not assistant.brain.ready:
