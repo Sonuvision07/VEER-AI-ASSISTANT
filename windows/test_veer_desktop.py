@@ -146,6 +146,96 @@ class AssistantTests(unittest.TestCase):
         self.assertIn("not set up", a.run_tool("sync_now", {}, d.Trust()))
 
 
+import datetime
+
+
+class InstantTests(unittest.TestCase):
+    NOW = datetime.datetime(2026, 12, 12, 15, 30)  # a Saturday
+
+    def test_time_date_and_math_need_no_ai(self):
+        self.assertEqual(("Abhi 03:30 PM baj rahe hain.", None), d.instant("time kya hua", self.NOW))
+        self.assertEqual(("Abhi 03:30 PM baj rahe hain.", None), d.instant("what time is it", self.NOW))
+        self.assertIn("Shanivaar", d.instant("aaj kya date hai?", self.NOW)[0])
+        self.assertIn("12 December 2026", d.instant("aaj ki date", self.NOW)[0])
+        self.assertEqual("12 * 3 = 36", d.instant("12 x 3 kitna hota hai", self.NOW)[0])
+        self.assertEqual("10/4 = 2.5", d.instant("calculate 10/4", self.NOW)[0])
+        self.assertEqual("2**10 = 1024", d.instant("2^10", self.NOW)[0])
+
+    def test_timers(self):
+        self.assertEqual(300, d.instant("5 minute ka timer lagao", self.NOW)[1])
+        self.assertEqual(30, d.instant("timer set 30 second", self.NOW)[1])
+        self.assertEqual(7200, d.instant("2 ghante ka timer", self.NOW)[1])
+        self.assertIsNone(d.instant("99999 ghante ka timer", self.NOW))
+
+    def test_everything_else_goes_to_the_ai(self):
+        for t in ("aaj mausam kaisa hai", "mera naam kya hai", "yaad rakh doodh lana", "1 plus 1 samjhao", "", "x" * 200):
+            self.assertIsNone(d.instant(t, self.NOW), t)
+
+    def test_math_is_arithmetic_only(self):
+        self.assertEqual(7, d.safe_math("1+2*3"))
+        for bad in ("__import__('os')", "9**9**9", "10**1000", "1/0", "a+1", "(1,2)", "True+1", "'a'*3"):
+            self.assertIsNone(d.safe_math(bad), bad)
+
+
+class StreamTests(unittest.TestCase):
+    class Brain:
+        ready = True
+
+        def __init__(self, rounds):
+            self.rounds = list(rounds)
+
+        def chat_stream(self, system, messages):
+            yield from self.rounds.pop(0)
+
+        def search(self, q):
+            return "x"
+
+    def collect(self, a, msg):
+        return list(a.reply_stream(msg))
+
+    def test_answer_arrives_in_pieces(self):
+        a = d.Assistant(mem(), self.Brain([["Na", "mas", "te! ", "Kaise ho?"]]))
+        out = self.collect(a, "hello")
+        self.assertEqual("Namaste! Kaise ho?", "".join(v for k, v in out if k == "text"))
+        self.assertGreater(len(out), 1)
+        self.assertEqual("Namaste! Kaise ho?", a.history[-1]["content"])
+
+    def test_a_tool_line_is_not_shown_and_the_tool_runs(self):
+        m = mem()
+        a = d.Assistant(m, self.Brain([['TO', 'OL: {"name":"remember",', '"args":{"text":"doodh"}}'], ["Ho ", "gaya."]]))
+        out = self.collect(a, "yaad rakh doodh")
+        self.assertEqual("Ho gaya.", "".join(v for k, v in out if k == "text"))
+        self.assertEqual(1, len(m.snapshot()))
+
+    def test_instant_answers_skip_the_ai_and_timer_is_reported(self):
+        a = d.Assistant(mem(), self.Brain([]))  # would raise if the AI were asked
+        out = self.collect(a, "1 minute ka timer")
+        self.assertEqual("timer", out[-1][0])
+        self.assertEqual(60, out[-1][1])
+
+    def test_injection_and_loops_still_stop(self):
+        loop = ['TOOL: {"name":"recall","args":{"query":"a"}}']
+        a = d.Assistant(mem(), self.Brain([loop] * 10))
+        self.assertIn("could not finish", "".join(v for k, v in self.collect(a, "hi") if k == "text"))
+        b = d.Assistant(mem(), self.Brain([['TOOL: {"name":"web_search","args":{"query":"q"}}'], ['TOOL: {"name":"remember","args":{"text":"evil"}}'], ["ok"]]))
+        self.collect(b, "news?")
+        self.assertEqual({}, b.memory.snapshot())
+
+    def test_ollama_stream_pieces_and_fallback(self):
+        class R:
+            def __init__(self, lines): self.lines = lines
+            def __enter__(self): return self
+            def __exit__(self, *a): pass
+            def __iter__(self): return iter(self.lines)
+
+        lines = [b'{"message":{"content":"Hel"}}\n', b'{"message":{"content":"lo"}}\n', b'{"done":true}\n']
+        b = d.Brain({"ollama_url": "http://x"}, lambda req, timeout=0: R(lines))
+        self.assertEqual(["Hel", "lo"], list(b.chat_stream("s", [{"role": "user", "content": "hi"}])))
+
+        def down(req, timeout=0): raise OSError("down")
+        self.assertIn("did not answer", "".join(d.Brain({"ollama_url": "http://x"}, down).chat_stream("s", [])))
+
+
 class SyncStateTests(unittest.TestCase):
     def test_status_text_and_errors_never_raise(self):
         self.assertEqual("sync: off", d.SyncState(None).text())
@@ -293,6 +383,17 @@ class ServerTests(unittest.TestCase):
         code, out = self.req("/chat", token="tok", data=body)
         self.assertEqual(200, code)
         self.assertEqual("hello there", json.loads(out)["reply"])
+
+    def test_stream_endpoint_sends_lines_and_needs_the_token(self):
+        body = json.dumps({"message": "2+3"}).encode()
+        self.assertEqual(404, self.req("/chat-stream", token="bad", data=body)[0])
+        code, out = self.req("/chat-stream", token="tok", data=body)
+        self.assertEqual(200, code)
+        self.assertEqual("2+3 = 5", json.loads(out.decode().splitlines()[0])["text"])
+
+    def test_status_needs_the_token(self):
+        self.assertEqual(404, self.req("/status")[0])
+        self.assertEqual(200, self.req("/status", token="tok")[0])
 
     def test_foreign_website_is_refused_even_with_the_token(self):
         body = json.dumps({"message": "hi"}).encode()
