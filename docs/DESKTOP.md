@@ -29,3 +29,9 @@ Notes, knowledge, facts and routines use the phone's item ids and the same end-t
 
 ## Gaali mode (optional, off by default)
 Say "gaali mode on" and VEER saves the fact `style: gaali mode on`; from then on it talks like a close friend in casual Hinglish banter with everyday swear words, as light roasting. "Gaali mode off" removes it. Because it is a normal profile fact it syncs, so phone and PC both switch together. Limits written into the instructions: no slurs about caste, religion, gender, disability, race or any community; no abusing any other person by name; it stops when you sound sad, worried or unwell, for money and safety steps, and in anything written for other people (emails, messages, posts, captions, videos). A web page can't turn it on (same rule as all memory writes).
+
+## Hands-free and fast answers
+- **🎧 Hands-free:** tap it and just talk. VEER sends what you said by itself when you stop, answers aloud, then listens again. Say "ruko" or "stop" to cut it off. Tap 🎧 again to end. (🎤 is a single spoken message, 🔈 reads typed answers aloud.)
+- **Fast:** answers appear as they are written (with your Ollama server) and are spoken sentence by sentence, so you hear the start while the rest is still coming.
+- **Instant, no AI:** time ("time kya hua"), date, arithmetic ("12 x 3", "2^10") and timers ("5 minute ka timer") answer at once. Timers ring in the page (keep it open). Maths is plain arithmetic only.
+- Limits: voice needs Chrome or Edge (speech goes to the browser's own service); in hands-free mode a noisy room or loud speakers can make it hear itself, headphones help. A timer is lost if the page is closed. Gemini answers arrive whole (no piece by piece).

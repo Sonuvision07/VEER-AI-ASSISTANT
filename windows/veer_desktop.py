@@ -225,6 +225,30 @@ class Brain:
                     last = "Gemini did not answer (its free limit may be used up)."
         return last
 
+    def chat_stream(self, system: str, messages: list[dict]):
+        """Yields the answer in pieces as it is written (your Ollama server). Otherwise one piece, the whole answer."""
+        url = self.cfg.get("ollama_url")
+        if url:
+            body = {"model": self.cfg.get("model", "llama3.1"), "stream": True, "messages": [{"role": "system", "content": system}] + messages}
+            req = urllib.request.Request(url.rstrip("/") + "/api/chat", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+            got = False
+            try:
+                with self.opener(req, timeout=120) as r:
+                    for line in r:
+                        try:
+                            piece = json.loads(line)["message"]["content"]
+                        except (ValueError, KeyError, TypeError):
+                            continue
+                        if piece:
+                            got = True
+                            yield piece
+                if got:
+                    return
+            except OSError:
+                if got:
+                    return
+        yield self.chat(system, messages)
+
     def search(self, query: str) -> str:
         if self.cfg.get("gemini_key"):
             try:
@@ -237,6 +261,65 @@ class Brain:
             except (OSError, ValueError, KeyError, IndexError):
                 pass  # limit used up or offline: fall through to the key-less search
         return "(free search, raw results)\n" + free_search(query, self.opener)
+
+
+# ---- instant answers: no AI, no waiting ----------------------------------------------------------------------------------------
+import ast
+import operator
+
+_OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv,
+        ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod, ast.Pow: operator.pow, ast.USub: operator.neg, ast.UAdd: operator.pos}
+
+
+def safe_math(expr: str) -> float | None:
+    """Plain arithmetic only (numbers and + - * / // % **). Anything else, or a huge power, is not evaluated."""
+    def ev(n, depth=0):
+        if depth > 20:
+            raise ValueError
+        if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)) and not isinstance(n.value, bool):
+            return n.value
+        if isinstance(n, ast.UnaryOp) and type(n.op) in _OPS:
+            return _OPS[type(n.op)](ev(n.operand, depth + 1))
+        if isinstance(n, ast.BinOp) and type(n.op) in _OPS:
+            a, b = ev(n.left, depth + 1), ev(n.right, depth + 1)
+            if isinstance(n.op, ast.Pow) and (abs(b) > 100 or abs(a) > 1e6):
+                raise ValueError
+            return _OPS[type(n.op)](a, b)
+        raise ValueError
+    try:
+        return ev(ast.parse(expr.strip(), mode="eval").body)
+    except (ValueError, SyntaxError, ZeroDivisionError, OverflowError, RecursionError, TypeError):
+        return None
+
+
+_DAYS = ["Somvaar", "Mangalvaar", "Budhvaar", "Guruvaar", "Shukravaar", "Shanivaar", "Ravivaar"]
+_UNITS = {"second": 1, "sec": 1, "minute": 60, "min": 60, "mins": 60, "ghanta": 3600, "ghante": 3600, "hour": 3600, "hours": 3600}
+
+
+def instant(message: str, now=None) -> tuple[str, int | None] | None:
+    """Answers that need no AI: time, date, arithmetic, timers. Returns (text, timer_seconds) or None to ask the AI."""
+    import datetime as _dt
+    now = now or _dt.datetime.now()
+    t = " ".join(message.lower().strip(" ?!.").split())
+    if not t or len(t) > 80:
+        return None
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(second|sec|minute|mins|min|ghante|ghanta|hours|hour)\w*\s*(?:ka|ke|ki)?\s*(?:timer|alarm)", t) or \
+        re.search(r"timer\s*(?:set|laga\w*|lagao)?\s*(\d+(?:\.\d+)?)\s*(second|sec|minute|mins|min|ghante|ghanta|hours|hour)", t)
+    if m:
+        secs = int(float(m.group(1)) * _UNITS[m.group(2)])
+        if 1 <= secs <= 24 * 3600:
+            return f"Theek hai, {m.group(1)} {m.group(2)} ka timer laga diya. Is page ko khula rakhna.", secs
+    if re.fullmatch(r"(abhi )?(kya )?(time|samay|waqt)( kya| kitna)?( hua| hai| ho raha)?( hai)?|what(.s| is)? the time|what time is it|time kya hua|kitne baje hain?|kitne baje", t):
+        return now.strftime("Abhi %I:%M %p baj rahe hain."), None
+    if re.fullmatch(r"(aaj )?(kya )?(date|tareekh|tarikh|din)( kya| kaun sa)?( hai)?( aaj)?|aaj ki date|what('s| is)? the date|aaj kaun sa din hai|today'?s date", t):
+        return f"Aaj {_DAYS[now.weekday()]} hai, {now.strftime('%d %B %Y')}.", None
+    expr = re.sub(r"\b(calculate|kitna|hota|hai|kya|what|is|equals?|=|ka|answer)\b|[?]", " ", t).replace("x", "*").replace("×", "*").replace("÷", "/").replace("^", "**")
+    expr = expr.replace(",", "").strip()
+    if re.fullmatch(r"[\d\s.+\-*/%()]+", expr) and re.search(r"\d\s*[-+*/%]+\s*\(?\s*\d", expr):
+        v = safe_math(expr)
+        if v is not None:
+            return f"{expr} = {int(v) if float(v).is_integer() else round(v, 6)}", None
+    return None
 
 
 # ---- the assistant ------------------------------------------------------------------------------------------------------------
@@ -309,6 +392,58 @@ class Assistant:
         if name == "sync_now":
             return self.sync_now() if self.sync_now else "sync is not set up on this PC"
         return "unknown tool"
+
+    def reply_stream(self, message: str):
+        """Yields ("text", piece) as the answer is written, and ("timer", seconds) for a timer. Instant answers skip the AI."""
+        message = message.strip()[:MAX_MESSAGE]
+        if not message:
+            return
+        quick = instant(message)
+        if quick:
+            self.history += [{"role": "user", "content": message}, {"role": "assistant", "content": quick[0]}]
+            del self.history[:-HISTORY_TURNS * 2]
+            yield ("text", quick[0])
+            if quick[1]:
+                yield ("timer", quick[1])
+            return
+        if not self.brain.ready:
+            yield ("text", "No AI is set up yet. Add \"ollama_url\" or \"gemini_key\" to desktop.json and restart.")
+            return
+        trust = Trust()
+        self.history.append({"role": "user", "content": message})
+        system = system_prompt(self.memory.facts())
+        work = list(self.history[-HISTORY_TURNS * 2:])
+        final, failed = "", False
+        for _ in range(MAX_TOOL_ROUNDS + 1):
+            stream = self.brain.chat_stream(system, work) if hasattr(self.brain, "chat_stream") else iter([self.brain.chat(system, work)])
+            head, pieces = "", iter(stream)
+            for piece in pieces:  # hold back just enough to tell a tool line from an answer
+                head += piece
+                if len(head.lstrip()) >= 6:
+                    break
+            if head.lstrip().startswith("TOOL"):
+                text = head + "".join(pieces)
+                call = parse_tool(text)
+                if call is None:
+                    failed = True
+                    break
+                result = self.run_tool(call[0], call[1], trust)
+                work += [{"role": "assistant", "content": text}, {"role": "user", "content": f"Tool result for {call[0]}:\n{result[:3000]}"}]
+                continue
+            final = head
+            if head:
+                yield ("text", head)
+            for piece in pieces:
+                final += piece
+                yield ("text", piece)
+            break
+        else:
+            failed = True
+        if failed or not final:
+            final = "I could not finish that. Try asking in a simpler way."
+            yield ("text", final)
+        self.history.append({"role": "assistant", "content": final})
+        del self.history[:-HISTORY_TURNS * 2]
 
     def reply(self, message: str) -> str:
         message = message.strip()[:MAX_MESSAGE]
@@ -430,27 +565,44 @@ def allowed_request(host: str, origin: str, token_ok: bool) -> bool:
     return token_ok
 
 
-PAGE = """<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>VEER</title>
+PAGE = r"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>VEER</title>
 <style>body{font:16px system-ui;margin:0;background:#0f1115;color:#e8eaf0;display:flex;flex-direction:column;height:100vh}
 #log{flex:1;overflow:auto;padding:16px}.m{max-width:760px;margin:8px auto;padding:10px 14px;border-radius:12px;white-space:pre-wrap}
 .u{background:#243b6b}.a{background:#1b1f27}form{display:flex;gap:8px;padding:12px;max-width:760px;margin:0 auto;width:100%;box-sizing:border-box}
 input{flex:1;padding:12px;border-radius:10px;border:1px solid #333;background:#171a21;color:inherit;font:inherit}button{padding:0 14px;border-radius:10px;border:0;background:#3b6df0;color:#fff;font:inherit}
-#s{font-size:12px;opacity:.6;text-align:center;padding:4px}</style>
+button.on{background:#1f9d55}#s{font-size:12px;opacity:.6;text-align:center;padding:4px}</style>
 <div id=s>VEER on this PC</div><div id=log></div>
-<form id=f><button type=button id=mic title="Speak">🎤</button><input id=q placeholder="Message VEER..." autocomplete=off autofocus><button>Send</button><button type=button id=spk title="Read replies aloud">🔈</button></form>
+<form id=f><button type=button id=hf title="Hands-free: just talk, it sends by itself and answers aloud">🎧</button><button type=button id=mic title="Speak once">🎤</button><input id=q placeholder="Message VEER... (or tap 🎧 and just talk)" autocomplete=off autofocus><button>Send</button><button type=button id=spk title="Read replies aloud">🔈</button></form>
 <script>
-const T=new URLSearchParams(location.search).get('t')||'';const log=document.getElementById('log');let speak=false;
+const T=new URLSearchParams(location.search).get('t')||'';const log=document.getElementById('log');
+let speak=false,hands=false,talking=false,rec=null,queue=[];
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 function add(c,t){const d=document.createElement('div');d.className='m '+c;d.textContent=t;log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
-async function send(t){if(!t.trim())return;add('u',t);const w=add('a','...');
-try{const r=await fetch('/chat',{method:'POST',headers:{'X-VEER-Token':T,'Content-Type':'application/json'},body:JSON.stringify({message:t})});
-const j=await r.json();w.textContent=j.reply||j.error||'(no answer)';if(speak&&j.reply){const u=new SpeechSynthesisUtterance(j.reply);speechSynthesis.speak(u)}}
-catch(e){w.textContent='Could not reach VEER on this PC.'}}
+function beep(){try{const a=new AudioContext(),o=a.createOscillator();o.connect(a.destination);o.frequency.value=880;o.start();setTimeout(()=>o.stop(),700)}catch(e){}}
+function listen(){if(!hands||!SR||talking||rec)return;rec=new SR();rec.lang='hi-IN';rec.interimResults=false;
+rec.onresult=e=>{const t=e.results[0][0].transcript.trim();if(/^(ruko|stop|chup)\b/i.test(t)){speechSynthesis.cancel();queue=[];return}send(t)};
+rec.onend=()=>{rec=null;setTimeout(listen,300)};rec.onerror=()=>{};try{rec.start()}catch(e){rec=null}}
+function say(t){if(!(speak||hands)||!t.trim())return;queue.push(t);pump()}
+function pump(){if(talking||!queue.length)return;talking=true;if(rec){try{rec.abort()}catch(e){}}
+const u=new SpeechSynthesisUtterance(queue.shift());u.lang='hi-IN';u.onend=u.onerror=()=>{talking=false;if(queue.length)pump();else listen()};speechSynthesis.speak(u)}
+async function send(t){if(!t.trim())return;add('u',t);const w=add('a','...');let all='',pending='',first=true;
+try{const r=await fetch('/chat-stream',{method:'POST',headers:{'X-VEER-Token':T,'Content-Type':'application/json'},body:JSON.stringify({message:t})});
+const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
+for(;;){const {value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;
+while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i);buf=buf.slice(i+1);if(!line.trim())continue;const j=JSON.parse(line);
+if(j.timer){setTimeout(()=>{beep();const m='Timer khatam!';add('a',m);say(m)},j.timer*1000)}
+if(j.text){if(first){w.textContent='';first=false}all+=j.text;pending+=j.text;w.textContent=all;log.scrollTop=log.scrollHeight;
+let k;while((k=pending.search(/[.!?।\n]/))>=0){say(pending.slice(0,k+1));pending=pending.slice(k+1)}}}}
+if(pending.trim())say(pending);if(first)w.textContent='(no answer)'}
+catch(e){w.textContent='Could not reach VEER on this PC.'}if(hands&&!talking&&!queue.length)listen()}
 async function st(){try{const r=await fetch('/status',{headers:{'X-VEER-Token':T}});const j=await r.json();document.getElementById('s').textContent='VEER on this PC · '+j.status}catch(e){document.getElementById('s').textContent='VEER on this PC · not reachable'}}
 st();setInterval(st,15000);
 document.getElementById('f').onsubmit=e=>{e.preventDefault();const q=document.getElementById('q');const t=q.value;q.value='';send(t)};
 document.getElementById('spk').onclick=e=>{speak=!speak;e.target.style.opacity=speak?1:.5};
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;const mic=document.getElementById('mic');
-if(!SR)mic.style.display='none';else mic.onclick=()=>{const r=new SR();r.lang='hi-IN';r.onresult=e=>send(e.results[0][0].transcript);r.start()};
+const mic=document.getElementById('mic'),hf=document.getElementById('hf');
+if(!SR){mic.style.display='none';hf.style.display='none'}else{
+mic.onclick=()=>{const r=new SR();r.lang='hi-IN';r.onresult=e=>send(e.results[0][0].transcript);r.start()};
+hf.onclick=()=>{hands=!hands;hf.className=hands?'on':'';if(hands)listen();else{if(rec){try{rec.abort()}catch(e){}}speechSynthesis.cancel();queue=[]}}}
 </script>"""
 
 
@@ -481,8 +633,24 @@ def make_handler(assistant: Assistant, token: str, lock: threading.Lock, status=
             else:
                 self._send(404, b"not found", "text/plain")
 
+        def _stream(self, message: str) -> None:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            with lock:
+                try:
+                    for kind, value in assistant.reply_stream(message):
+                        self.wfile.write((json.dumps({kind: value}, ensure_ascii=False) + "\n").encode())
+                        self.wfile.flush()
+                except (BrokenPipeError, ConnectionError):
+                    return
+                except Exception as e:  # one bad turn must not stop the app
+                    self.wfile.write((json.dumps({"text": f"Something went wrong ({type(e).__name__})."}) + "\n").encode())
+
         def do_POST(self):
-            if self.path != "/chat" or not self._ok(self.headers.get("X-VEER-Token", "")):
+            if self.path not in ("/chat", "/chat-stream") or not self._ok(self.headers.get("X-VEER-Token", "")):
                 return self._send(404, b"not found", "text/plain")
             try:
                 n = int(self.headers.get("Content-Length", "0"))
@@ -490,6 +658,8 @@ def make_handler(assistant: Assistant, token: str, lock: threading.Lock, status=
                 message = str(body.get("message", ""))
             except (ValueError, TypeError):
                 return self._send(400, b'{"error":"bad request"}', "application/json")
+            if self.path == "/chat-stream":
+                return self._stream(message)
             with lock:
                 try:
                     reply = assistant.reply(message)
