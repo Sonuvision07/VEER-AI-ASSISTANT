@@ -19,6 +19,7 @@ risk:calendar_change=Medium
 risk:calendar_list=Medium
 risk:call_contact=High
 risk:camera_look=Medium
+risk:channel_identity=Low
 risk:channel_review=Medium
 risk:check_new_models=Low
 risk:client_followup=Low
@@ -120,6 +121,7 @@ risk:skill_run=Low
 risk:skill_test=Low
 risk:sms_send=High
 risk:speed_report=Low
+risk:story_series=Low
 risk:sync_now=Low
 risk:sync_status=Low
 risk:telegram_post=High
@@ -139,7 +141,9 @@ risk:ui_scroll=Low
 risk:ui_tap_seen=Medium
 risk:ui_type=Medium
 risk:update_memory=Medium
+risk:upload_check=Low
 risk:upload_pack=Medium
+risk:upload_schedule=Low
 risk:verify_fact=Medium
 risk:video_edit=Medium
 risk:watch_messages=Low
@@ -162,6 +166,7 @@ selfwrite:profile_remove
 selfwrite:remember
 selfwrite:routine_save
 selfwrite:short_make
+selfwrite:story_series
 selfwrite:telegram_queue_add
 selfwrite:telegram_write_posts
 selfwrite:video_edit
